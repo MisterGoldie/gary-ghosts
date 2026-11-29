@@ -25,20 +25,20 @@ const body = Architects_Daughter({
 export const metadata: Metadata = {
   metadataBase: new URL("https://garyghost.example"),
   title: {
-    default: "Gary Ghost — Two collections. One ghost.",
+    default: "Gary Ghost — Collection by Goldie",
     template: "%s · Gary Ghost",
   },
   description:
     "Explore Gary Ghosts and Gary Ghosts V2. V2 launches " + gen2LaunchLabel + ".",
   openGraph: {
-    title: "Gary Ghost — Two collections. One ghost.",
+    title: "Gary Ghost — Collection by Goldie",
     description:
       "The original Gary Ghosts are available to mint. Gary Ghosts V2 launches " + gen2LaunchLabel + ".",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Gary Ghost — Two collections. One ghost.",
+    title: "Gary Ghost — Collection by Goldie",
     description:
       "The original Gary Ghosts are available to mint. Gary Ghosts V2 launches " + gen2LaunchLabel + ".",
   },

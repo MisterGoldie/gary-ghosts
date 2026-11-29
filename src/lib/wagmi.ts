@@ -20,7 +20,7 @@ export const wagmiConfig = createConfig({
             showQrModal: true,
             metadata: {
               name: "Gary Ghost",
-              description: "Two collections. One ghost.",
+              description: "Collection by Goldie",
               url: "https://garyghost.example",
               icons: [],
             },
