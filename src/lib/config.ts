@@ -26,8 +26,8 @@ export const gen2MintConfigured = gen2Contract !== ZERO_ADDRESS;
 /** Fallback values; the panel prefers the live GHOST_PRICE / MAX_TOKENS reads. */
 export const gen1PriceEth = process.env.NEXT_PUBLIC_GEN1_PRICE_ETH ?? "0.05";
 export const gen1Supply = 750;
-/** Last known OpenSea floor — market data, so it is a manual figure. */
-export const gen1FloorEth = "0.02";
+/** Original OG collection release date. */
+export const gen1ReleaseDate = "04/29/2022";
 
 export const gen2MintDate = new Date(
   process.env.NEXT_PUBLIC_GEN2_MINT_DATE ?? "2026-12-22T14:00:00.000Z",

@@ -14,7 +14,7 @@ import {
 import { mintAbi } from "@/lib/abi";
 import {
   gen1Contract,
-  gen1FloorEth,
+  gen1ReleaseDate,
   gen1MintConfigured,
   gen1PriceEth,
 } from "@/lib/config";
@@ -181,8 +181,8 @@ export function MintPanel() {
           <dd className="mt-1 font-display text-lg font-semibold">{formatEther(unitPrice)} ETH</dd>
         </div>
         <div className="panel-soft px-3.5 py-3">
-          <dt className="text-[0.6rem] uppercase tracking-[0.16em] text-muted">Floor</dt>
-          <dd className="mt-1 font-display text-lg font-semibold">{gen1FloorEth} ETH</dd>
+          <dt className="text-[0.6rem] uppercase tracking-[0.16em] text-muted">Released</dt>
+          <dd className="mt-1 font-display text-lg font-semibold">{gen1ReleaseDate}</dd>
         </div>
       </dl>
 

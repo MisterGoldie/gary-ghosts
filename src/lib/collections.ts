@@ -1,4 +1,4 @@
-import { gen1FloorEth, gen1PriceEth, gen1Supply, gen2LaunchLabel, gen2Supply } from "./config";
+import { gen1ReleaseDate, gen1PriceEth, gen1Supply, gen2LaunchLabel, gen2Supply } from "./config";
 
 export type CollectionStatus = "live" | "upcoming";
 
@@ -68,7 +68,7 @@ export const stats = [
   { label: "Supply", value: gen1Supply.toLocaleString() },
   // Etherscan holder snapshot, checked November 26, 2026.
   { label: "Holders", value: "199" },
-  { label: "Floor", value: `${gen1FloorEth} ETH` },
+  { label: "Released", value: gen1ReleaseDate },
 ];
 
 export const roadmap = [

@@ -5,7 +5,7 @@ import {
   explorerAddress,
   explorerToken,
   gen1Contract,
-  gen1FloorEth,
+  gen1ReleaseDate,
   gen1PriceEth,
   gen1Supply,
   links,
@@ -35,7 +35,7 @@ const notes = [
 const facts = [
   { k: "Supply", v: gen1Supply.toLocaleString() },
   { k: "Mint price", v: `${gen1PriceEth} ETH` },
-  { k: "Floor", v: `${gen1FloorEth} ETH` },
+  { k: "Released", v: gen1ReleaseDate },
   { k: "Standard", v: "ERC-721" },
 ];
 
