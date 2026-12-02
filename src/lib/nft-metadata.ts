@@ -40,6 +40,29 @@ export function parseGhostTraits(raw: unknown): GhostTrait[] {
   });
 }
 
+async function readMetadataText(response: Response) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let length = 0;
+  let text = "";
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > MAX_METADATA_LENGTH) {
+        await reader.cancel();
+        throw new Error("NFT metadata is too large.");
+      }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function fetchGhostMetadata(uri: string, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<GhostMetadata> {
   const urls = ipfsUrls(uri);
   for (const url of urls) {
@@ -47,11 +70,14 @@ export async function fetchGhostMetadata(uri: string, signal?: AbortSignal, fetc
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
-    const timeout = setTimeout(abort, 6000);
+    const timeout = setTimeout(abort, 8000);
     try {
       const response = await fetcher(url, { signal: controller.signal, redirect: "error" });
-      if (!response.ok || Number(response.headers.get("content-length")) > MAX_METADATA_LENGTH) continue;
-      const text = await response.text();
+      if (!response.ok || Number(response.headers.get("content-length")) > MAX_METADATA_LENGTH) {
+        await response.body?.cancel();
+        continue;
+      }
+      const text = await readMetadataText(response);
       if (text.length > MAX_METADATA_LENGTH) continue;
       const raw: unknown = JSON.parse(text);
       if (!raw || typeof raw !== "object" || !("image" in raw) || typeof raw.image !== "string") continue;

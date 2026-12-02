@@ -1,52 +1,77 @@
 "use client";
 
 import Image from "next/image";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAccount, usePublicClient } from "wagmi";
+import { useAccount } from "wagmi";
 import type { Address } from "viem";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
-import { fetchIndexedOgTokens, getOwnedOgGhosts, ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
-import { fetchGhostMetadata } from "@/lib/nft-metadata";
+import { ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
+import { fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps, OG_GALLERY_PAGE_SIZE } from "@/lib/og-gallery-client";
 import { useHydrated } from "@/lib/useHydrated";
 import { WalletButton } from "./WalletButton";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = OG_GALLERY_PAGE_SIZE;
 
-function useGhostMetadata(token: OwnedOgToken) {
+function useGhostMetadata(token: OwnedOgToken, active = true, includeTraits = false) {
   return useQuery({
-    queryKey: ["og-ghost-metadata", 2, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
-    enabled: Boolean(token.tokenURI),
+    queryKey: ["og-ghost-metadata", 3, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
+    enabled: active && (!token.metadata || (includeTraits && token.metadata.attributes.length === 0)),
     initialData: token.metadata,
-    queryFn: ({ signal }) => fetchGhostMetadata(token.tokenURI!, signal),
-    staleTime: token.metadata && token.metadata.attributes.length === 0 ? 0 : 86_400_000,
+    queryFn: ({ signal }) => fetchOgMetadata(token.tokenId, signal),
+    staleTime: includeTraits && token.metadata?.attributes.length === 0 ? 0 : 600_000,
+    gcTime: 120_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
 }
 
-function GhostArtwork({ token, metadata, onRefresh, expanded = false, allowRetry = false }: {
+function useNearViewport() {
+  const ref = useRef<HTMLElement>(null);
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (typeof IntersectionObserver === "undefined") { setActive(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setActive(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, active };
+}
+
+function GhostArtwork({ token, metadata, expanded = false, allowRetry = false }: {
   token: OwnedOgToken;
   metadata: ReturnType<typeof useGhostMetadata>;
-  onRefresh: () => void;
   expanded?: boolean;
   allowRetry?: boolean;
 }) {
   const [imageAttempt, setImageAttempt] = useState(0);
   const images = metadata.data?.images ?? [];
-  const unavailable = (!token.tokenURI && !metadata.data) || (metadata.isError && !metadata.data) || (images.length > 0 && imageAttempt >= images.length);
+  const unavailable = (metadata.isError && !metadata.data) || (images.length > 0 && imageAttempt >= images.length);
   const image = unavailable ? undefined : images[imageAttempt];
+  const onImageError = useCallback(() => {
+    // Ignore duplicate errors from the previous source instead of skipping gateways.
+    setImageAttempt(current => current === imageAttempt ? current + 1 : current);
+  }, [imageAttempt]);
   return (
     <span className={"relative block aspect-square w-full bg-black/5 " + (expanded ? "max-h-[60dvh] overflow-hidden rounded-xl" : "")}>
       {image ? (
-        <Image
-          src={image}
+        <img
+          key={image}
+          {...ghostImageProps(image, expanded)}
           alt={metadata.data?.name || "Gary Ghosts #" + token.tokenId}
-          width={1000}
-          height={1000}
           loading={expanded ? "eager" : "lazy"}
+          decoding="async"
           sizes={expanded ? "(min-width: 900px) 412px, (min-width: 640px) 45vw, 90vw" : "(min-width: 1152px) 358px, (min-width: 1024px) calc(33.333vw - 26px), (min-width: 640px) calc(50vw - 30px), calc(100vw - 42px)"}
           className="h-full w-full object-contain"
-          onError={() => setImageAttempt(index => index + 1)}
+          onError={onImageError}
         />
       ) : (
         <span className="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-sm text-muted">
@@ -54,7 +79,7 @@ function GhostArtwork({ token, metadata, onRefresh, expanded = false, allowRetry
           {unavailable && allowRetry && (
             <button type="button" onClick={() => {
               setImageAttempt(0);
-              if (token.tokenURI) void metadata.refetch(); else onRefresh();
+              void metadata.refetch();
             }} className="text-wisp underline underline-offset-2">
               Retry artwork
             </button>
@@ -65,15 +90,15 @@ function GhostArtwork({ token, metadata, onRefresh, expanded = false, allowRetry
   );
 }
 
-function GhostCard({ token, onRefresh, onSelect }: {
+function GhostCard({ token, onSelect }: {
   token: OwnedOgToken;
-  onRefresh: () => void;
   onSelect: (button: HTMLButtonElement) => void;
 }) {
-  const metadata = useGhostMetadata(token);
+  const { ref, active } = useNearViewport();
+  const metadata = useGhostMetadata(token, active);
   const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
   return (
-    <article className="panel overflow-hidden">
+    <article ref={ref} className="panel overflow-hidden">
       <button
         type="button"
         onClick={event => onSelect(event.currentTarget)}
@@ -82,7 +107,7 @@ function GhostCard({ token, onRefresh, onSelect }: {
         aria-controls="owned-ghost-dialog"
         className="block w-full cursor-pointer text-bone focus-visible:-outline-offset-4"
       >
-        <GhostArtwork token={token} metadata={metadata} onRefresh={onRefresh} />
+        <GhostArtwork key={metadata.data?.images.join("|") ?? token.tokenId} token={token} metadata={metadata} />
         <span className="block p-4 text-center">
           <span className="block font-display text-xl font-semibold">{name}</span>
           <span className="mt-1 block text-xs text-muted">OG Collection / #{token.tokenId}</span>
@@ -92,9 +117,9 @@ function GhostCard({ token, onRefresh, onSelect }: {
   );
 }
 
-function GhostDetails({ token, onClose, onRefresh }: { token: OwnedOgToken; onClose: () => void; onRefresh: () => void }) {
+function GhostDetails({ token, onClose }: { token: OwnedOgToken; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const metadata = useGhostMetadata(token);
+  const metadata = useGhostMetadata(token, true, true);
   const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
   const attributes = metadata.data?.attributes ?? [];
 
@@ -127,7 +152,7 @@ function GhostDetails({ token, onClose, onRefresh }: { token: OwnedOgToken; onCl
         <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline shrink-0 !px-4 !py-2">Close</button>
       </div>
       <div className="grid items-start gap-6 p-5 sm:grid-cols-2 sm:p-6">
-        <GhostArtwork key={token.tokenURI} token={token} metadata={metadata} onRefresh={onRefresh} expanded allowRetry />
+        <GhostArtwork key={metadata.data?.images.join("|") ?? token.tokenId} token={token} metadata={metadata} expanded allowRetry />
         <div>
           <p className="text-xs uppercase tracking-[0.16em] text-muted">OG Collection / #{token.tokenId}</p>
           <h3 className="mt-3 font-display text-2xl font-semibold">Traits</h3>
@@ -136,7 +161,7 @@ function GhostDetails({ token, onClose, onRefresh }: { token: OwnedOgToken; onCl
           ) : !metadata.data || (metadata.isError && attributes.length === 0) ? (
             <div className="mt-4 text-sm text-muted">
               <p>Trait metadata is temporarily unavailable.</p>
-              <button type="button" onClick={() => { if (token.tokenURI) void metadata.refetch(); else onRefresh(); }} className="mt-3 text-wisp underline underline-offset-2">Retry metadata</button>
+              <button type="button" onClick={() => void metadata.refetch()} className="mt-3 text-wisp underline underline-offset-2">Retry metadata</button>
             </div>
           ) : attributes.length === 0 ? (
             <p className="mt-4 text-sm text-muted">No trait details are available in this NFT&apos;s metadata.</p>
@@ -161,21 +186,25 @@ function GhostDetails({ token, onClose, onRefresh }: { token: OwnedOgToken; onCl
 }
 
 function ConnectedGallery({ address }: { address: Address }) {
-  const client = usePublicClient({ chainId: 1 });
+  const queryClient = useQueryClient();
+  const [artworkVersion, setArtworkVersion] = useState(0);
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const ownership = useQuery({
     queryKey: ogGalleryQueryKey(address),
-    enabled: Boolean(client),
-    queryFn: ({ signal }) => {
-      if (!client) throw new Error("Ethereum connection is unavailable.");
-      return getOwnedOgGhosts(client, address, signal, () => fetchIndexedOgTokens(address, signal));
-    },
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-    retry: 1,
+    queryFn: ({ signal }) => fetchOwnedOgGhosts(address, signal),
+    staleTime: 60_000,
+    gcTime: 120_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   });
+  const refresh = () => {
+    setArtworkVersion(version => version + 1);
+    void queryClient.invalidateQueries({ queryKey: ["og-ghost-metadata", 3, OG_MAINNET_ADDRESS] });
+    void ownership.refetch();
+  };
   const tokens = ownership.data?.tokens ?? [];
   const pageCount = Math.max(1, Math.ceil(tokens.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
@@ -200,7 +229,7 @@ function ConnectedGallery({ address }: { address: Address }) {
               ? "You own " + ownership.data.balance + (ownership.data.balance === 1 ? " OG Ghost." : " OG Ghosts.")
               : "Checking your OG Ghosts..."}
         </p>
-        <button type="button" onClick={() => void ownership.refetch()} disabled={ownership.isFetching} className="btn btn-outline !px-4 !py-2">
+        <button type="button" onClick={refresh} disabled={ownership.isFetching} className="btn btn-outline !px-4 !py-2">
           {ownership.isFetching ? "Refreshing..." : "Refresh"}
         </button>
       </div>
@@ -224,7 +253,7 @@ function ConnectedGallery({ address }: { address: Address }) {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map(token => (
-              <GhostCard key={token.tokenId + ":" + token.tokenURI} token={token} onRefresh={() => void ownership.refetch()} onSelect={button => { trigger.current = button; setSelectedId(token.tokenId); }} />
+              <GhostCard key={token.tokenId + ":" + token.tokenURI + ":" + artworkVersion} token={token} onSelect={button => { trigger.current = button; setSelectedId(token.tokenId); }} />
             ))}
           </div>
           {pageCount > 1 && (
@@ -236,7 +265,7 @@ function ConnectedGallery({ address }: { address: Address }) {
           )}
         </>
       )}
-      {selected && <GhostDetails token={selected} onClose={closeDetails} onRefresh={() => void ownership.refetch()} />}
+      {selected && <GhostDetails token={selected} onClose={closeDetails} />}
     </div>
   );
 }

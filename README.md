@@ -40,9 +40,11 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 
 The header menu includes Home, OG, V2, My Ghosts, and wallet connection. `/my-ghosts` is separate from minting. Click an owned ghost to open its artwork and traits.
 
-With `OPENSEA_API_KEY` set, `/api/og-ghosts` fetches all pages of OG NFTs for the wallet and supplies cached images and traits. The key stays on the server. The gallery verifies each token owner and the total balance against the pinned OG Ethereum contract at one block.
+The gallery calls `/api/og-ghosts/owned` for a complete, verified wallet list. Ownership reads and fallback scans run on the server at one Ethereum block. With `OPENSEA_API_KEY` set, OpenSea supplies candidate token IDs and cached images and traits. The key stays on the server.
 
-If OpenSea is unavailable or its list is incomplete, the gallery checks all possible OG token IDs directly on Ethereum. Artwork and traits also load from the contract's IPFS metadata, with gateway fallbacks. A failed ownership lookup displays an error instead of an empty or partial collection.
+If OpenSea is unavailable or its list is incomplete, the server checks all possible OG token IDs directly on Ethereum. A failed ownership lookup displays an error instead of an empty or partial collection.
+
+The gallery displays six ghosts per page, caps thumbnails at 640 pixels, and requests metadata only as cards approach the viewport. At most two metadata requests run at once. The `/api/og-ghosts/metadata` route reads the token URI from the pinned contract, loads IPFS through fallback gateways, coalesces duplicate requests, and caches successful results. Traits missing from OpenSea are fetched when the ghost is opened. Returning from a mobile wallet does not automatically rerun ownership or metadata reads; Refresh retries data and failed artwork.
 
 Run `npm run test:gallery` for ownership, metadata, OpenSea pagination, and fallback checks. `npm run test:security` covers the existing mint safeguards.
 

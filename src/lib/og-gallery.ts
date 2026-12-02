@@ -92,23 +92,3 @@ export async function getOwnedOgGhosts(client: GalleryClient, wallet: Address, s
   const tokens: OwnedOgToken[] = owned.map((id, index) => ({ tokenId: Number(id), tokenURI: tokenURIs[index], metadata: metadata.get(Number(id)) }));
   return { tokens, balance: Number(balance), blockNumber };
 }
-
-export async function fetchIndexedOgTokens(wallet: Address, signal?: AbortSignal): Promise<IndexedOgToken[] | undefined> {
-  signal?.throwIfAborted();
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(abort, 5000);
-  try {
-    const response = await fetch("/api/og-ghosts?address=" + encodeURIComponent(wallet), { signal: controller.signal });
-    if (!response.ok) return;
-    const raw = await response.json();
-    return raw.available === true && Array.isArray(raw.tokens) ? raw.tokens : undefined;
-  } catch {
-    signal?.throwIfAborted();
-    return;
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener("abort", abort);
-  }
-}
