@@ -4,6 +4,7 @@ import Link from "next/link";
 import promoArtwork from "../../../public/mainpromo.png";
 import { Countdown } from "@/components/Countdown";
 import { GhostTypes } from "@/components/GhostTypes";
+import { V2DropDetails } from "@/components/V2DropDetails";
 import {
   explorerAddress,
   gen2Contract,
@@ -78,6 +79,8 @@ export default function V2Page() {
             className="aspect-square w-full object-contain mix-blend-multiply" />
         </div>
       </div>
+
+      <V2DropDetails />
 
       <GhostTypes />
 
