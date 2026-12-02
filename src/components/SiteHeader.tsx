@@ -1,11 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
+import { SiteMenu } from "./SiteMenu";
 import logo from "../../public/sidelogo.png";
-
-const nav = [
-  { href: "/mint", label: "OG" },
-  { href: "/v2", label: "V2" },
-];
 
 export function SiteHeader() {
   return (
@@ -23,17 +19,7 @@ export function SiteHeader() {
           />
         </Link>
 
-        <nav className="flex items-center gap-6">
-          {nav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="text-sm text-muted transition-colors hover:text-bone"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <SiteMenu />
       </div>
     </header>
   );

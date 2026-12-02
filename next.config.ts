@@ -2,6 +2,15 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "i.seadn.io", pathname: "/**" },
+      { protocol: "https", hostname: "i2.seadn.io", pathname: "/**" },
+      { protocol: "https", hostname: "gateway.pinata.cloud", pathname: "/ipfs/**" },
+      { protocol: "https", hostname: "ipfs.io", pathname: "/ipfs/**" },
+      { protocol: "https", hostname: "dweb.link", pathname: "/ipfs/**" },
+    ],
+  },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },

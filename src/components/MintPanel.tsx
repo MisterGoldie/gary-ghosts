@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { formatEther, parseEther, type Address } from "viem";
 import {
   useAccount,
@@ -23,8 +24,10 @@ import { useHydrated } from "@/lib/useHydrated";
 import { targetChain } from "@/lib/wagmi";
 import { assertExactOgCode, confirmedMintToken, createMintRequest } from "@/lib/mint-target";
 import { WalletButton } from "./WalletButton";
+import { ogGalleryQueryKey } from "@/lib/og-gallery";
 
 export function MintPanel() {
+  const queryClient = useQueryClient();
   const explorerToken = (address: string) => `${targetChain.blockExplorers.default.url}/token/${address}`;
   const explorerTx = (hash: string) => `${targetChain.blockExplorers.default.url}/tx/${hash}`;
   const hydrated = useHydrated();
@@ -76,7 +79,8 @@ export function MintPanel() {
     if (!mintSucceeded) return;
     void refetchMinted();
     void refetchBalance();
-  }, [mintSucceeded, refetchMinted, refetchBalance]);
+    if (mintRecipient) void queryClient.invalidateQueries({ queryKey: ogGalleryQueryKey(mintRecipient) });
+  }, [mintSucceeded, mintRecipient, queryClient, refetchMinted, refetchBalance]);
 
   const wrongChain = isConnected && chainId !== targetChain.id;
   const insufficient = Boolean(balance && balance.value < unitPrice);

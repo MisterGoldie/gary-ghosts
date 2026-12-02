@@ -1,0 +1,263 @@
+"use client";
+
+import Image from "next/image";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAccount, usePublicClient } from "wagmi";
+import type { Address } from "viem";
+import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
+import { fetchIndexedOgTokens, getOwnedOgGhosts, ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
+import { fetchGhostMetadata } from "@/lib/nft-metadata";
+import { useHydrated } from "@/lib/useHydrated";
+import { WalletButton } from "./WalletButton";
+
+const PAGE_SIZE = 12;
+
+function useGhostMetadata(token: OwnedOgToken) {
+  return useQuery({
+    queryKey: ["og-ghost-metadata", 2, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
+    enabled: Boolean(token.tokenURI),
+    initialData: token.metadata,
+    queryFn: ({ signal }) => fetchGhostMetadata(token.tokenURI!, signal),
+    staleTime: token.metadata && token.metadata.attributes.length === 0 ? 0 : 86_400_000,
+    retry: false,
+  });
+}
+
+function GhostArtwork({ token, metadata, onRefresh, expanded = false, allowRetry = false }: {
+  token: OwnedOgToken;
+  metadata: ReturnType<typeof useGhostMetadata>;
+  onRefresh: () => void;
+  expanded?: boolean;
+  allowRetry?: boolean;
+}) {
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const images = metadata.data?.images ?? [];
+  const unavailable = (!token.tokenURI && !metadata.data) || (metadata.isError && !metadata.data) || (images.length > 0 && imageAttempt >= images.length);
+  const image = unavailable ? undefined : images[imageAttempt];
+  return (
+    <span className={"relative block aspect-square w-full bg-black/5 " + (expanded ? "max-h-[60dvh] overflow-hidden rounded-xl" : "")}>
+      {image ? (
+        <Image
+          src={image}
+          alt={metadata.data?.name || "Gary Ghosts #" + token.tokenId}
+          width={1000}
+          height={1000}
+          loading={expanded ? "eager" : "lazy"}
+          sizes={expanded ? "(min-width: 900px) 412px, (min-width: 640px) 45vw, 90vw" : "(min-width: 1152px) 358px, (min-width: 1024px) calc(33.333vw - 26px), (min-width: 640px) calc(50vw - 30px), calc(100vw - 42px)"}
+          className="h-full w-full object-contain"
+          onError={() => setImageAttempt(index => index + 1)}
+        />
+      ) : (
+        <span className="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-sm text-muted">
+          <span>{unavailable ? "Artwork is temporarily unavailable." : "Loading artwork..."}</span>
+          {unavailable && allowRetry && (
+            <button type="button" onClick={() => {
+              setImageAttempt(0);
+              if (token.tokenURI) void metadata.refetch(); else onRefresh();
+            }} className="text-wisp underline underline-offset-2">
+              Retry artwork
+            </button>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function GhostCard({ token, onRefresh, onSelect }: {
+  token: OwnedOgToken;
+  onRefresh: () => void;
+  onSelect: (button: HTMLButtonElement) => void;
+}) {
+  const metadata = useGhostMetadata(token);
+  const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
+  return (
+    <article className="panel overflow-hidden">
+      <button
+        type="button"
+        onClick={event => onSelect(event.currentTarget)}
+        aria-label={"View traits for " + name}
+        aria-haspopup="dialog"
+        aria-controls="owned-ghost-dialog"
+        className="block w-full cursor-pointer text-bone focus-visible:-outline-offset-4"
+      >
+        <GhostArtwork token={token} metadata={metadata} onRefresh={onRefresh} />
+        <span className="block p-4 text-center">
+          <span className="block font-display text-xl font-semibold">{name}</span>
+          <span className="mt-1 block text-xs text-muted">OG Collection / #{token.tokenId}</span>
+        </span>
+      </button>
+    </article>
+  );
+}
+
+function GhostDetails({ token, onClose, onRefresh }: { token: OwnedOgToken; onClose: () => void; onRefresh: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const metadata = useGhostMetadata(token);
+  const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
+  const attributes = metadata.data?.attributes ?? [];
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [token.tokenId]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      id="owned-ghost-dialog"
+      aria-labelledby="owned-ghost-title"
+      className="panel fixed inset-0 m-auto max-h-[90dvh] w-[92vw] max-w-4xl overflow-y-auto p-0 text-bone backdrop:bg-black/45 backdrop:backdrop-blur-sm"
+      onClose={onClose}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) event.currentTarget.close();
+      }}
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-hairline bg-panel px-5 py-4">
+        <h2 id="owned-ghost-title" className="min-w-0 break-words font-display text-2xl font-semibold">{name}</h2>
+        <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline shrink-0 !px-4 !py-2">Close</button>
+      </div>
+      <div className="grid items-start gap-6 p-5 sm:grid-cols-2 sm:p-6">
+        <GhostArtwork key={token.tokenURI} token={token} metadata={metadata} onRefresh={onRefresh} expanded allowRetry />
+        <div>
+          <p className="text-xs uppercase tracking-[0.16em] text-muted">OG Collection / #{token.tokenId}</p>
+          <h3 className="mt-3 font-display text-2xl font-semibold">Traits</h3>
+          {(metadata.isPending && Boolean(token.tokenURI)) || (metadata.isFetching && attributes.length === 0) ? (
+            <p className="mt-4 text-sm text-muted" role="status">Loading traits...</p>
+          ) : !metadata.data || (metadata.isError && attributes.length === 0) ? (
+            <div className="mt-4 text-sm text-muted">
+              <p>Trait metadata is temporarily unavailable.</p>
+              <button type="button" onClick={() => { if (token.tokenURI) void metadata.refetch(); else onRefresh(); }} className="mt-3 text-wisp underline underline-offset-2">Retry metadata</button>
+            </div>
+          ) : attributes.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">No trait details are available in this NFT&apos;s metadata.</p>
+          ) : (
+            <dl className="mt-4 grid grid-cols-2 gap-3">
+              {attributes.map((trait, index) => (
+                <div key={trait.traitType + ":" + index} className="panel-soft min-w-0 p-3">
+                  <dt className="break-words text-[0.65rem] uppercase tracking-[0.12em] text-muted">{trait.traitType}</dt>
+                  <dd className="mt-1 break-words text-sm font-semibold">{trait.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <a href={"https://opensea.io/assets/ethereum/" + OG_MAINNET_ADDRESS + "/" + token.tokenId} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-wisp underline underline-offset-2">
+            <Image src="/opensea-mark.svg" width={20} height={20} alt="" aria-hidden="true" />
+            View on OpenSea
+          </a>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function ConnectedGallery({ address }: { address: Address }) {
+  const client = usePublicClient({ chainId: 1 });
+  const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const ownership = useQuery({
+    queryKey: ogGalleryQueryKey(address),
+    enabled: Boolean(client),
+    queryFn: ({ signal }) => {
+      if (!client) throw new Error("Ethereum connection is unavailable.");
+      return getOwnedOgGhosts(client, address, signal, () => fetchIndexedOgTokens(address, signal));
+    },
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+  const tokens = ownership.data?.tokens ?? [];
+  const pageCount = Math.max(1, Math.ceil(tokens.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visible = tokens.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+  const selected = ownership.isError ? undefined : tokens.find(token => token.tokenId === selectedId);
+  const closeDetails = useCallback(() => {
+    setSelectedId(null);
+    if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (selectedId !== null && !selected) setSelectedId(null);
+  }, [selectedId, selected]);
+
+  return (
+    <div className="mt-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted" role="status">
+          {ownership.isError
+            ? "Ownership could not be checked."
+            : ownership.data
+              ? "You own " + ownership.data.balance + (ownership.data.balance === 1 ? " OG Ghost." : " OG Ghosts.")
+              : "Checking your OG Ghosts..."}
+        </p>
+        <button type="button" onClick={() => void ownership.refetch()} disabled={ownership.isFetching} className="btn btn-outline !px-4 !py-2">
+          {ownership.isFetching ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+      {ownership.isPending ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading your OG Ghosts" aria-busy="true">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className="panel overflow-hidden" aria-hidden="true">
+              <div className="aspect-square animate-pulse bg-black/5 motion-reduce:animate-none" />
+              <div className="h-20" />
+            </div>
+          ))}
+        </div>
+      ) : ownership.isError ? (
+        <div className="panel p-6 text-center" role="alert">
+          <p>We could not verify your full collection right now.</p>
+          <p className="mt-2 text-sm text-muted">Please check your connection and try Refresh again.</p>
+        </div>
+      ) : tokens.length === 0 ? (
+        <div className="panel p-6 text-center"><p>No OG Ghosts found in this wallet.</p></div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visible.map(token => (
+              <GhostCard key={token.tokenId + ":" + token.tokenURI} token={token} onRefresh={() => void ownership.refetch()} onSelect={button => { trigger.current = button; setSelectedId(token.tokenId); }} />
+            ))}
+          </div>
+          {pageCount > 1 && (
+            <nav className="mt-6 flex items-center justify-center gap-4" aria-label="Your ghost gallery pages">
+              <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} className="btn btn-outline !px-4 !py-2">Previous</button>
+              <span className="text-sm text-muted">Page {currentPage + 1} of {pageCount}</span>
+              <button type="button" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)} className="btn btn-outline !px-4 !py-2">Next</button>
+            </nav>
+          )}
+        </>
+      )}
+      {selected && <GhostDetails token={selected} onClose={closeDetails} onRefresh={() => void ownership.refetch()} />}
+    </div>
+  );
+}
+
+export function OwnedOgGallery() {
+  const { address, isConnected } = useAccount();
+  const hydrated = useHydrated();
+  return (
+    <section className="mt-8" aria-labelledby="owned-og-heading">
+      <h1 id="owned-og-heading" className="text-center font-display text-4xl font-bold sm:text-5xl">My Ghosts</h1>
+      <p className="mt-3 text-center text-sm text-muted">Your Gary Ghosts from the OG collection.</p>
+      {!hydrated ? (
+        <p className="mt-6 text-center text-sm text-muted">Loading wallet...</p>
+      ) : isConnected && address ? (
+        <ConnectedGallery key={address.toLowerCase()} address={address} />
+      ) : (
+        <div className="panel mt-6 p-6 text-center">
+          <p>Connect your wallet to see your OG Ghosts.</p>
+          <div className="mt-4 flex justify-center"><WalletButton /></div>
+        </div>
+      )}
+    </section>
+  );
+}

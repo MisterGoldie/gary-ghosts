@@ -11,7 +11,7 @@ Built with Next.js 15 (App Router), TypeScript, Tailwind CSS v4, wagmi + viem.
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the values you have
+# Create .env.local for any optional settings below
 npm run dev                  # http://localhost:3000
 ```
 
@@ -25,16 +25,26 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 | `NEXT_PUBLIC_GEN2_CONTRACT` | V2 contract override. Defaults to `0x44fc0be497a6e882aa2c6751315e888df37bace6`. |
 | `NEXT_PUBLIC_GEN1_PRICE_ETH` | Display/fallback price. Default `0.05`. Transactions use the on-chain `GHOST_PRICE`. |
 | `NEXT_PUBLIC_GEN2_MINT_DATE` | V2 countdown timestamp. Defaults to `2026-12-22T14:00:00.000Z` (8:00 AM CST). |
+| `OPENSEA_API_KEY` | Optional server-only OpenSea key for faster OG gallery lookups. Set in `.env.local` for development and in Vercel environment variables for deployment. Never use a `NEXT_PUBLIC_` prefix. |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | Adds the WalletConnect connector when set. |
 | `NEXT_PUBLIC_LINK_X` / `_DISCORD` / `_OPENSEA` / `_ETHERSCAN` | Social + explorer links. |
 
 ## Placeholders to replace before launch
 
-- **Art** — every image is a colored block from [`ArtPlaceholder`](src/components/ArtPlaceholder.tsx). Swap in real renders (or `next/image`) at the call sites: hero, collection cards, gallery, `/mint`, `/v2`.
 - **Copy + stats** — collection metadata lives in [`src/lib/collections.ts`](src/lib/collections.ts).
 - **OG mint** uses `GhostMint()` with no arguments: one ghost per transaction at `GHOST_PRICE` plus gas. `tokenCount()` is the minted count; `MAX_TOKENS` is the cap. The site simulates each mint before wallet approval, waits for an Ethereum receipt, then refreshes the count and balance.
 - **Allowlist form** — [`WaitlistForm`](src/components/WaitlistForm.tsx) validates and fakes success; wire it to a route handler or provider.
 - **Metadata** — `metadataBase` in [`src/app/layout.tsx`](src/app/layout.tsx) is a placeholder domain.
+
+## My Ghosts gallery
+
+The header menu includes Home, OG, V2, My Ghosts, and wallet connection. `/my-ghosts` is separate from minting. Click an owned ghost to open its artwork and traits.
+
+With `OPENSEA_API_KEY` set, `/api/og-ghosts` fetches all pages of OG NFTs for the wallet and supplies cached images and traits. The key stays on the server. The gallery verifies each token owner and the total balance against the pinned OG Ethereum contract at one block.
+
+If OpenSea is unavailable or its list is incomplete, the gallery checks all possible OG token IDs directly on Ethereum. Artwork and traits also load from the contract's IPFS metadata, with gateway fallbacks. A failed ownership lookup displays an error instead of an empty or partial collection.
+
+Run `npm run test:gallery` for ownership, metadata, OpenSea pagination, and fallback checks. `npm run test:security` covers the existing mint safeguards.
 
 ## Migration note
 

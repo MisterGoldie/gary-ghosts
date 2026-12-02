@@ -9,7 +9,7 @@ function shortAddress(address?: string) {
   return address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "";
 }
 
-export function WalletButton({ className = "" }: { className?: string }) {
+export function WalletButton({ className = "", inlineOptions = false }: { className?: string; inlineOptions?: boolean }) {
   const hydrated = useHydrated();
   const { address, isConnected, chain } = useAccount();
   const { connectors, connect, isPending, error, reset } = useConnect();
@@ -74,7 +74,7 @@ export function WalletButton({ className = "" }: { className?: string }) {
       {open && (
         <div
           role="listbox"
-          className="panel absolute left-0 top-[calc(100%+0.5rem)] z-40 w-64 overflow-hidden p-1.5"
+          className={inlineOptions ? "panel mt-2 w-full overflow-hidden p-1.5" : "panel absolute left-1/2 top-[calc(100%+0.5rem)] z-40 w-64 max-w-[calc(100vw-2.5rem)] -translate-x-1/2 overflow-hidden p-1.5"}
         >
           {connectors.length === 0 && (
             <p className="px-3 py-2.5 text-xs text-muted">No wallets detected.</p>
