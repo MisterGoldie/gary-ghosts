@@ -11,6 +11,7 @@ const links = [
   { href: "/mint", label: "OG" },
   { href: "/v2", label: "V2" },
   { href: "/my-ghosts", label: "My Ghosts" },
+  { href: "/faq", label: "FAQ" },
 ];
 
 export function SiteMenu() {
