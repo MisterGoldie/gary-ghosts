@@ -36,6 +36,12 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 - **Allowlist form** — [`WaitlistForm`](src/components/WaitlistForm.tsx) validates and fakes success; wire it to a route handler or provider.
 - **Metadata** — `metadataBase` in [`src/app/layout.tsx`](src/app/layout.tsx) is a placeholder domain.
 
+## Explore Gary
+
+`/explore` uses `public/garymap.JPG` as an interactive story map. It is linked from the homepage and navigation menu. Selecting a map pin or story card opens a keyboard-accessible story with reporting sources and a shareable URL such as `/explore#ammons-house`.
+
+Add stories in `src/lib/gary-stories.ts`. Each story has a unique ID, copy, sources, and a position expressed as percentages of the illustrated map. Positions are approximate; the artwork is not a geographic basemap. This feature does not read collection exports or NFT trait data.
+
 ## My Ghosts gallery
 
 The header menu includes Home, OG, V2, My Ghosts, and wallet connection. `/my-ghosts` is separate from minting. Click an owned ghost to open its artwork and traits.
