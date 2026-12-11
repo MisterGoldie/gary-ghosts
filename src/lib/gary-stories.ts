@@ -109,4 +109,57 @@ export const garyStories: GaryStory[] = [
       },
     ],
   },
+  {
+    id: "diana-of-the-dunes",
+    number: "03",
+    title: "Diana of the Dunes",
+    nickname: "Diana of the Dunes",
+    category: "Shoreline folklore",
+    dates: "1915–1925",
+    address: "Miller shoreline / West Beach connection",
+    position: { x: 88, y: 33.5 },
+    preview:
+      "A woman who left city life for the dunes became a lakeshore legend. Some say she never really left the beach.",
+    introduction:
+      "Along Lake Michigan, a ghost story follows a woman who chose the dunes over city life. Indiana Dunes Tourism recounts reports of Diana’s ghost walking the beach. Behind that legend was Alice Mabel Gray, a writer, reader, and advocate for the landscape she called home.",
+    sections: [
+      {
+        heading: "The woman behind Diana",
+        paragraphs: [
+          "In 1915, Alice left Chicago to live along Indiana’s shoreline. She had studied at the University of Chicago and worked at the U.S. Naval Observatory. Life among the dunes offered the independence she had been searching for, though shelter and everyday supplies took work.",
+          "She named one of her beach shacks Driftwood. Newspapers fascinated by her unconventional life gave her the name Diana of the Dunes, often turning her experiences into sensational stories.",
+        ],
+      },
+      {
+        heading: "Her connection to Miller",
+        paragraphs: [
+          "Alice’s life reached beyond her cabin. The National Park Service describes her walking to Miller to sell perch and buy supplies. She also borrowed books from Miller’s public library. The figure who seemed so mysterious in the headlines was a familiar reader in town.",
+        ],
+      },
+      {
+        heading: "The story that stayed on the shore",
+        paragraphs: [
+          "Alice died in 1925. In the folklore that followed, she remained a presence along the beach she loved: a woman seen walking the shoreline, her spirit lingering among the dunes. These sightings belong to the local ghost legend, rather than an established account of supernatural events.",
+          "Her conservation legacy has a lasting place here, too. West Beach honors her with Diana’s Dune and the Diana of the Dunes Dare trail experience. Her story connects Miller with the dunes farther east; the shoreline marker on this illustrated map represents that broader connection.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        publication: "National Park Service",
+        title: "Alice Gray: the life of Diana of the Dunes",
+        url: "https://www.nps.gov/people/alice-gray.htm",
+      },
+      {
+        publication: "Indiana Dunes Tourism",
+        title: "Diana Dunes Dare: hiking adventure and ghost story",
+        url: "https://www.indianadunes.com/blog/post/diana-dunes-dare-hiking-adventure-and-ghost-story-at-indiana-dunes-national-park/",
+      },
+      {
+        publication: "Historical Society of Ogden Dunes",
+        title: "Diana of the Dunes: myth and reality",
+        url: "https://odhistory.org/diana-of-the-dunes-myth-and-reality/",
+      },
+    ],
+  },
 ];

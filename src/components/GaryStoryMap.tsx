@@ -117,7 +117,12 @@ export function GaryStoryMap() {
                     aria-controls="gary-story-dialog"
                     onClick={event => openStory(story, event.currentTarget)}
                   >
-                    <span className="gary-map-marker-label">{story.nickname}</span>
+                    <span
+                      className="gary-map-marker-label"
+                      style={story.position.x > 75 ? { left: "auto", right: "-0.5rem", transform: "none" } : undefined}
+                    >
+                      {story.nickname}
+                    </span>
                     <svg width="48" height="60" viewBox="0 0 48 60" fill="none" aria-hidden="true">
                       <path d="M24 58S2 35 2 24a22 22 0 1 1 44 0c0 11-22 34-22 34Z" fill="currentColor" stroke="#faf6ee" strokeWidth="3" />
                       <circle cx="24" cy="24" r="15" fill="#faf6ee" />

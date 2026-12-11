@@ -21,10 +21,6 @@ export default function HomePage() {
           V2
         </Link>
       </div>
-
-      <Link href="/explore" className="mt-7 border-b border-wisp/40 pb-1 text-sm text-muted transition-colors hover:border-wisp hover:text-wisp">
-        Explore Gary
-      </Link>
     </section>
   );
 }
