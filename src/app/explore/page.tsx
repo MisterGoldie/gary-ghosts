@@ -26,7 +26,7 @@ export default function ExploreGaryPage() {
         </div>
         <p className="max-w-xl text-base leading-relaxed text-muted sm:text-lg">
           Get to know the city that inspired Gary Ghosts. Pick a marked location
-          to uncover its story.
+          to uncover its haunting story.
         </p>
       </header>
 
