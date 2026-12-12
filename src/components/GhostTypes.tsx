@@ -120,7 +120,7 @@ export function GhostTypes() {
               fetchPriority="low"
               placeholder="blur"
               sizes="(min-width: 1152px) 162px, (min-width: 1024px) calc(16.667vw - 30px), (min-width: 640px) calc(33.333vw - 34px), calc(50vw - 38px)"
-              className="aspect-square w-full object-contain mix-blend-multiply"
+              className="artwork-surface aspect-square w-full object-contain"
             />
             <span className="relative mt-3 flex min-h-12 items-center justify-center px-5">
               <span className="w-full text-center font-display text-base font-semibold leading-snug sm:text-lg">{ghost.name}</span>
@@ -162,7 +162,7 @@ export function GhostTypes() {
                 width={2000}
                 height={2000}
                 sizes="(min-width: 835px) 359px, (min-width: 640px) calc(49.21vw - 52.42px), calc(92vw - 42px)"
-                className="mx-auto aspect-square max-h-[45dvh] w-full object-contain mix-blend-multiply sm:max-h-[65dvh]"
+                className="artwork-surface mx-auto aspect-square max-h-[45dvh] w-full object-contain sm:max-h-[65dvh]"
               />
               <div className="text-center">
                 <h3 id="ghost-detail-name" className="font-display text-3xl font-semibold sm:text-4xl">{selected.name}</h3>

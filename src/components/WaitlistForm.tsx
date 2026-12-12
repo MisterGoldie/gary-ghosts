@@ -44,7 +44,7 @@ export function WaitlistForm() {
             if (status === "invalid") setStatus("idle");
           }}
           placeholder="you@haunted.house"
-          className="w-full min-w-0 rounded-full border border-hairline bg-white px-5 py-3 text-sm text-bone placeholder:text-muted/70 focus:border-wisp/60 focus:outline-none"
+          className="w-full min-w-0 rounded-full border border-hairline bg-panel px-5 py-3 text-sm text-bone placeholder:text-muted/70 focus:border-wisp/60 focus:outline-none"
         />
         <button type="submit" className="btn btn-primary shrink-0">
           Join allowlist

@@ -15,7 +15,7 @@ export function SiteHeader() {
             height={630}
             priority
             sizes="96px"
-            className="h-14 w-auto mix-blend-multiply"
+            className="h-14 w-auto"
           />
         </Link>
 

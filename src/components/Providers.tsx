@@ -5,6 +5,7 @@ import { useState } from "react";
 import { WagmiProvider } from "wagmi";
 import { wagmiConfig } from "@/lib/wagmi";
 import { WalletConnectionNotice } from "./WalletConnectionNotice";
+import { WalletTheme } from "./WalletTheme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -14,6 +15,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
+        <WalletTheme />
         {children}
         <WalletConnectionNotice />
       </QueryClientProvider>

@@ -42,8 +42,8 @@ export function HeroCrossfade() {
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[26rem]">
-      {/* Blend the two frames together before blending the group with the page. */}
-      <div className="absolute inset-0 overflow-hidden mix-blend-multiply">
+      {/* The PNGs already have transparency; keep their original colors. */}
+      <div className="absolute inset-0 overflow-hidden">
         <div className="absolute inset-0 isolate">
           {frames.map((frame, index) => (
             <Image
@@ -60,7 +60,7 @@ export function HeroCrossfade() {
               onLoad={() => setLoaded((previous) => previous.map((value, position) => position === index || value))}
               aria-hidden={index !== active}
               style={{ transform: `scale(${frame.scale})` }}
-              className={`pointer-events-none absolute inset-0 h-full w-full object-contain mix-blend-plus-lighter transition-opacity duration-[1800ms] ease-in-out will-change-[opacity] motion-reduce:transition-none ${
+              className={`pointer-events-none absolute inset-0 h-full w-full object-contain transition-opacity duration-[1800ms] ease-in-out will-change-[opacity] motion-reduce:transition-none ${
                 index === active ? "opacity-100" : "opacity-0"
               }`}
             />
