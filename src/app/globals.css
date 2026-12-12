@@ -44,6 +44,34 @@
   to { background-position: 8vw -4vh, -6vw 3vh; }
 }
 
+@keyframes page-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes page-mist-clear {
+  from { opacity: 0.65; background-position: -6vw 0, 4vw 0; }
+  to { opacity: 0; background-position: 6vw 0, -4vw 0; }
+}
+
+.page-transition {
+  position: relative;
+  animation: page-appear 600ms ease-out;
+}
+
+.page-transition::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 65% 40% at 15% 30%, rgba(190, 190, 190, 0.35), transparent 75%),
+    radial-gradient(ellipse 60% 45% at 85% 65%, rgba(230, 230, 230, 0.3), transparent 75%);
+  animation: page-mist-clear 700ms ease-out;
+}
+
 /* The fog lives on a separate surface rather than filtering the artwork. */
 :root {
   --wallet-mist-background:
@@ -82,7 +110,9 @@ html[data-wallet-transition]::view-transition-new(root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-float {
+  .animate-float,
+  .page-transition,
+  .page-transition::before {
     animation: none;
   }
 
