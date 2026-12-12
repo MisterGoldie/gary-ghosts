@@ -10,7 +10,7 @@ const faqs = [
   {
     id: "why-ghosts",
     question: "Why Ghosts?",
-    answer: "I created Ghost characters because I'm from Gary, Indiana. I feel like the ghost character represents the people in my city.",
+    answer: "I created Ghost characters because I'm from Gary, Indiana. I feel like the ghost character represents the people in my city. Gary also has a documented history of paranormal events.",
   },
   {
     id: "og-traits",
