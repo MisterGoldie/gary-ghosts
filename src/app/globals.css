@@ -118,13 +118,15 @@ html[data-wallet-transition]::view-transition-new(root) {
     --page-atmosphere:
       radial-gradient(ellipse 90% 18% at 0% 5%, rgba(255, 255, 255, 0.12), transparent 75%),
       radial-gradient(ellipse 85% 25% at 100% 55%, rgba(255, 255, 255, 0.07), transparent 70%),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1000'%3E%3Cg fill='%23fff' fill-opacity='.035'%3E%3Cpath d='M25 310v-95a65 65 0 0 1 130 0v95l-22-19-22 19-21-19-21 19-22-19z'/%3E%3Cpath d='M1040 735v-110a75 75 0 0 1 150 0v110l-25-22-25 22-25-22-25 22-25-22z'/%3E%3C/g%3E%3Cg fill='%232c2c2c'%3E%3Cellipse cx='70' cy='222' rx='8' ry='13'/%3E%3Cellipse cx='110' cy='222' rx='8' ry='13'/%3E%3Cellipse cx='1093' cy='634' rx='9' ry='15'/%3E%3Cellipse cx='1137' cy='634' rx='9' ry='15'/%3E%3C/g%3E%3C/svg%3E");
+      linear-gradient(rgba(44, 44, 44, 0.55), rgba(44, 44, 44, 0.55)),
+      url("/flyghost.png"),
+      url("/flyghost.png");
   }
 
   html[data-wallet-theme="haunted"] body {
-    background-size: auto, auto, 1200px 1000px;
-    background-position: center top;
-    background-repeat: no-repeat, no-repeat, repeat-y;
+    background-size: auto, auto, auto, clamp(13rem, 24vw, 22rem) auto, clamp(13rem, 24vw, 22rem) auto;
+    background-position: center top, center top, center top, left top 10rem, right bottom 5rem;
+    background-repeat: no-repeat;
   }
 
   html[data-wallet-theme="haunted"] ::selection {
