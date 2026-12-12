@@ -1,4 +1,5 @@
 import { createConfig, http } from "wagmi";
+import { fallback } from "viem";
 import { mainnet } from "wagmi/chains";
 import { coinbaseWallet, injected, walletConnect } from "wagmi/connectors";
 import { walletConnectProjectId } from "./config";
@@ -29,7 +30,10 @@ export const wagmiConfig = createConfig({
       : []),
   ],
   transports: {
-    [mainnet.id]: http(),
+    [mainnet.id]: fallback([
+      http("https://ethereum-rpc.publicnode.com", { timeout: 8000, retryCount: 0 }),
+      http("https://eth.drpc.org", { timeout: 8000, retryCount: 0 }),
+    ], { retryCount: 0 }),
   },
 });
 
