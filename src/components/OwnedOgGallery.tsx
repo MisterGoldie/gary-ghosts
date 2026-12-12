@@ -7,7 +7,7 @@ import { useAccount } from "wagmi";
 import type { Address } from "viem";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
-import { fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps, OG_GALLERY_PAGE_SIZE } from "@/lib/og-gallery-client";
+import { fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps, ghostImageSources, OG_GALLERY_PAGE_SIZE } from "@/lib/og-gallery-client";
 import { useHydrated } from "@/lib/useHydrated";
 import { WalletButton } from "./WalletButton";
 
@@ -15,7 +15,7 @@ const PAGE_SIZE = OG_GALLERY_PAGE_SIZE;
 
 function useGhostMetadata(token: OwnedOgToken, active = true, includeTraits = false) {
   return useQuery({
-    queryKey: ["og-ghost-metadata", 3, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
+    queryKey: ["og-ghost-metadata", 4, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
     enabled: active && (!token.metadata || (includeTraits && token.metadata.attributes.length === 0)),
     initialData: token.metadata,
     queryFn: ({ signal }) => fetchOgMetadata(token.tokenId, signal),
@@ -53,7 +53,7 @@ function GhostArtwork({ token, metadata, expanded = false, allowRetry = false }:
   allowRetry?: boolean;
 }) {
   const [imageAttempt, setImageAttempt] = useState(0);
-  const images = metadata.data?.images ?? [];
+  const images = ghostImageSources(metadata.data?.images ?? []);
   const unavailable = (metadata.isError && !metadata.data) || (images.length > 0 && imageAttempt >= images.length);
   const image = unavailable ? undefined : images[imageAttempt];
   const onImageError = useCallback(() => {
@@ -107,7 +107,7 @@ function GhostCard({ token, onSelect }: {
         aria-controls="owned-ghost-dialog"
         className="block w-full cursor-pointer text-bone focus-visible:-outline-offset-4"
       >
-        <GhostArtwork key={metadata.data?.images.join("|") ?? token.tokenId} token={token} metadata={metadata} />
+        <GhostArtwork key={ghostImageSources(metadata.data?.images ?? []).join("|") || token.tokenId} token={token} metadata={metadata} />
         <span className="block p-4 text-center">
           <span className="block font-display text-xl font-semibold">{name}</span>
           <span className="mt-1 block text-xs text-muted">OG Collection / #{token.tokenId}</span>
@@ -152,7 +152,7 @@ function GhostDetails({ token, onClose }: { token: OwnedOgToken; onClose: () => 
         <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline shrink-0 !px-4 !py-2">Close</button>
       </div>
       <div className="grid items-start gap-6 p-5 sm:grid-cols-2 sm:p-6">
-        <GhostArtwork key={metadata.data?.images.join("|") ?? token.tokenId} token={token} metadata={metadata} expanded allowRetry />
+        <GhostArtwork key={ghostImageSources(metadata.data?.images ?? []).join("|") || token.tokenId} token={token} metadata={metadata} expanded allowRetry />
         <div>
           <p className="text-xs uppercase tracking-[0.16em] text-muted">OG Collection / #{token.tokenId}</p>
           <h3 className="mt-3 font-display text-2xl font-semibold">Traits</h3>
@@ -202,7 +202,7 @@ function ConnectedGallery({ address }: { address: Address }) {
   });
   const refresh = () => {
     setArtworkVersion(version => version + 1);
-    void queryClient.invalidateQueries({ queryKey: ["og-ghost-metadata", 3, OG_MAINNET_ADDRESS] });
+    void queryClient.invalidateQueries({ queryKey: ["og-ghost-metadata", 4, OG_MAINNET_ADDRESS] });
     void ownership.refetch();
   };
   const tokens = ownership.data?.tokens ?? [];

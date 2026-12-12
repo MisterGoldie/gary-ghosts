@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "i.seadn.io", pathname: "/**" },
       { protocol: "https", hostname: "i2.seadn.io", pathname: "/**" },
+      { protocol: "https", hostname: "ipfs.filebase.io", pathname: "/ipfs/**" },
       { protocol: "https", hostname: "gateway.pinata.cloud", pathname: "/ipfs/**" },
       { protocol: "https", hostname: "ipfs.io", pathname: "/ipfs/**" },
       { protocol: "https", hostname: "dweb.link", pathname: "/ipfs/**" },

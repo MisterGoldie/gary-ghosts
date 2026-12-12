@@ -87,6 +87,14 @@ export function fetchOgMetadata(tokenId: number, signal?: AbortSignal): Promise<
   }, signal);
 }
 
+// Keep cached image lists aligned with the current gateway preferences.
+export function ghostImageSources(images: readonly string[]) {
+  // Reapply gateway preferences to cached metadata as well as fresh responses.
+  return [...new Set(images.flatMap(image => {
+    try { return nftImageUrls(image); } catch { return []; }
+  }))];
+}
+
 // Explicitly cap decoded pixels, even on a phone with a high device pixel ratio.
 // Both widths are supported by Next's image optimizer; originals never reach the phone.
 export function ghostImageProps(uri: string, expanded = false) {

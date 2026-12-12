@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 require("./load-typescript.cjs");
 const {
-  createRequestLimiter, fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps,
+  createRequestLimiter, fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps, ghostImageSources,
   OG_GALLERY_PAGE_SIZE, OG_METADATA_CONCURRENCY,
 } = require("../src/lib/og-gallery-client.ts");
 const { createMetadataLoader, loadVerifiedOgGhosts } = require("../src/lib/og-gallery-server.ts");
@@ -14,6 +14,22 @@ const uri = "ipfs://" + cid + "/100.json";
 const wallet = "0x1111111111111111111111111111111111111111";
 const metadata = { name: "Gary Ghosts #100", images: ["https://gateway.pinata.cloud/ipfs/" + cid + "/100.png"], attributes: [{ traitType: "EYES", value: "Cyclops Eye" }] };
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("cached IPFS image lists pick up the independent gateway without losing CDN images", () => {
+  const sources = ghostImageSources([
+    "https://i.seadn.io/example/100.png",
+    "https://gateway.pinata.cloud/ipfs/" + cid + "/100.png",
+    "https://ipfs.io/ipfs/" + cid + "/100.png",
+    "https://untrusted.example/original.png",
+  ]);
+  assert.equal(sources[0], "https://i.seadn.io/example/100.png");
+  assert.equal(sources[1], "https://ipfs.filebase.io/ipfs/" + cid + "/100.png");
+  assert.equal(sources.length, 5);
+  assert.equal(new Set(sources).size, sources.length);
+  const optimized = new URL(ghostImageProps(sources[1]).src, "https://site.example");
+  assert.equal(optimized.searchParams.get("url"), sources[1]);
+  assert.equal(optimized.searchParams.get("w"), "640");
+});
 
 test("gallery images stay bounded at 640 pixels on high-density phones; only an opened ghost can use 1080", () => {
   assert.equal(OG_GALLERY_PAGE_SIZE, 6);
@@ -159,8 +175,8 @@ test("oversized chunked IPFS responses are cancelled before buffering the entire
     pull(controller) { chunks++; controller.enqueue(new Uint8Array(100_001)); },
     cancel() { cancellations++; },
   }))), /temporarily unavailable/);
-  assert.equal(cancellations, 3);
-  assert.ok(chunks < 15);
+  assert.equal(cancellations, 4);
+  assert.ok(chunks < 20);
 });
 
 test("server ownership results remain complete and JSON serializable without on-device scanning", async () => {

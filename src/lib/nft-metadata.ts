@@ -1,5 +1,6 @@
-const IPFS_GATEWAYS = ["https://gateway.pinata.cloud/ipfs/", "https://ipfs.io/ipfs/", "https://dweb.link/ipfs/"];
-const GATEWAY_HOSTS = new Set(["gateway.pinata.cloud", "ipfs.io", "dweb.link", "cloudflare-ipfs.com", "nftstorage.link"]);
+// Use an independent gateway first: ipfs.io and dweb.link share rate limits.
+const IPFS_GATEWAYS = ["https://ipfs.filebase.io/ipfs/", "https://gateway.pinata.cloud/ipfs/", "https://ipfs.io/ipfs/", "https://dweb.link/ipfs/"];
+const GATEWAY_HOSTS = new Set(["ipfs.filebase.io", "gateway.pinata.cloud", "ipfs.io", "dweb.link", "cloudflare-ipfs.com", "nftstorage.link"]);
 const MAX_METADATA_LENGTH = 200_000;
 
 export function ipfsUrls(uri: string): string[] {

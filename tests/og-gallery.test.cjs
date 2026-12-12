@@ -100,7 +100,7 @@ test("gallery cache keys separate wallets and normalize address case", () => {
 });
 
 test("IPFS normalization preserves case-sensitive CIDs and selects approved gateways", () => {
-  assert.equal(ipfsUrls(uri)[0], "https://gateway.pinata.cloud/ipfs/" + cid + "/100.json");
+  assert.equal(ipfsUrls(uri)[0], "https://ipfs.filebase.io/ipfs/" + cid + "/100.json");
   assert.equal(ipfsUrls("https://ipfs.io/ipfs/" + cid + "/100.json")[0], ipfsUrls(uri)[0]);
 });
 
@@ -121,8 +121,8 @@ test("metadata retries another gateway after rate limiting", async () => {
   });
   assert.equal(requests.length, 2);
   assert.equal(metadata.name, "Gary Ghosts #100");
-  assert.equal(metadata.images.length, 3);
-  assert.ok(metadata.images[0].startsWith("https://gateway.pinata.cloud/ipfs/"));
+  assert.equal(metadata.images.length, 4);
+  assert.ok(metadata.images[0].startsWith("https://ipfs.filebase.io/ipfs/"));
 });
 
 test("unsafe or unavailable metadata is an artwork error, not an ownership result", async () => {
