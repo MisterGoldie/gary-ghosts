@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { garyStories, type GaryStory } from "@/lib/gary-stories";
 
 const zoomLevels = [1, 1.5, 2];
+const minimumMapWidth = 640;
 
 export function GaryStoryMap() {
   const [zoomIndex, setZoomIndex] = useState(0);
@@ -95,7 +96,10 @@ export function GaryStoryMap() {
               aria-label="Illustrated map of Gary with story locations"
               aria-describedby="gary-map-help"
             >
-              <div className="gary-map-canvas" style={{ width: `${zoom * 100}%` }}>
+              <div
+                className="gary-map-canvas"
+                style={{ width: `${zoom * 100}%`, minWidth: minimumMapWidth * zoom }}
+              >
                 <Image
                   src="/garymap.JPG"
                   width={2336}

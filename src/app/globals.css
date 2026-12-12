@@ -317,7 +317,6 @@ html[data-wallet-transition]::view-transition-new(root) {
 
   .gary-map-canvas {
     position: relative;
-    min-width: max(100%, 640px);
   }
 
   .gary-map-marker {
