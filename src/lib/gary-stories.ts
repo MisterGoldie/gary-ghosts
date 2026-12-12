@@ -8,6 +8,7 @@ export type GaryStory = {
   address: string;
   // Percentages on the illustration, not geographic coordinates.
   position: { x: number; y: number };
+  labelPosition?: "above" | "below";
   preview: string;
   introduction: string;
   sections: { heading: string; paragraphs: string[] }[];
@@ -159,6 +160,100 @@ export const garyStories: GaryStory[] = [
         publication: "Historical Society of Ogden Dunes",
         title: "Diana of the Dunes: myth and reality",
         url: "https://odhistory.org/diana-of-the-dunes-myth-and-reality/",
+      },
+    ],
+  },
+  {
+    id: "st-marys-mercy-hospital",
+    number: "04",
+    title: "St. Mary’s Mercy Hospital",
+    nickname: "St. Mary’s Mercy",
+    category: "Reported encounters",
+    dates: "June 2014",
+    address: "540 Tyler Street",
+    position: { x: 33, y: 57.5 },
+    labelPosition: "below",
+    preview:
+      "Investigators described shadows and unexplained sounds in corridors that no longer held patients.",
+    introduction:
+      "St. Mary’s Mercy Hospital cared for generations of Gary residents. After the hospital closed, unused portions of the complex drew paranormal investigators. A Ghost Research Society visit on June 28, 2014, produced accounts of strange experiences, alongside doubts about what caused them.",
+    sections: [
+      {
+        heading: "Before the corridors fell quiet",
+        paragraphs: [
+          "The hospital began in 1908 in a group of houses, then expanded as Gary grew. Its larger building opened in 1914 near Sixth Avenue and Tyler Street. Caregiving and everyday work filled the spaces that later acquired an eerie reputation.",
+        ],
+      },
+      {
+        heading: "Shadows on the fifth floor",
+        paragraphs: [
+          "In the society’s 2014 report, investigator Michael Wright described shadows near the fifth-floor records room, unusual recorded noises, and draining equipment batteries. Other members reported a moving light down a hallway and sounds they could not readily explain.",
+        ],
+      },
+      {
+        heading: "What the investigators could not settle",
+        paragraphs: [
+          "The same report describes dripping water, street noise, and possible human activity complicating recordings. Some investigators reported little or nothing unusual. These are attributed experiences from a particular visit; the report does not establish that spirits were present.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        publication: "Ghost Research Society",
+        title: "St. Mary’s Hospital investigation, June 28, 2014",
+        url: "https://ghostresearch.org/Investigations/hospital2.html",
+      },
+      {
+        publication: "Northwest Indiana Regional Development Authority",
+        title: "Former Saint Mary Mercy Hospital: site identification (PDF)",
+        url: "https://www.in.gov/rda/files/ATTACHMENT%20B%20-%20HRM%20Report%20-%20SITE%202.pdf?language_id=1",
+      },
+    ],
+  },
+  {
+    id: "gary-works-ghosts",
+    number: "05",
+    title: "Ghosts of Gary Works",
+    nickname: "Gary Works",
+    category: "Millworker folklore",
+    dates: "Industrial folklore",
+    address: "Gary Works / Lake Michigan industrial shoreline",
+    position: { x: 27, y: 33 },
+    preview:
+      "In stories passed among steelworkers, a familiar voice or the smell of a cigar could recall a coworker who never came home.",
+    introduction:
+      "The mills shaped Gary’s working life, and their stories carried the memory of people lost on the job. In Haunted Gary, folklorist Ursula Bielski collected accounts of voices, unexplained smells, and encounters linked by storytellers to fatal accidents.",
+    sections: [
+      {
+        heading: "A city built around steel",
+        paragraphs: [
+          "Construction of Gary Works began in 1906, alongside the planning of the town itself. The Indiana Historical Society preserves records of that shared beginning. The mill and the city grew together, giving industrial work a central place in local memory.",
+        ],
+      },
+      {
+        heading: "A voice beside the tracks",
+        paragraphs: [
+          "One account in Bielski’s collection describes a worker hearing a male voice near the place where a colleague had died in a rail accident. The story treats the brief call as a reminder of someone whose absence was still felt on the job.",
+        ],
+      },
+      {
+        heading: "The smell of a familiar cigar",
+        paragraphs: [
+          "Another account describes cigar smoke appearing after a coworker’s death. The man had been remembered for smoking during lunch, making the unexplained smell feel personal to those telling the story.",
+          "These are published workplace legends, rather than verified supernatural events. The marker represents the wider Gary Works setting; the accounts do not establish a precise spot for a ghost sighting.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        publication: "Ursula Bielski / The History Press",
+        title: "Haunted Gary: Nerves of Steel (book preview)",
+        url: "https://www.perlego.com/book/2429668/haunted-gary-pdf",
+      },
+      {
+        publication: "Indiana Historical Society",
+        title: "United States Steel Corporation, Gary Works: collection guide (PDF)",
+        url: "https://indianahistory.org/wp-content/uploads/united-states-steel-corporation-gary-works.pdf",
       },
     ],
   },

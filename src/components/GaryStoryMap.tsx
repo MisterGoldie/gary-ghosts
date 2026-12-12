@@ -84,8 +84,8 @@ export function GaryStoryMap() {
 
   return (
     <>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <figure className="min-w-0">
+      <div className="space-y-8">
+        <figure className="mx-auto w-full min-w-0 max-w-[960px]">
           <div className="gary-map-frame">
             <div
               ref={viewportRef}
@@ -102,7 +102,7 @@ export function GaryStoryMap() {
                   height={1752}
                   alt="Illustrated map of Gary, Indiana, showing Lake Michigan, Gary Works, Marquette Park, Broadway, and the city's neighborhoods."
                   priority
-                  sizes="(min-width: 1152px) 1664px, (min-width: 1024px) calc(200vw - 640px), calc(200vw - 80px)"
+                  sizes="(min-width: 1000px) 1920px, (min-width: 680px) calc(200vw - 80px), 1280px"
                   className="block h-auto w-full select-none"
                   draggable={false}
                 />
@@ -119,7 +119,10 @@ export function GaryStoryMap() {
                   >
                     <span
                       className="gary-map-marker-label"
-                      style={story.position.x > 75 ? { left: "auto", right: "-0.5rem", transform: "none" } : undefined}
+                      style={{
+                        ...(story.position.x > 75 ? { left: "auto", right: "-0.5rem", transform: "none" } : {}),
+                        ...(story.labelPosition === "below" ? { bottom: "auto", top: "calc(100% + 6px)" } : {}),
+                      }}
                     >
                       {story.nickname}
                     </span>
@@ -157,19 +160,22 @@ export function GaryStoryMap() {
             <span>Gary, Indiana · Illustrated map</span>
             <span>Story locations are approximate.</span>
           </figcaption>
+          <p id="gary-map-help" className="mt-2 text-sm leading-relaxed text-muted">
+            Scroll or swipe to move around the map. Use + and − for a closer look. Pick a pin or a story to begin.
+          </p>
         </figure>
 
-        <aside aria-labelledby="gary-locations-heading" className="min-w-0 lg:pt-1">
+        <section aria-labelledby="gary-locations-heading" className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 id="gary-locations-heading" className="font-display text-2xl">On the map</h2>
+            <h2 id="gary-locations-heading" className="font-display text-3xl">Stories on the map</h2>
             <span className="text-xs text-muted">{garyStories.length} {garyStories.length === 1 ? "story" : "stories"}</span>
           </div>
-          <div className="space-y-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {garyStories.map(story => (
               <button
                 key={story.id}
                 type="button"
-                className="gary-story-card group"
+                className="gary-story-card group h-full"
                 aria-haspopup="dialog"
                 aria-controls="gary-story-dialog"
                 onClick={event => openStory(story, event.currentTarget)}
@@ -186,11 +192,7 @@ export function GaryStoryMap() {
               </button>
             ))}
           </div>
-          <div id="gary-map-help" className="mt-6 border-t border-hairline pt-5 text-sm leading-relaxed text-muted">
-            <p className="font-semibold text-bone">Take a look around.</p>
-            <p className="mt-2">Pick a pin or a story to begin. Zoom in for a closer look, then scroll around the map.</p>
-          </div>
-        </aside>
+        </section>
       </div>
 
       <dialog

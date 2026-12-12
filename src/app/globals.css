@@ -174,7 +174,7 @@
   }
 
   .gary-map-viewport {
-    aspect-ratio: 2336 / 1752;
+    height: clamp(20rem, 60svh, 32.5rem);
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-color: var(--color-muted) #e6dbc9;
@@ -187,7 +187,7 @@
 
   .gary-map-canvas {
     position: relative;
-    min-width: 100%;
+    min-width: max(100%, 640px);
   }
 
   .gary-map-marker {
