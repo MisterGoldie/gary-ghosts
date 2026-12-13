@@ -69,6 +69,29 @@ function componentHarness(name, initialProps, queries) {
   };
 }
 
+test("current-page ghosts request metadata on mount and their images load eagerly without scrolling", () => {
+  const tokens = Array.from({ length: 13 }, (_, index) => ({ tokenId: index + 1, tokenURI: "ipfs://metadata/" + (index + 1) }));
+  const gallery = componentHarness("ConnectedGallery", { address: "0x1111111111111111111111111111111111111111" }, () => ({
+    data: { tokens, balance: tokens.length }, isError: false, isPending: false, isFetching: false,
+  }));
+  const cards = nodes(gallery.render()).filter(node => node.type?.name === "GhostCard");
+  assert.equal(cards.length, 6);
+  const requested = [];
+  for (const card of cards) {
+    const view = componentHarness("GhostCard", card.props, options => {
+      if (options.enabled) requested.push(options.queryKey[3]);
+      return metadata;
+    });
+    const artwork = nodes(view.render()).find(node => node.type?.name === "GhostArtwork");
+    const imageView = componentHarness("GhostArtwork", artwork.props);
+    const image = nodes(imageView.render()).find(node => node.type === "img");
+    assert.equal(image.props.loading, "eager");
+    assert.equal(image.props.fetchPriority, "high");
+    assert.equal(image.props.width, 640);
+  }
+  assert.deepEqual(requested, [1, 2, 3, 4, 5, 6]);
+});
+
 test("a modal immediately displays the exact cached thumbnail without another responsive candidate", () => {
   const view = componentHarness("GhostArtwork", { token, metadata, expanded: true, preview });
   const images = nodes(view.render()).filter(node => node.type === "img");

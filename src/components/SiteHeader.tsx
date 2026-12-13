@@ -14,6 +14,7 @@ export function SiteHeader() {
             width={1000}
             height={630}
             priority
+            fetchPriority="high"
             sizes="96px"
             className="h-14 w-auto"
           />

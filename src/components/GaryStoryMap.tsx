@@ -106,6 +106,7 @@ export function GaryStoryMap() {
                   height={1752}
                   alt="Illustrated map of Gary, Indiana, showing Lake Michigan, Gary Works, Marquette Park, Broadway, and the city's neighborhoods."
                   priority
+                  fetchPriority="high"
                   sizes="(min-width: 1000px) 1920px, (min-width: 680px) calc(200vw - 80px), 1280px"
                   className="block h-auto w-full select-none"
                   draggable={false}
@@ -238,7 +239,8 @@ export function GaryStoryMap() {
                     alt={selected.image.alt}
                     width={selected.image.width}
                     height={selected.image.height}
-                    loading="eager"
+                    priority
+                    fetchPriority="high"
                     sizes="(min-width: 736px) 622px, (min-width: 640px) calc(100vw - 114px), calc(100vw - 82px)"
                     className="block h-auto w-full rounded-xl border border-hairline"
                   />

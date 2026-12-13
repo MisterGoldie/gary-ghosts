@@ -16,7 +16,7 @@ export function HomeTagline() {
   }, []);
 
   return (
-    <p className="mt-4 max-w-sm text-base leading-relaxed text-muted">
+    <p className="mt-4 min-h-[3.25em] max-w-sm text-base leading-relaxed text-muted sm:min-h-[1.625em]">
       {tagline ?? <span className="invisible" aria-hidden="true">{taglines[0]}</span>}
     </p>
   );

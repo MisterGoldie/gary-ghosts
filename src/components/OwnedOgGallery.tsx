@@ -28,25 +28,6 @@ function useGhostMetadata(token: OwnedOgToken, active = true, includeTraits = fa
   });
 }
 
-function useNearViewport() {
-  const ref = useRef<HTMLElement>(null);
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    if (typeof IntersectionObserver === "undefined") { setActive(true); return; }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setActive(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: "200px" });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return { ref, active };
-}
-
 function GhostArtwork({ token, metadata, expanded = false, allowRetry = false, preview, onReady }: {
   token: OwnedOgToken;
   metadata: ReturnType<typeof useGhostMetadata>;
@@ -77,6 +58,7 @@ function GhostArtwork({ token, metadata, expanded = false, allowRetry = false, p
           alt={image ? "" : name}
           aria-hidden={image ? true : undefined}
           loading="eager"
+          fetchPriority="high"
           decoding="async"
           className="absolute inset-0 h-full w-full object-contain"
           onError={() => setPreviewFailed(true)}
@@ -87,8 +69,8 @@ function GhostArtwork({ token, metadata, expanded = false, allowRetry = false, p
           key={image}
           {...ghostImageProps(image, expanded)}
           alt={name}
-          loading={expanded ? "eager" : "lazy"}
-          fetchPriority={expanded ? "high" : "auto"}
+          loading="eager"
+          fetchPriority="high"
           decoding="async"
           sizes={expanded ? "(min-width: 900px) 412px, (min-width: 640px) 45vw, 90vw" : "(min-width: 1152px) 358px, (min-width: 1024px) calc(33.333vw - 26px), (min-width: 640px) calc(50vw - 30px), calc(100vw - 42px)"}
           className={"h-full w-full object-contain" + (showingPreview ? " opacity-0" : "")}
@@ -120,11 +102,10 @@ function GhostCard({ token, onSelect }: {
   onSelect: (button: HTMLButtonElement, preview?: LoadedGhostArtwork) => void;
 }) {
   const loadedArtwork = useRef<LoadedGhostArtwork | undefined>(undefined);
-  const { ref, active } = useNearViewport();
-  const metadata = useGhostMetadata(token, active);
+  const metadata = useGhostMetadata(token);
   const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
   return (
-    <article ref={ref} className="panel overflow-hidden">
+    <article className="panel overflow-hidden">
       <button
         type="button"
         onClick={event => onSelect(event.currentTarget, loadedArtwork.current)}
@@ -207,7 +188,7 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
             </dl>
           )}
           <a href={"https://opensea.io/assets/ethereum/" + OG_MAINNET_ADDRESS + "/" + token.tokenId} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-wisp underline underline-offset-2">
-            <Image src="/opensea-mark.webp" width={20} height={20} alt="" aria-hidden="true" />
+            <Image src="/opensea-mark.webp" width={20} height={20} priority fetchPriority="high" alt="" aria-hidden="true" />
             View on OpenSea
           </a>
         </div>

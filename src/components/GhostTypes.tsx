@@ -116,8 +116,8 @@ export function GhostTypes() {
               alt={ghost.alt}
               width={2000}
               height={2000}
-              loading="eager"
-              fetchPriority="low"
+              priority
+              fetchPriority="high"
               placeholder="blur"
               sizes="(min-width: 1152px) 170px, (min-width: 1024px) calc(16.667vw - 22px), (min-width: 640px) calc(33.333vw - 26px), calc(50vw - 30px)"
               className="artwork-surface aspect-square w-full shrink-0 object-contain"
@@ -156,7 +156,7 @@ export function GhostTypes() {
               <Image
                 src={selected.image}
                 alt={selected.alt}
-                loading="eager"
+                priority
                 fetchPriority="high"
                 placeholder="blur"
                 width={2000}

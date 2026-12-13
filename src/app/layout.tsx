@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { preload } from "react-dom";
 import { Analytics } from "@vercel/analytics/next";
 import { Architects_Daughter, Caveat_Brush } from "next/font/google";
 // @ts-ignore Next.js processes this global CSS import.
@@ -47,13 +48,15 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  preload("/flyghost.webp", { as: "image", type: "image/webp", fetchPriority: "high" });
+
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
-      <body className="min-h-screen antialiased">
+    <html lang="en" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`}>
+      <body className="min-h-svh antialiased">
         <Providers>
-          <div className="flex min-h-screen flex-col">
+          <div className="flex min-h-svh flex-col">
             <SiteHeader />
-            <main className="flex-1">{children}</main>
+            <main className="flex flex-1 flex-col">{children}</main>
             <SiteFooter />
           </div>
         </Providers>

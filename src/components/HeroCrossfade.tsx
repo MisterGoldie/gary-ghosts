@@ -41,7 +41,7 @@ export function HeroCrossfade() {
   }, [ready]);
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[26rem]">
+    <div className="relative mx-auto aspect-square w-full max-w-[26rem] shrink-0">
       {/* Preserve the artwork's transparency and original colors. */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute inset-0 isolate">
@@ -52,9 +52,8 @@ export function HeroCrossfade() {
               alt={frame.alt}
               width={frame.width}
               height={frame.height}
-              priority={index === 0}
-              loading={index === 0 ? undefined : "eager"}
-              fetchPriority={index === 0 ? "high" : "low"}
+              priority
+              fetchPriority="high"
               placeholder="blur"
               sizes="(max-width: 456px) calc(100vw - 40px), 416px"
               onLoad={() => setLoaded((previous) => previous.map((value, position) => position === index || value))}

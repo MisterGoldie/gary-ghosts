@@ -48,6 +48,8 @@ Use WebP for every website image, including CSS backgrounds and public artwork. 
 
 Reference the `.webp` file in components and CSS. Public URLs using an original extension also serve the corresponding WebP, and static imports of public originals resolve to WebP. Next.js remains configured for responsive WebP delivery, including remote OG artwork. Replace existing WebP artwork directly, or supply a new source image for conversion. Conversion preserves dimensions and alpha transparency, uses higher quality for the newspaper clipping, and uses lossless compression for the header logo and SVG artwork.
 
+Page and dialog images use priority loading as soon as they mount. The wallet-theme background is preloaded by the root layout. Responsive image sizes still determine the downloaded resolution.
+
 Run `npm run images:prepare` to convert images independently, and `npm run test:images` to verify conversion and future-image handling.
 
 ## My Ghosts gallery
@@ -58,7 +60,7 @@ The gallery calls `/api/og-ghosts/owned` for a complete, verified wallet list. O
 
 If OpenSea is unavailable or its list is incomplete, the server checks all possible OG token IDs directly on Ethereum. A failed ownership lookup displays an error instead of an empty or partial collection.
 
-The gallery displays six ghosts per page, caps thumbnails at 640 pixels, and requests metadata only as cards approach the viewport. At most two metadata requests run at once. The `/api/og-ghosts/metadata` route reads the token URI from the pinned contract, loads IPFS through fallback gateways, coalesces duplicate requests, and caches successful results. Traits missing from OpenSea are fetched when the ghost is opened. Returning from a mobile wallet does not automatically rerun ownership or metadata reads; Refresh retries data and failed artwork.
+The gallery displays six ghosts per page, caps thumbnails at 640 pixels, and requests metadata as soon as the current page's cards mount. Its images load eagerly with high priority. At most two metadata requests run at once. The `/api/og-ghosts/metadata` route reads the token URI from the pinned contract, loads IPFS through fallback gateways, coalesces duplicate requests, and caches successful results. Traits missing from OpenSea are fetched when the ghost is opened. Returning from a mobile wallet does not automatically rerun ownership or metadata reads; Refresh retries data and failed artwork.
 
 Run `npm run test:gallery` for ownership, metadata, OpenSea pagination, and fallback checks. `npm run test:security` covers the existing mint safeguards.
 
