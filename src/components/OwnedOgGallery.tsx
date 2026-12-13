@@ -12,6 +12,7 @@ import { useHydrated } from "@/lib/useHydrated";
 import { WalletButton } from "./WalletButton";
 
 const PAGE_SIZE = OG_GALLERY_PAGE_SIZE;
+type LoadedGhostArtwork = { source: string; src: string };
 
 function useGhostMetadata(token: OwnedOgToken, active = true, includeTraits = false) {
   return useQuery({
@@ -46,34 +47,58 @@ function useNearViewport() {
   return { ref, active };
 }
 
-function GhostArtwork({ token, metadata, expanded = false, allowRetry = false }: {
+function GhostArtwork({ token, metadata, expanded = false, allowRetry = false, preview, onReady }: {
   token: OwnedOgToken;
   metadata: ReturnType<typeof useGhostMetadata>;
   expanded?: boolean;
   allowRetry?: boolean;
+  preview?: LoadedGhostArtwork;
+  onReady?: (artwork: LoadedGhostArtwork) => void;
 }) {
   const [imageAttempt, setImageAttempt] = useState(0);
-  const images = ghostImageSources(metadata.data?.images ?? []);
+  const [loadedImage, setLoadedImage] = useState<string>();
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const images = ghostImageSources(metadata.data?.images ?? [], preview?.source);
   const unavailable = (metadata.isError && !metadata.data) || (images.length > 0 && imageAttempt >= images.length);
   const image = unavailable ? undefined : images[imageAttempt];
+  const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
+  const showingPreview = Boolean(expanded && preview && !previewFailed && (!image || loadedImage !== image));
   const onImageError = useCallback(() => {
     // Ignore duplicate errors from the previous source instead of skipping gateways.
     setImageAttempt(current => current === imageAttempt ? current + 1 : current);
   }, [imageAttempt]);
   return (
     <span className={"relative block aspect-square w-full bg-black/5 " + (expanded ? "max-h-[60dvh] overflow-hidden rounded-xl" : "")}>
+      {showingPreview && preview && (
+        <img
+          src={preview.src}
+          width={640}
+          height={640}
+          alt={image ? "" : name}
+          aria-hidden={image ? true : undefined}
+          loading="eager"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-contain"
+          onError={() => setPreviewFailed(true)}
+        />
+      )}
       {image ? (
         <img
           key={image}
           {...ghostImageProps(image, expanded)}
-          alt={metadata.data?.name || "Gary Ghosts #" + token.tokenId}
+          alt={name}
           loading={expanded ? "eager" : "lazy"}
+          fetchPriority={expanded ? "high" : "auto"}
           decoding="async"
           sizes={expanded ? "(min-width: 900px) 412px, (min-width: 640px) 45vw, 90vw" : "(min-width: 1152px) 358px, (min-width: 1024px) calc(33.333vw - 26px), (min-width: 640px) calc(50vw - 30px), calc(100vw - 42px)"}
-          className="h-full w-full object-contain"
+          className={"h-full w-full object-contain" + (showingPreview ? " opacity-0" : "")}
+          onLoad={event => {
+            if (expanded) setLoadedImage(image);
+            onReady?.({ source: image, src: event.currentTarget.currentSrc || event.currentTarget.src });
+          }}
           onError={onImageError}
         />
-      ) : (
+      ) : !showingPreview ? (
         <span className="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-sm text-muted">
           <span>{unavailable ? "Artwork is temporarily unavailable." : "Loading artwork..."}</span>
           {unavailable && allowRetry && (
@@ -85,15 +110,16 @@ function GhostArtwork({ token, metadata, expanded = false, allowRetry = false }:
             </button>
           )}
         </span>
-      )}
+      ) : null}
     </span>
   );
 }
 
 function GhostCard({ token, onSelect }: {
   token: OwnedOgToken;
-  onSelect: (button: HTMLButtonElement) => void;
+  onSelect: (button: HTMLButtonElement, preview?: LoadedGhostArtwork) => void;
 }) {
+  const loadedArtwork = useRef<LoadedGhostArtwork | undefined>(undefined);
   const { ref, active } = useNearViewport();
   const metadata = useGhostMetadata(token, active);
   const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
@@ -101,13 +127,18 @@ function GhostCard({ token, onSelect }: {
     <article ref={ref} className="panel overflow-hidden">
       <button
         type="button"
-        onClick={event => onSelect(event.currentTarget)}
+        onClick={event => onSelect(event.currentTarget, loadedArtwork.current)}
         aria-label={"View traits for " + name}
         aria-haspopup="dialog"
         aria-controls="owned-ghost-dialog"
         className="block w-full cursor-pointer text-bone focus-visible:-outline-offset-4"
       >
-        <GhostArtwork key={ghostImageSources(metadata.data?.images ?? []).join("|") || token.tokenId} token={token} metadata={metadata} />
+        <GhostArtwork
+          key={ghostImageSources(metadata.data?.images ?? []).join("|") || token.tokenId}
+          token={token}
+          metadata={metadata}
+          onReady={artwork => { loadedArtwork.current = artwork; }}
+        />
         <span className="block p-4 text-center">
           <span className="block font-display text-xl font-semibold">{name}</span>
           <span className="mt-1 block text-xs text-muted">OG Collection / #{token.tokenId}</span>
@@ -117,7 +148,7 @@ function GhostCard({ token, onSelect }: {
   );
 }
 
-function GhostDetails({ token, onClose }: { token: OwnedOgToken; onClose: () => void }) {
+function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; preview?: LoadedGhostArtwork; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const metadata = useGhostMetadata(token, true, true);
   const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
@@ -152,7 +183,7 @@ function GhostDetails({ token, onClose }: { token: OwnedOgToken; onClose: () => 
         <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline shrink-0 !px-4 !py-2">Close</button>
       </div>
       <div className="grid items-start gap-6 p-5 sm:grid-cols-2 sm:p-6">
-        <GhostArtwork key={ghostImageSources(metadata.data?.images ?? []).join("|") || token.tokenId} token={token} metadata={metadata} expanded allowRetry />
+        <GhostArtwork token={token} metadata={metadata} preview={preview} expanded allowRetry />
         <div>
           <p className="text-xs uppercase tracking-[0.16em] text-muted">OG Collection / #{token.tokenId}</p>
           <h3 className="mt-3 font-display text-2xl font-semibold">Traits</h3>
@@ -189,7 +220,7 @@ function ConnectedGallery({ address }: { address: Address }) {
   const queryClient = useQueryClient();
   const [artworkVersion, setArtworkVersion] = useState(0);
   const [page, setPage] = useState(0);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ tokenId: number; preview?: LoadedGhostArtwork } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const ownership = useQuery({
     queryKey: ogGalleryQueryKey(address),
@@ -209,15 +240,15 @@ function ConnectedGallery({ address }: { address: Address }) {
   const pageCount = Math.max(1, Math.ceil(tokens.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = tokens.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const selected = ownership.isError ? undefined : tokens.find(token => token.tokenId === selectedId);
+  const selected = ownership.isError ? undefined : tokens.find(token => token.tokenId === selection?.tokenId);
   const closeDetails = useCallback(() => {
-    setSelectedId(null);
+    setSelection(null);
     if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    if (selectedId !== null && !selected) setSelectedId(null);
-  }, [selectedId, selected]);
+    if (selection && !selected) setSelection(null);
+  }, [selection, selected]);
 
   return (
     <div className="mt-6">
@@ -253,7 +284,7 @@ function ConnectedGallery({ address }: { address: Address }) {
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map(token => (
-              <GhostCard key={token.tokenId + ":" + token.tokenURI + ":" + artworkVersion} token={token} onSelect={button => { trigger.current = button; setSelectedId(token.tokenId); }} />
+              <GhostCard key={token.tokenId + ":" + token.tokenURI + ":" + artworkVersion} token={token} onSelect={(button, preview) => { trigger.current = button; setSelection({ tokenId: token.tokenId, preview }); }} />
             ))}
           </div>
           {pageCount > 1 && (
@@ -265,7 +296,7 @@ function ConnectedGallery({ address }: { address: Address }) {
           )}
         </>
       )}
-      {selected && <GhostDetails token={selected} onClose={closeDetails} />}
+      {selected && <GhostDetails key={selected.tokenId} token={selected} preview={selection?.preview} onClose={closeDetails} />}
     </div>
   );
 }

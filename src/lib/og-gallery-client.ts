@@ -88,11 +88,21 @@ export function fetchOgMetadata(tokenId: number, signal?: AbortSignal): Promise<
 }
 
 // Keep cached image lists aligned with the current gateway preferences.
-export function ghostImageSources(images: readonly string[]) {
+export function ghostImageSources(images: readonly string[], preferredSource?: string) {
   // Reapply gateway preferences to cached metadata as well as fresh responses.
-  return [...new Set(images.flatMap(image => {
+  const sources = [...new Set(images.flatMap(image => {
     try { return nftImageUrls(image); } catch { return []; }
   }))];
+  if (preferredSource) {
+    try {
+      const approved = nftImageUrls(preferredSource);
+      const preferred = preferredSource.startsWith("https://") ? new URL(preferredSource).href : approved[0];
+      // The modal keeps the CDN or gateway that already loaded its thumbnail,
+      // including when the separate trait lookup supplies a new source list.
+      return [preferred, ...sources.filter(source => source !== preferred)];
+    } catch { /* An unapproved source must never enter the image fallback list. */ }
+  }
+  return sources;
 }
 
 // Explicitly cap decoded pixels, even on a phone with a high device pixel ratio.

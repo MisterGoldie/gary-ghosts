@@ -31,6 +31,23 @@ test("cached IPFS image lists pick up the independent gateway without losing CDN
   assert.equal(optimized.searchParams.get("w"), "640");
 });
 
+test("opening a ghost keeps the successful thumbnail gateway first", () => {
+  const working = "https://ipfs.io/ipfs/" + cid + "/100.png";
+  const sources = ghostImageSources(metadata.images, working);
+  assert.equal(sources[0], working);
+  assert.equal(sources.filter(source => source === working).length, 1);
+  assert.equal(ghostImageSources(metadata.images)[0], "https://ipfs.filebase.io/ipfs/" + cid + "/100.png");
+});
+
+test("a successful OpenSea image survives the separate trait lookup's IPFS-only source list", () => {
+  const working = "https://i.seadn.io/example/100.png";
+  assert.equal(ghostImageSources(metadata.images, working)[0], working);
+  assert.deepEqual(ghostImageSources([], working), [working]);
+  for (const unsafe of ["https://untrusted.example/100.png", "javascript:alert(1)", "https://secret@i.seadn.io/100.png"]) {
+    assert.deepEqual(ghostImageSources(metadata.images, unsafe), ghostImageSources(metadata.images));
+  }
+});
+
 test("gallery images stay bounded at 640 pixels on high-density phones; only an opened ghost can use 1080", () => {
   assert.equal(OG_GALLERY_PAGE_SIZE, 6);
   const thumbnail = ghostImageProps(metadata.images[0]);
