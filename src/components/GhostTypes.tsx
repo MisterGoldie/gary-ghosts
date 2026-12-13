@@ -109,7 +109,7 @@ export function GhostTypes() {
             aria-haspopup="dialog"
             aria-controls="ghost-detail-dialog"
             onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(ghost); }}
-            className="group panel min-w-0 cursor-pointer overflow-hidden p-1 text-center text-bone transition-colors hover:border-wisp/50 focus-visible:-outline-offset-4"
+            className="ghost-type-card group min-w-0 cursor-pointer overflow-hidden pb-4 text-center transition-colors hover:border-wisp/50 focus-visible:-outline-offset-4"
           >
             <Image
               src={ghost.image}
@@ -119,8 +119,8 @@ export function GhostTypes() {
               loading="eager"
               fetchPriority="low"
               placeholder="blur"
-              sizes="(min-width: 1152px) 162px, (min-width: 1024px) calc(16.667vw - 30px), (min-width: 640px) calc(33.333vw - 34px), calc(50vw - 38px)"
-              className="artwork-surface aspect-square w-full object-contain"
+              sizes="(min-width: 1152px) 170px, (min-width: 1024px) calc(16.667vw - 22px), (min-width: 640px) calc(33.333vw - 26px), calc(50vw - 30px)"
+              className="artwork-surface aspect-square w-full shrink-0 object-contain"
             />
             <span className="relative mt-3 flex min-h-12 items-center justify-center px-5">
               <span className="w-full text-center font-display text-base font-semibold leading-snug sm:text-lg">{ghost.name}</span>
