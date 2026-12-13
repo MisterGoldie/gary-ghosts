@@ -39,7 +39,7 @@ export default function V2Page() {
         <div>
           <span className="chip border-wisp/40 bg-wisp/10 !text-wisp">V2 &middot; Upcoming</span>
           <h1 className="mt-4 font-display text-4xl font-bold leading-[1.02] sm:text-6xl">
-            Gary Ghosts <span className="glow-text text-spectral">V2</span>
+            Gary Ghosts <span className="glow-text v2-title">V2</span>
           </h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-bone/75">
             A revamped version of the Gary Ghosts collection that was released in 2022.

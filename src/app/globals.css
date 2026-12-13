@@ -304,7 +304,12 @@ html[data-wallet-transition]::view-transition-new(root) {
     color: var(--color-wisp);
   }
 
-  html[data-wallet-theme="haunted"] .home-ghosts {
+  .v2-title {
+    color: var(--color-spectral);
+  }
+
+  html[data-wallet-theme="haunted"] .home-ghosts,
+  html[data-wallet-theme="haunted"] .v2-title {
     color: #ff5252;
   }
 
