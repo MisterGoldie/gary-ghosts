@@ -308,6 +308,13 @@ export const garyStories: GaryStory[] = [
     dates: "20th-century accounts",
     address: "Cline Avenue / former Cudahy neighborhood",
     position: { x: 6.5, y: 45.5 },
+    image: {
+      src: "/cline.jpg",
+      alt: "Page 5 of The Observer from October 31, 1988, showing the Associated Press article about Cline Avenue ghost legends.",
+      width: 1132,
+      height: 1132,
+      caption: "Cline Avenue ghost coverage in The Observer, October 31, 1988, page 5.",
+    },
     preview:
       "A woman accepts a ride along Cline Avenue. By the time the driver reaches her destination, the passenger has vanished.",
     introduction:
