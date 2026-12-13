@@ -9,6 +9,13 @@ export type GaryStory = {
   // Percentages on the illustration, not geographic coordinates.
   position: { x: number; y: number };
   labelPosition?: "above" | "below";
+  image?: {
+    src: string;
+    alt: string;
+    width: number;
+    height: number;
+    caption?: string;
+  };
   preview: string;
   introduction: string;
   sections: { heading: string; paragraphs: string[] }[];
@@ -72,6 +79,13 @@ export const garyStories: GaryStory[] = [
     dates: "1926–1975",
     address: "577 Washington Street",
     position: { x: 44.5, y: 57.5 },
+    image: {
+      src: "/citymethod.WEBP",
+      alt: "Black-and-white view of City Methodist Church's Gothic stone exterior, with tall arched windows and ivy growing along the walls.",
+      width: 1500,
+      height: 1220,
+      caption: "City Methodist Church in Gary, Indiana.",
+    },
     preview:
       "A church built for a bustling steel city became an eerie landmark with a story much bigger than its empty sanctuary.",
     introduction:
@@ -219,6 +233,13 @@ export const garyStories: GaryStory[] = [
     dates: "Industrial folklore",
     address: "Gary Works / Lake Michigan industrial shoreline",
     position: { x: 27, y: 33 },
+    image: {
+      src: "/steelmill.jpg",
+      alt: "Black-and-white view of Gary Works steel mill, with factory buildings, smokestacks, and smoke rising above the complex.",
+      width: 2015,
+      height: 1360,
+      caption: "U.S. Steel's Gary Works in Gary, Indiana.",
+    },
     preview:
       "In stories passed among steelworkers, a familiar voice or the smell of a cigar could recall a coworker who never came home.",
     introduction:

@@ -230,6 +230,22 @@ export function GaryStoryMap() {
               <p className="eyebrow">{selected.category} · {selected.dates}</p>
               <h2 id="gary-story-title" className="mt-4 max-w-lg font-display text-4xl leading-tight sm:text-5xl">{selected.title}</h2>
               <p className="mt-3 text-sm text-muted">{selected.address} · Gary, Indiana</p>
+              {selected.image && (
+                <figure className="mt-6">
+                  <Image
+                    src={selected.image.src}
+                    alt={selected.image.alt}
+                    width={selected.image.width}
+                    height={selected.image.height}
+                    loading="eager"
+                    sizes="(min-width: 736px) 622px, (min-width: 640px) calc(100vw - 114px), calc(100vw - 82px)"
+                    className="block h-auto w-full rounded-xl border border-hairline"
+                  />
+                  {selected.image.caption && (
+                    <figcaption className="mt-2 text-xs leading-relaxed text-muted">{selected.image.caption}</figcaption>
+                  )}
+                </figure>
+              )}
               <p id="gary-story-introduction" className="my-7 border-y border-hairline py-6 text-lg leading-relaxed text-bone sm:text-xl">{selected.introduction}</p>
 
               <div className="space-y-7">
