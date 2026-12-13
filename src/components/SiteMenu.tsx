@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useAccount } from "wagmi";
+import { useConnection } from "wagmi";
 import { WalletButton } from "./WalletButton";
 
 const links = [
@@ -18,7 +18,7 @@ const links = [
 export function SiteMenu() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  const { isConnected } = useAccount();
+  const { isConnected } = useConnection();
   const wrapper = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
 

@@ -4,6 +4,8 @@ import { OG_MAINNET_ADDRESS } from "./mint-target";
 import { getOwnedOgGhosts, ogGalleryAbi } from "./og-gallery";
 import { fetchOpenSeaOgTokens } from "./opensea";
 import { fetchGhostMetadata, type GhostMetadata } from "./nft-metadata";
+import { createHash } from "node:crypto";
+import { createCachedWork } from "./api-protection";
 
 // Ownership scans and revert decoding run on the server, not in a mobile wallet browser.
 export const ogReadClient = createPublicClient({
@@ -16,37 +18,46 @@ export const ogReadClient = createPublicClient({
 
 type GalleryClient = Pick<PublicClient, "getBlockNumber" | "readContract" | "multicall">;
 
-export async function loadVerifiedOgGhosts(wallet: Address, apiKey?: string, signal?: AbortSignal, client: GalleryClient = ogReadClient) {
-  const result = await getOwnedOgGhosts(client, wallet, signal, apiKey
-    ? () => fetchOpenSeaOgTokens(wallet, apiKey)
-    : undefined);
-  return { ...result, blockNumber: result.blockNumber.toString() };
+function walletCacheKey(wallet: Address, apiKey?: string) {
+  return wallet.toLowerCase() + ":" + createHash("sha256").update(apiKey ?? "").digest("hex");
 }
 
-// The token ID is validated by the route; its URI always comes from the pinned contract.
+const indexedWork = createCachedWork<Awaited<ReturnType<typeof fetchOpenSeaOgTokens>>>({
+  ttlMs: 10_000, maxEntries: 256, concurrency: 2, maxQueue: 8,
+});
+export function loadIndexedOgGhosts(wallet: Address, apiKey: string, signal?: AbortSignal) {
+  return indexedWork(walletCacheKey(wallet, apiKey), shared => fetchOpenSeaOgTokens(wallet, apiKey, fetch, shared), signal);
+}
+
+export function createOwnershipLoader(client: GalleryClient = ogReadClient) {
+  type Result = Omit<Awaited<ReturnType<typeof getOwnedOgGhosts>>, "blockNumber"> & { blockNumber: string };
+  const load = createCachedWork<Result>({ ttlMs: 5000, maxEntries: 256, concurrency: 4, maxQueue: 8 });
+  return (wallet: Address, apiKey?: string, signal?: AbortSignal) => load(walletCacheKey(wallet, apiKey), async shared => {
+    const result = await getOwnedOgGhosts(client, wallet, shared, apiKey
+      ? () => loadIndexedOgGhosts(wallet, apiKey, shared) : undefined);
+    return { ...result, blockNumber: result.blockNumber.toString() };
+  }, signal);
+}
+
+const ownershipLoaders = new WeakMap<GalleryClient, ReturnType<typeof createOwnershipLoader>>();
+export function loadVerifiedOgGhosts(wallet: Address, apiKey?: string, signal?: AbortSignal, client: GalleryClient = ogReadClient) {
+  let load = ownershipLoaders.get(client);
+  if (!load) { load = createOwnershipLoader(client); ownershipLoaders.set(client, load); }
+  return load(wallet, apiKey, signal);
+}
+
+// Its URI always comes from the pinned contract; arbitrary gateway URLs are rejected.
 export function createMetadataLoader(client: Pick<PublicClient, "readContract"> = ogReadClient, fetchMetadata = fetchGhostMetadata) {
-  const cache = new Map<number, { data: GhostMetadata; expires: number }>();
-  const pending = new Map<number, Promise<GhostMetadata>>();
-  return async function load(tokenId: number): Promise<GhostMetadata> {
-    if (!Number.isInteger(tokenId) || tokenId < 1 || tokenId > 750) throw new Error("Invalid OG token.");
-    const cached = cache.get(tokenId);
-    if (cached && cached.expires > Date.now()) return cached.data;
-    const existing = pending.get(tokenId);
-    if (existing) return existing;
-    const request = (async () => {
+  const load = createCachedWork<GhostMetadata>({ ttlMs: 600_000, maxEntries: 750, concurrency: 6, maxQueue: 12 });
+  return function metadata(tokenId: number, signal?: AbortSignal): Promise<GhostMetadata> {
+    if (!Number.isInteger(tokenId) || tokenId < 1 || tokenId > 750) return Promise.reject(new Error("Invalid OG token."));
+    return load(String(tokenId), async shared => {
       const uri = await client.readContract({
         address: OG_MAINNET_ADDRESS, abi: ogGalleryAbi, functionName: "tokenURI", args: [BigInt(tokenId)],
       });
-      const data = await fetchMetadata(uri);
-      cache.set(tokenId, { data, expires: Date.now() + 600_000 });
-      return data;
-    })();
-    pending.set(tokenId, request);
-    try {
-      return await request;
-    } finally {
-      pending.delete(tokenId);
-    }
+      shared.throwIfAborted();
+      return fetchMetadata(uri, shared);
+    }, signal);
   };
 }
 

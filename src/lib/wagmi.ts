@@ -1,8 +1,10 @@
 import { createConfig, http } from "wagmi";
 import { fallback } from "viem";
 import { mainnet } from "wagmi/chains";
-import { coinbaseWallet, injected, walletConnect } from "wagmi/connectors";
-import { walletConnectProjectId } from "./config";
+import { coinbaseWallet } from "wagmi/connectors/coinbaseWallet";
+import { injected } from "wagmi/connectors/injected";
+import { walletConnect } from "wagmi/connectors/walletConnect";
+import { siteOrigin, walletConnectProjectId } from "./config";
 
 const chains = [mainnet] as const;
 
@@ -22,8 +24,8 @@ export const wagmiConfig = createConfig({
             metadata: {
               name: "Gary Ghost",
               description: "Collection by Goldie",
-              url: "https://garyghost.example",
-              icons: [],
+              url: siteOrigin,
+              icons: [siteOrigin + "/sidelogo.webp"],
             },
           }),
         ]

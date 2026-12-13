@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAccount, useConnect, useDisconnect } from "wagmi";
+import { useConnection, useConnect, useConnectors, useDisconnect } from "wagmi";
 import { errorMessage } from "@/lib/error";
 import { useHydrated } from "@/lib/useHydrated";
 
@@ -11,9 +11,10 @@ function shortAddress(address?: string) {
 
 export function WalletButton({ className = "", inlineOptions = false }: { className?: string; inlineOptions?: boolean }) {
   const hydrated = useHydrated();
-  const { address, isConnected, chain } = useAccount();
-  const { connectors, connect, isPending, error, reset } = useConnect();
-  const { disconnect } = useDisconnect();
+  const { address, isConnected, chain } = useConnection();
+  const connectors = useConnectors();
+  const { mutate: connect, isPending, error, reset } = useConnect();
+  const { mutate: disconnect } = useDisconnect();
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
 

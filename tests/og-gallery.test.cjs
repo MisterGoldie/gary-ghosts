@@ -271,7 +271,7 @@ test("a configured OpenSea route returns NFT data without its key and falls back
     assert.ok(!JSON.stringify(body).includes(key));
 
     global.fetch = async () => new Response("Upstream error " + key, { status: 401 });
-    const unavailable = await GET(new Request("http://localhost/api/og-ghosts?address=" + wallet));
+    const unavailable = await GET(new Request("http://localhost/api/og-ghosts?address=0x2222222222222222222222222222222222222222"));
     assert.deepEqual(await unavailable.json(), { available: false });
     assert.equal(unavailable.headers.get("Cache-Control"), "no-store");
   } finally {

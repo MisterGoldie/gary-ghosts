@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatEther, parseEther, type Address } from "viem";
 import {
-  useAccount,
+  useConnection,
   useBalance,
   usePublicClient,
   useReadContract,
@@ -31,8 +31,8 @@ export function MintPanel() {
   const explorerToken = (address: string) => `${targetChain.blockExplorers.default.url}/token/${address}`;
   const explorerTx = (hash: string) => `${targetChain.blockExplorers.default.url}/tx/${hash}`;
   const hydrated = useHydrated();
-  const { address, isConnected, chainId } = useAccount();
-  const { switchChainAsync, isPending: isSwitching } = useSwitchChain();
+  const { address, isConnected, chainId } = useConnection();
+  const { mutateAsync: switchChainAsync, isPending: isSwitching } = useSwitchChain();
   const publicClient = usePublicClient({ chainId: targetChain.id });
 
   const readsEnabled = gen1MintConfigured;
@@ -65,7 +65,7 @@ export function MintPanel() {
 
   const unitPrice = useMemo(() => onchainPrice ?? parseEther(gen1PriceEth), [onchainPrice]);
 
-  const { writeContractAsync, isPending: isSigning, error: writeError, reset } = useWriteContract();
+  const { mutateAsync: writeContractAsync, isPending: isSigning, error: writeError, reset } = useWriteContract();
   const [hash, setHash] = useState<`0x${string}` | undefined>();
   const mintLock = useRef(false);
   const [mintRecipient, setMintRecipient] = useState<Address>();

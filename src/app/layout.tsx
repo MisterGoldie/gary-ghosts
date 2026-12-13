@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { preload } from "react-dom";
+import { connection } from "next/server";
 import { Analytics } from "@vercel/analytics/next";
 import { Architects_Daughter, Caveat_Brush } from "next/font/google";
 // @ts-ignore Next.js processes this global CSS import.
@@ -7,7 +8,7 @@ import "./globals.css";
 import { Providers } from "@/components/Providers";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { gen2LaunchLabel } from "@/lib/config";
+import { gen2LaunchLabel, siteOrigin } from "@/lib/config";
 
 const display = Caveat_Brush({
   subsets: ["latin"],
@@ -24,7 +25,7 @@ const body = Architects_Daughter({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://garyghost.example"),
+  metadataBase: new URL(siteOrigin),
   title: {
     default: "Gary Ghosts — Collection by Goldie",
     template: "%s · Gary Ghosts",
@@ -45,9 +46,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // A fresh request must render each script nonce; static HTML cannot reuse one.
+  await connection();
   preload("/flyghost.webp", { as: "image", type: "image/webp", fetchPriority: "high" });
 
   return (

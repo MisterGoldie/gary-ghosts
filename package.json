@@ -2,27 +2,33 @@
   "name": "gary-ghost",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
-    "predev": "node scripts/webp-images.cjs",
-    "dev": "next dev",
-    "prebuild": "node scripts/webp-images.cjs",
-    "build": "next build",
-    "images:prepare": "node scripts/webp-images.cjs",
-    "start": "next start",
-    "test:security": "node --test tests/mint-security.test.cjs",
-    "test:wallet": "node --test tests/wallet-hydration.test.cjs",
-    "test:images": "node --test tests/webp-images.test.cjs",
-    "test:gallery": "node --test tests/og-gallery.test.cjs tests/og-gallery-loading.test.cjs tests/og-gallery-artwork.test.cjs"
+    "node:setup": "node scripts/project-node.cjs setup",
+    "predev": "node scripts/project-node.cjs scripts/webp-images.cjs",
+    "dev": "node scripts/project-node.cjs node_modules/next/dist/bin/next dev",
+    "prebuild": "node scripts/project-node.cjs scripts/webp-images.cjs",
+    "build": "node scripts/project-node.cjs node_modules/next/dist/bin/next build",
+    "images:prepare": "node scripts/project-node.cjs scripts/webp-images.cjs",
+    "start": "node scripts/project-node.cjs node_modules/next/dist/bin/next start",
+    "test:security": "node scripts/project-node.cjs --test --test-isolation=none tests/mint-security.test.cjs tests/api-protection.test.cjs tests/security-policy.test.cjs",
+    "test:wallet": "node scripts/project-node.cjs --test --test-isolation=none tests/wallet-hydration.test.cjs",
+    "test:images": "node scripts/project-node.cjs --test --test-isolation=none tests/webp-images.test.cjs",
+    "test:gallery": "node scripts/project-node.cjs --test --test-isolation=none tests/og-gallery.test.cjs tests/og-gallery-loading.test.cjs tests/og-gallery-artwork.test.cjs"
   },
   "dependencies": {
+    "@coinbase/wallet-sdk": "4.4.0",
     "@tanstack/react-query": "^5.62.0",
     "@vercel/analytics": "^2.0.1",
-    "next": "^15.5.6",
+    "@walletconnect/ethereum-provider": "2.26.1",
+    "next": "15.5.29",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "sharp": "0.35.5",
-    "viem": "^2.21.0",
-    "wagmi": "^2.18.2"
+    "viem": "2.58.13",
+    "wagmi": "3.7.12"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.16",
@@ -30,7 +36,15 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.1.16",
-    "typescript": "^5.7.0"
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.33"
+    }
+  },
+  "resolutions": {
+    "next/postcss": "8.5.33"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }

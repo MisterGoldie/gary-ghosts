@@ -24,12 +24,13 @@ function indexedToken(raw: unknown): IndexedOgToken | undefined {
   return { tokenId, metadata };
 }
 
-export async function fetchOpenSeaOgTokens(address: Address, apiKey: string, fetcher: typeof fetch = fetch): Promise<IndexedOgToken[]> {
+export async function fetchOpenSeaOgTokens(address: Address, apiKey: string, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<IndexedOgToken[]> {
   const tokens = new Map<number, IndexedOgToken>();
   const cursors = new Set<string>();
   const deadline = Date.now() + 15_000;
   let next: string | undefined;
   for (let page = 0; page < 6; page++) {
+    signal?.throwIfAborted();
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error("OpenSea lookup timed out.");
     const url = new URL("https://api.opensea.io/api/v2/chain/ethereum/account/" + address + "/nfts");
@@ -41,7 +42,7 @@ export async function fetchOpenSeaOgTokens(address: Address, apiKey: string, fet
       headers: { "X-API-KEY": apiKey, accept: "application/json" },
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(Math.min(6000, remaining)),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(Math.min(6000, remaining))]) : AbortSignal.timeout(Math.min(6000, remaining)),
     });
     if (!response.ok) throw new Error("OpenSea lookup unavailable.");
     const raw: unknown = await response.json();

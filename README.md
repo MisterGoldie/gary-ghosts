@@ -11,9 +11,16 @@ Built with Next.js 15 (App Router), TypeScript, Tailwind CSS v4, wagmi + viem.
 
 ```bash
 npm install
+npm run node:setup           # Windows: installs Node 24 inside this project only
 # Create .env.local for any optional settings below
-npm run dev                  # http://localhost:3000
+yarn dev                     # http://localhost:3000; npm run dev also works
 ```
+
+This project targets Node 24 (`.node-version`, `.nvmrc`, and `engines.node`). The npm scripts use Node 24 already installed on the host, or the verified Windows runtime in `.cache/node-runtime`. `node:setup` downloads the pinned official Node archive, checks its SHA-256 against nodejs.org, and installs it in that ignored project folder. It does not change the laptop's PATH or system Node installation. Other platforms can select Node 24 with their version manager. Deployments must use Node 24 as well.
+
+Use `yarn dev` for the existing local workflow. Corepack remains configured for Yarn Classic. The project `.yarnrc` skips the launcher's engine check only for script commands; the scripts themselves enforce Node 24 before starting the application. This allows the laptop's unchanged Node installation to launch the project runtime.
+
+Dependency installs and Vercel deployments use npm with the committed `package-lock.json`; `vercel.json` explicitly runs `npm ci --ignore-scripts` to retain the audited versions without running dependency installation scripts. Matching npm overrides and Yarn resolutions preserve the PostCSS security patch. The production build was verified with installation scripts disabled.
 
 ## Environment
 
@@ -27,6 +34,7 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 | `NEXT_PUBLIC_GEN2_MINT_DATE` | V2 countdown timestamp. Defaults to `2026-12-22T14:00:00.000Z` (8:00 AM CST). |
 | `OPENSEA_API_KEY` | Optional server-only OpenSea key for faster OG gallery lookups. Set in `.env.local` for development and in Vercel environment variables for deployment. Never use a `NEXT_PUBLIC_` prefix. |
 | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | Adds the WalletConnect connector when set. |
+| `API_TRUSTED_IP_HEADER` | Self-hosted deployments only: name of a client-IP header that your reverse proxy always overwrites. Leave unset for local development and Vercel. Never trust an arbitrary header forwarded unchanged from the browser. |
 | `NEXT_PUBLIC_LINK_X` / `_DISCORD` / `_OPENSEA` / `_ETHERSCAN` | Social + explorer links. |
 
 ## Placeholders to replace before launch
@@ -34,7 +42,7 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 - **Copy + stats** — collection metadata lives in [`src/lib/collections.ts`](src/lib/collections.ts).
 - **OG mint** uses `GhostMint()` with no arguments: one ghost per transaction at `GHOST_PRICE` plus gas. `tokenCount()` is the minted count; `MAX_TOKENS` is the cap. The site simulates each mint before wallet approval, waits for an Ethereum receipt, then refreshes the count and balance.
 - **Allowlist form** — [`WaitlistForm`](src/components/WaitlistForm.tsx) validates and fakes success; wire it to a route handler or provider.
-- **Metadata** — `metadataBase` in [`src/app/layout.tsx`](src/app/layout.tsx) is a placeholder domain.
+- **Website origin** — metadata and WalletConnect identify the site as `https://garyghosts.xyz` through `siteOrigin` in [`src/lib/config.ts`](src/lib/config.ts).
 
 ## Explore Gary
 
@@ -69,3 +77,17 @@ Run `npm run test:gallery` for ownership, metadata, OpenSea pagination, and fall
 The OG mint uses Ethereum mainnet for contract reads, wallet balances, transactions, and confirmations. It verifies the OG bytecode, exact mint price, and the NFT mint event before reporting success.
 
 Injected browser wallets and Coinbase Wallet work without extra configuration. WalletConnect QR/mobile connections additionally require `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
+
+## Security controls
+
+The three OG API routes limit each client to 30 wallet lookups and 120 metadata requests per minute. Vercel's overwritten `x-vercel-forwarded-for` header identifies clients on Vercel; elsewhere, only `API_TRUSTED_IP_HEADER` is accepted. Without a trusted proxy header, requests share a fallback bucket. Untrusted `x-forwarded-for` values cannot reset the allowance. Limits return HTTP 429 with `Retry-After` and prevent upstream work from starting.
+
+Ownership, OpenSea, and metadata loaders coalesce identical in-flight requests, limit concurrent work and queue size, and cache successful results in bounded maps. Verified ownership is cached for five seconds, OpenSea results for ten seconds, and metadata for ten minutes. Errors are not cached. These controls are per server process; they are not a distributed rate limiter or a substitute for Vercel Firewall limits across multiple instances. Hosting-level rules for `/api/og-ghosts` and its subpaths still need to be configured in the deployment dashboard.
+
+All responses retain enforced anti-framing, MIME-sniffing, base-tag, object, and form-target protections. Pages also receive a fresh script nonce and a stricter **Content-Security-Policy-Report-Only** header. The script policy is staged so real wallet connections can be checked before enforcement; it does not yet block script-policy violations. Per-request nonces require dynamic HTML rendering. Static artwork and optimized images remain cacheable. No external CSP reporting endpoint receives visitors' data.
+
+WalletConnect uses the production origin and WebP logo. In the [Reown dashboard](https://dashboard.reown.com/), restrict this project's allowed origins to the domains actually used by the site, including `https://garyghosts.xyz`. Add other production or preview origins only if they are needed. [Reown permits localhost automatically](https://docs.reown.com/cloud/relay#allowlist). This is an account setting and is not applied by a code change.
+
+Wagmi 3 includes only the wallet SDKs this site uses. Next.js uses the compatible PostCSS 8.5.33 security patch. A remaining upstream advisory is Zod [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5): Reown AppKit 1.8.19 pins Zod 3.22.4, while the advisory's patched version is Zod 4.6.6 or later. This also marks dependent Reown and Wagmi packages as affected in `npm audit`. Do not force a Zod major-version override or accept an older WalletConnect downgrade merely to clear the audit; upgrade when Reown publishes a compatible fix. Keep monitoring this before launch.
+
+Run `npm run test:security`, `npm run test:wallet`, `npm run test:gallery`, and `npm run test:images` after changes. Use `npm audit --omit=dev` to refresh dependency findings; advisory counts can change. The existing pinned contract, exact mint value, bytecode validation, simulation, and receipt checks remain in place.

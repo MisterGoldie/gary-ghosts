@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useAccount } from "wagmi";
+import { useConnection } from "wagmi";
 
 /** Keep the connected-wallet palette active across pages and native dialogs. */
 export function WalletTheme() {
-  const { isConnected, isReconnecting } = useAccount();
+  const { isConnected, isReconnecting } = useConnection();
   const previousConnection = useRef(isConnected);
   const mistRef = useRef<HTMLDivElement>(null);
 

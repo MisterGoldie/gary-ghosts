@@ -62,7 +62,7 @@ function mintReadClient() {
   if(name==='wagmi')return{createConfig:config=>config,http:viem.http};
   if(name==='viem')return viem;
   if(name==='wagmi/chains')return{mainnet};
-  if(name==='wagmi/connectors')return{injected:()=>({}),coinbaseWallet:()=>({}),walletConnect:()=>({})};
+  if(name.startsWith('wagmi/connectors/'))return{injected:()=>({}),coinbaseWallet:()=>({}),walletConnect:()=>({})};
   if(name==='./config')return{walletConnectProjectId:undefined};
   throw new Error('Unexpected import: '+name);
  }});

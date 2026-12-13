@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useAccount } from "wagmi";
+import { useConnection } from "wagmi";
 import type { Address } from "viem";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
@@ -283,7 +283,7 @@ function ConnectedGallery({ address }: { address: Address }) {
 }
 
 export function OwnedOgGallery() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected } = useConnection();
   const hydrated = useHydrated();
   return (
     <section className="mt-8" aria-labelledby="owned-og-heading">

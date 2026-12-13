@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAddress, zeroAddress } from "viem";
-import { fetchOpenSeaOgTokens } from "@/lib/opensea";
+import { loadIndexedOgGhosts } from "@/lib/og-gallery-server";
+import { checkApiRateLimit } from "@/lib/api-protection";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -10,11 +11,13 @@ export async function GET(request: Request) {
   if (!address || !isAddress(address, { strict: false }) || address.toLowerCase() === zeroAddress) {
     return NextResponse.json({ error: "Invalid wallet address." }, { status: 400 });
   }
+  const limited = checkApiRateLimit(request, "wallet");
+  if (limited) return limited;
   const apiKey = process.env.OPENSEA_API_KEY?.trim();
   if (!apiKey) return NextResponse.json({ available: false }, { headers: { "Cache-Control": "no-store" } });
 
   try {
-    const tokens = await fetchOpenSeaOgTokens(address, apiKey);
+    const tokens = await loadIndexedOgGhosts(address, apiKey, request.signal);
     return NextResponse.json({ available: true, tokens }, {
       headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=30" },
     });

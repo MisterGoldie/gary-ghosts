@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAccountEffect } from "wagmi";
+import { useConnectionEffect } from "wagmi";
 
 type WalletNotice = { status: "connected"; address: string } | { status: "disconnected" };
 
 export function WalletConnectionNotice() {
   const [notice, setNotice] = useState<WalletNotice | null>(null);
 
-  useAccountEffect({
+  useConnectionEffect({
     onConnect({ isReconnected, address }) {
       // Returning sessions should not produce a new success notification.
       setNotice(isReconnected ? null : { status: "connected", address });

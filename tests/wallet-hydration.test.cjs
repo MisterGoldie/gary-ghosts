@@ -4,6 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { createRequire } = require("node:module");
+const { pathToFileURL } = require("node:url");
+const wagmiRequire = createRequire(require.resolve("wagmi/package.json"));
 
 function loadTs(file, imports) {
   const exports = {};
@@ -15,16 +18,26 @@ function loadTs(file, imports) {
 }
 
 // Load the actual app's settings without starting real browser wallet SDKs.
-function appSsrSetting() {
+function appSettings(projectId) {
+  require("./load-typescript.cjs");
+  const { siteOrigin } = require("../src/lib/config.ts");
   return loadTs(path.resolve(__dirname, "../src/lib/wagmi.ts"), name => {
     if (name === "wagmi") return { createConfig: options => options, http: () => ({}) };
     if (name === "viem") return { fallback: () => ({}) };
     if (name === "wagmi/chains") return { mainnet: { id: 1 } };
-    if (name === "wagmi/connectors") return { injected: () => ({}), coinbaseWallet: () => ({}) };
-    if (name === "./config") return { walletConnectProjectId: undefined };
+    if (name.startsWith("wagmi/connectors/")) return { injected: () => ({}), coinbaseWallet: () => ({}), walletConnect: options => ({ options }) };
+    if (name === "./config") return { walletConnectProjectId: projectId, siteOrigin };
     throw new Error("Unexpected config import: " + name);
-  }).wagmiConfig.ssr;
+  }).wagmiConfig;
 }
+
+test("WalletConnect identifies the real website and uses its WebP logo", () => {
+  const config = appSettings("test-project");
+  assert.equal(config.connectors.length, 3);
+  const { metadata } = config.connectors[2].options;
+  assert.equal(metadata.url, "https://garyghosts.xyz");
+  assert.equal(metadata.icons[0], "https://garyghosts.xyz/sidelogo.webp");
+});
 
 // Execute the installed Wagmi Hydrate component's real render/effect paths.
 function hydrationLifecycle(core, config) {
@@ -50,8 +63,8 @@ async function waitFor(check) {
   assert.fail("Wallet hydration did not settle.");
 }
 
-async function fixture({ ssr = appSsrSetting(), restore = false } = {}) {
-  const core = await import("@wagmi/core");
+async function fixture({ ssr = appSettings().ssr, restore = false } = {}) {
+  const core = await import(pathToFileURL(wagmiRequire.resolve("@wagmi/core")).href);
   const { mainnet } = await import("viem/chains");
   const account = "0x1111111111111111111111111111111111111111";
   const provider = {};

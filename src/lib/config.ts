@@ -45,6 +45,7 @@ export const gen2LaunchLabel = gen2MintDate.toLocaleString("en-US", {
 });
 
 export const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
+export const siteOrigin = "https://garyghosts.xyz";
 
 export const links = {
   x: process.env.NEXT_PUBLIC_LINK_X ?? "https://x.com/GoldiesNFTart",
