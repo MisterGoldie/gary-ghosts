@@ -300,6 +300,14 @@ html[data-wallet-transition]::view-transition-new(root) {
     text-shadow: 0 6px 28px rgba(23, 19, 16, 0.14);
   }
 
+  .home-ghosts {
+    color: var(--color-wisp);
+  }
+
+  html[data-wallet-theme="haunted"] .home-ghosts {
+    color: #ff5252;
+  }
+
   .hairline-grid {
     background-image:
       linear-gradient(rgba(23, 19, 16, 0.055) 1px, transparent 1px),

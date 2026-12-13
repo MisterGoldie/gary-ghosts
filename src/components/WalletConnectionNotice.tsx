@@ -33,20 +33,13 @@ export function WalletConnectionNotice() {
     >
       {notice && (
         <div className={"panel pointer-events-auto relative p-5 pr-14 shadow-lg " + (notice.status === "connected" ? "border-spectral/30" : "")}>
-          <div className="flex items-start gap-3">
-            <span className={"mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full " + (notice.status === "connected" ? "bg-spectral/10 text-spectral" : "bg-black/5 text-muted")} aria-hidden="true">
-              <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
-                <path d={notice.status === "connected" ? "m4 10 4 4 8-8" : "M4 10h12"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-            <div className="min-w-0">
-              <p className="font-semibold text-bone">{notice.status === "connected" ? "Wallet connected" : "Wallet disconnected"}</p>
-              {notice.status === "connected" && (
-                <p className="mt-1 text-sm text-muted" title={notice.address}>
-                  {notice.address.slice(0, 6)}…{notice.address.slice(-4)}
-                </p>
-              )}
-            </div>
+          <div className="min-w-0">
+            <p className="font-semibold text-bone">{notice.status === "connected" ? "Wallet connected" : "Wallet disconnected"}</p>
+            {notice.status === "connected" && (
+              <p className="mt-1 text-sm text-muted" title={notice.address}>
+                {notice.address.slice(0, 6)}…{notice.address.slice(-4)}
+              </p>
+            )}
           </div>
           <button
             type="button"

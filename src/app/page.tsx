@@ -8,7 +8,7 @@ export default function HomePage() {
       <HeroCrossfade />
 
       <h1 className="mt-8 font-display text-5xl font-bold leading-none sm:text-6xl">
-        Gary <span className="text-wisp">Ghosts</span>
+        Gary <span className="home-ghosts">Ghosts</span>
       </h1>
 
       <HomeTagline />
