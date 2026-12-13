@@ -32,6 +32,13 @@ export const garyStories: GaryStory[] = [
     dates: "2011–2012",
     address: "3860 Carolina Street",
     position: { x: 56.5, y: 90 },
+    image: {
+      src: "/demon.jpg",
+      alt: "Black-and-white exterior of the Demon House, showing its enclosed front porch and gabled roof.",
+      width: 1200,
+      height: 630,
+      caption: "The Demon House on Carolina Street in Gary, Indiana.",
+    },
     preview:
       "A family’s account of strange events on Carolina Street put a Gary home in the national spotlight.",
     introduction:
@@ -133,6 +140,13 @@ export const garyStories: GaryStory[] = [
     dates: "1915–1925",
     address: "Miller shoreline / West Beach connection",
     position: { x: 88, y: 33.5 },
+    image: {
+      src: "/beach.jpg",
+      alt: "Black-and-white view of Lake Michigan's shoreline at Miller, with small boats resting on the sandy beach.",
+      width: 690,
+      height: 445,
+      caption: "Lake Michigan beach in Miller, Indiana.",
+    },
     preview:
       "A woman who left city life for the dunes became a lakeshore legend. Some say she never really left the beach.",
     introduction:
@@ -187,6 +201,13 @@ export const garyStories: GaryStory[] = [
     address: "540 Tyler Street",
     position: { x: 33, y: 57.5 },
     labelPosition: "below",
+    image: {
+      src: "/hospital.jpg",
+      alt: "Black-and-white aerial view of St. Mary's Mercy Hospital and its surrounding neighborhood.",
+      width: 1200,
+      height: 810,
+      caption: "St. Mary's Mercy Hospital in Gary, Indiana.",
+    },
     preview:
       "Investigators described shadows and unexplained sounds in corridors that no longer held patients.",
     introduction:
