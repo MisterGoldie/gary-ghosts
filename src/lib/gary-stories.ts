@@ -299,4 +299,53 @@ export const garyStories: GaryStory[] = [
       },
     ],
   },
+  {
+    id: "cline-avenue-ghost",
+    number: "06",
+    title: "The Cline Avenue Ghost",
+    nickname: "Cline Avenue Ghost",
+    category: "Roadside folklore",
+    dates: "20th-century accounts",
+    address: "Cline Avenue / former Cudahy neighborhood",
+    position: { x: 6.5, y: 45.5 },
+    preview:
+      "A woman accepts a ride along Cline Avenue. By the time the driver reaches her destination, the passenger has vanished.",
+    introduction:
+      "Along the Gary–East Chicago border, an ordinary ride becomes a ghost story. Tales associated with Cline Avenue and the former Cudahy area describe a woman who accepts a lift, then leaves a driver wondering who was really in the car.",
+    sections: [
+      {
+        heading: "A passenger who disappears",
+        paragraphs: [
+          "Folklore: Selected Essays, published by Indiana University Press, records a local version of the vanishing hitchhiker. Motorists pick up a woman along Cline Avenue and take her toward an address she names. When they get there, she is no longer in the vehicle.",
+          "One account came from a woman who said the driver was her brother, a cabbie. The collection places these stories along Cline Avenue in East Chicago and the Cudahy strip between East Chicago and Gary.",
+        ],
+      },
+      {
+        heading: "The cab fare no one could collect",
+        paragraphs: [
+          "An Associated Press report printed in The Observer on October 31, 1988, describes a related Cudahy legend set around Halloween 1966. A cabdriver returns to a house to collect an unpaid fare. The woman at the door recognizes his passenger from a photograph: it is her daughter, who has been dead for years.",
+          "The same article treats the Cline Avenue Ghost and the Cudahy Ghost as different apparitions, and records several explanations for the hauntings.",
+        ],
+      },
+      {
+        heading: "One road, several versions",
+        paragraphs: [
+          "Other tellings involve a grieving mother searching near the Calumet River. These are recurring local legends with different characters and endings. The sources preserve the stories people told; they do not establish a supernatural encounter.",
+          "The map pin represents that broader connection at Gary's western edge. Accounts do not identify one agreed-upon location.",
+        ],
+      },
+    ],
+    sources: [
+      {
+        publication: "Indiana University Press",
+        title: "Folklore: Selected Essays — Cline Avenue and Cudahy accounts",
+        url: "https://publish.iupress.indiana.edu/read/folklore-selected-essays/section/fbfcc891-17f1-4d28-9598-25e1a1c95a8b",
+      },
+      {
+        publication: "Associated Press / The Observer",
+        title: "Ghosts roaming Cline Ave. in Ind. (October 31, 1988, page 5)",
+        url: "https://archives.nd.edu/observer/v22/1988-10-31_v22_043.pdf#page=5",
+      },
+    ],
+  },
 ];

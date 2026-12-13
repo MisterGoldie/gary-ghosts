@@ -124,6 +124,7 @@ export function GaryStoryMap() {
                     <span
                       className="gary-map-marker-label"
                       style={{
+                        ...(story.position.x < 20 ? { left: "-0.5rem", transform: "none" } : {}),
                         ...(story.position.x > 75 ? { left: "auto", right: "-0.5rem", transform: "none" } : {}),
                         ...(story.labelPosition === "below" ? { bottom: "auto", top: "calc(100% + 6px)" } : {}),
                       }}

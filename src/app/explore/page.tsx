@@ -5,7 +5,7 @@ import { GaryStoryMap } from "@/components/GaryStoryMap";
 export const metadata: Metadata = {
   title: "Explore Gary",
   description:
-    "Explore Gary, Indiana, through an illustrated map of local history and ghost stories, from Diana of the Dunes to St. Mary’s Mercy Hospital and Gary Works.",
+    "Explore six stories of Gary, Indiana, through an illustrated map of local history and folklore, from Diana of the Dunes to the Cline Avenue Ghost.",
 };
 
 export default function ExploreGaryPage() {
