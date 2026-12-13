@@ -38,9 +38,17 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 
 ## Explore Gary
 
-`/explore` uses `public/garymap.JPG` as an interactive story map. It is linked from the homepage and navigation menu. Selecting a map pin or story card opens a keyboard-accessible story with reporting sources and a shareable URL such as `/explore#ammons-house`.
+`/explore` uses `public/garymap.webp` as an interactive story map. Selecting a map pin or story card opens a keyboard-accessible story with reporting sources and a shareable URL such as `/explore#ammons-house`.
 
 Add stories in `src/lib/gary-stories.ts`. Each story has a unique ID, copy, sources, and a position expressed as percentages of the illustrated map. Positions are approximate; the artwork is not a geographic basemap. This feature does not read collection exports or NFT trait data.
+
+## Website images
+
+Use WebP for every website image, including CSS backgrounds and public artwork. The existing artwork and photos in `public` use WebP; their unused PNG/JPG counterparts have been removed. New PNG, JPG, SVG, GIF, AVIF or TIFF images added to `public` get matching `.webp` files automatically through `npm run dev` and `npm run build`. During development, adding or changing a source image regenerates its WebP. WebP files work independently after their originals are removed. Do not add two sources with the same basename, such as `ghost.png` and `ghost.jpg`.
+
+Reference the `.webp` file in components and CSS. Public URLs using an original extension also serve the corresponding WebP, and static imports of public originals resolve to WebP. Next.js remains configured for responsive WebP delivery, including remote OG artwork. Replace existing WebP artwork directly, or supply a new source image for conversion. Conversion preserves dimensions and alpha transparency, uses higher quality for the newspaper clipping, and uses lossless compression for the header logo and SVG artwork.
+
+Run `npm run images:prepare` to convert images independently, and `npm run test:images` to verify conversion and future-image handling.
 
 ## My Ghosts gallery
 

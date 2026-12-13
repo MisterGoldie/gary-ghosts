@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { SiteMenu } from "./SiteMenu";
-import logo from "../../public/sidelogo.png";
+import logo from "../../public/sidelogo.webp";
 
 export function SiteHeader() {
   return (

@@ -33,7 +33,7 @@ export const garyStories: GaryStory[] = [
     address: "3860 Carolina Street",
     position: { x: 56.5, y: 90 },
     image: {
-      src: "/demon.jpg",
+      src: "/demon.webp",
       alt: "Black-and-white exterior of the Demon House, showing its enclosed front porch and gabled roof.",
       width: 1200,
       height: 630,
@@ -141,7 +141,7 @@ export const garyStories: GaryStory[] = [
     address: "Miller shoreline / West Beach connection",
     position: { x: 88, y: 33.5 },
     image: {
-      src: "/beach.jpg",
+      src: "/beach.webp",
       alt: "Black-and-white view of Lake Michigan's shoreline at Miller, with small boats resting on the sandy beach.",
       width: 690,
       height: 445,
@@ -202,7 +202,7 @@ export const garyStories: GaryStory[] = [
     position: { x: 33, y: 57.5 },
     labelPosition: "below",
     image: {
-      src: "/hospital.jpg",
+      src: "/hospital.webp",
       alt: "Black-and-white aerial view of St. Mary's Mercy Hospital and its surrounding neighborhood.",
       width: 1200,
       height: 810,
@@ -255,7 +255,7 @@ export const garyStories: GaryStory[] = [
     address: "Gary Works / Lake Michigan industrial shoreline",
     position: { x: 27, y: 33 },
     image: {
-      src: "/steelmill.jpg",
+      src: "/steelmill.webp",
       alt: "Black-and-white view of Gary Works steel mill, with factory buildings, smokestacks, and smoke rising above the complex.",
       width: 2015,
       height: 1360,
@@ -309,7 +309,7 @@ export const garyStories: GaryStory[] = [
     address: "Cline Avenue / former Cudahy neighborhood",
     position: { x: 6.5, y: 45.5 },
     image: {
-      src: "/cline.jpg",
+      src: "/cline.webp",
       alt: "Page 5 of The Observer from October 31, 1988, showing the Associated Press article about Cline Avenue ghost legends.",
       width: 1132,
       height: 1132,

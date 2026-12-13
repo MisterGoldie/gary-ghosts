@@ -207,7 +207,7 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
             </dl>
           )}
           <a href={"https://opensea.io/assets/ethereum/" + OG_MAINNET_ADDRESS + "/" + token.tokenId} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-wisp underline underline-offset-2">
-            <Image src="/opensea-mark.svg" width={20} height={20} alt="" aria-hidden="true" />
+            <Image src="/opensea-mark.webp" width={20} height={20} alt="" aria-hidden="true" />
             View on OpenSea
           </a>
         </div>

@@ -101,7 +101,7 @@ export function GaryStoryMap() {
                 style={{ width: `${zoom * 100}%`, minWidth: minimumMapWidth * zoom }}
               >
                 <Image
-                  src="/garymap.JPG"
+                  src="/garymap.webp"
                   width={2336}
                   height={1752}
                   alt="Illustrated map of Gary, Indiana, showing Lake Michigan, Gary Works, Marquette Park, Broadway, and the city's neighborhoods."

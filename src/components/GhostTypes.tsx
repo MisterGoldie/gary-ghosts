@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import artisticArtwork from "../../public/artistic.png";
-import fighterArtwork from "../../public/fighter.png";
-import responsibleArtwork from "../../public/responsible.png";
-import standardArtwork from "../../public/standard.png";
-import childishArtwork from "../../public/childish-ghost.png";
-import sideprofileArtwork from "../../public/sideprofile.png";
+import artisticArtwork from "../../public/artistic.webp";
+import fighterArtwork from "../../public/fighter.webp";
+import responsibleArtwork from "../../public/responsible.webp";
+import standardArtwork from "../../public/standard.webp";
+import childishArtwork from "../../public/childish-ghost.webp";
+import sideprofileArtwork from "../../public/sideprofile.webp";
 
 const ghostTypes = [
   {

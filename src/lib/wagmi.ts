@@ -8,9 +8,9 @@ const chains = [mainnet] as const;
 
 export const wagmiConfig = createConfig({
   chains,
-  // ssr: false keeps the client simple: connector state hydrates from
-  // localStorage after mount, behind a mounted guard in the UI.
-  ssr: false,
+  // Restore wallet state after mount so Hydrate cannot notify wallet
+  // subscribers while React is rendering the provider.
+  ssr: true,
   connectors: [
     injected({ shimDisconnect: true }),
     coinbaseWallet({ appName: "Gary Ghost" }),

@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
+import { publicImagesPlugin, webpRewrite } from "./scripts/webp-images.cjs";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   images: {
+    formats: ["image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "i.seadn.io", pathname: "/**" },
       { protocol: "https", hostname: "i2.seadn.io", pathname: "/**" },
@@ -12,6 +14,9 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "dweb.link", pathname: "/ipfs/**" },
     ],
   },
+  async rewrites() {
+    return { beforeFiles: [webpRewrite], afterFiles: [], fallback: [] };
+  },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
@@ -20,7 +25,9 @@ const nextConfig: NextConfig = {
       { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
     ] }];
   },
-  webpack: (config) => {
+  webpack: (config, { webpack }) => {
+    // Future static imports of public artwork use its generated WebP too.
+    config.plugins.push(publicImagesPlugin(webpack));
     // MetaMask SDK imports React Native storage; pino only needs pino-pretty
     // when a pretty transport is requested. Both are optional and unused here.
     config.resolve.alias = {

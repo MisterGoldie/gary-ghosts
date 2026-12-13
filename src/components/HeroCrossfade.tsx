@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import ogArtwork from "../../public/ggog.png";
-import v2Artwork from "../../public/ggnew.png";
+import ogArtwork from "../../public/ggog.webp";
+import v2Artwork from "../../public/ggnew.webp";
 
 const frames = [
   {
@@ -42,7 +42,7 @@ export function HeroCrossfade() {
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[26rem]">
-      {/* The PNGs already have transparency; keep their original colors. */}
+      {/* Preserve the artwork's transparency and original colors. */}
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute inset-0 isolate">
           {frames.map((frame, index) => (

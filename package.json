@@ -3,10 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/webp-images.cjs",
     "dev": "next dev",
+    "prebuild": "node scripts/webp-images.cjs",
     "build": "next build",
+    "images:prepare": "node scripts/webp-images.cjs",
     "start": "next start",
     "test:security": "node --test tests/mint-security.test.cjs",
+    "test:wallet": "node --test tests/wallet-hydration.test.cjs",
+    "test:images": "node --test tests/webp-images.test.cjs",
     "test:gallery": "node --test tests/og-gallery.test.cjs tests/og-gallery-loading.test.cjs tests/og-gallery-artwork.test.cjs"
   },
   "dependencies": {
@@ -15,6 +20,7 @@
     "next": "^15.5.6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "sharp": "0.35.5",
     "viem": "^2.21.0",
     "wagmi": "^2.18.2"
   },

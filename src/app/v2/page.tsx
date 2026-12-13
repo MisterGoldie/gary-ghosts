@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import promoArtwork from "../../../public/mainpromo.png";
+import promoArtwork from "../../../public/mainpromo.webp";
 import { Countdown } from "@/components/Countdown";
 import { GhostTypes } from "@/components/GhostTypes";
 import { V2DropDetails } from "@/components/V2DropDetails";

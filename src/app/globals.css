@@ -149,8 +149,8 @@ html[data-wallet-transition]::view-transition-new(root) {
       radial-gradient(ellipse 90% 18% at 0% 5%, rgba(255, 255, 255, 0.12), transparent 75%),
       radial-gradient(ellipse 85% 25% at 100% 55%, rgba(255, 255, 255, 0.07), transparent 70%),
       linear-gradient(rgba(44, 44, 44, 0.55), rgba(44, 44, 44, 0.55)),
-      url("/flyghost.png"),
-      url("/flyghost.png");
+      url("/flyghost.webp"),
+      url("/flyghost.webp");
   }
 
   html[data-wallet-theme="haunted"] body {
