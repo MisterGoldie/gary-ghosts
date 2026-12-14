@@ -3,8 +3,6 @@ import { fallback } from "viem";
 import { mainnet } from "wagmi/chains";
 import { coinbaseWallet } from "wagmi/connectors/coinbaseWallet";
 import { injected } from "wagmi/connectors/injected";
-import { walletConnect } from "wagmi/connectors/walletConnect";
-import { siteOrigin, walletConnectProjectId } from "./config";
 
 const chains = [mainnet] as const;
 
@@ -16,20 +14,6 @@ export const wagmiConfig = createConfig({
   connectors: [
     injected({ shimDisconnect: true }),
     coinbaseWallet({ appName: "Gary Ghost" }),
-    ...(walletConnectProjectId
-      ? [
-          walletConnect({
-            projectId: walletConnectProjectId,
-            showQrModal: true,
-            metadata: {
-              name: "Gary Ghost",
-              description: "Collection by Goldie",
-              url: siteOrigin,
-              icons: [siteOrigin + "/sidelogo.webp"],
-            },
-          }),
-        ]
-      : []),
   ],
   transports: {
     [mainnet.id]: fallback([

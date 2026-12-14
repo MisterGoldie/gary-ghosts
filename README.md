@@ -33,7 +33,6 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 | `NEXT_PUBLIC_GEN1_PRICE_ETH` | Display/fallback price. Default `0.05`. Transactions use the on-chain `GHOST_PRICE`. |
 | `NEXT_PUBLIC_GEN2_MINT_DATE` | V2 countdown timestamp. Defaults to `2026-12-22T14:00:00.000Z` (8:00 AM CST). |
 | `OPENSEA_API_KEY` | Optional server-only OpenSea key for faster OG gallery lookups. Set in `.env.local` for development and in Vercel environment variables for deployment. Never use a `NEXT_PUBLIC_` prefix. |
-| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` | Adds the WalletConnect connector when set. |
 | `API_TRUSTED_IP_HEADER` | Self-hosted deployments only: name of a client-IP header that your reverse proxy always overwrites. Leave unset for local development and Vercel. Never trust an arbitrary header forwarded unchanged from the browser. |
 | `NEXT_PUBLIC_LINK_X` / `_DISCORD` / `_OPENSEA` / `_ETHERSCAN` | Social + explorer links. |
 
@@ -42,7 +41,7 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 - **Copy + stats** — collection metadata lives in [`src/lib/collections.ts`](src/lib/collections.ts).
 - **OG mint** uses `GhostMint()` with no arguments: one ghost per transaction at `GHOST_PRICE` plus gas. `tokenCount()` is the minted count; `MAX_TOKENS` is the cap. The site simulates each mint before wallet approval, waits for an Ethereum receipt, then refreshes the count and balance.
 - **Allowlist form** — [`WaitlistForm`](src/components/WaitlistForm.tsx) validates and fakes success; wire it to a route handler or provider.
-- **Website origin** — metadata and WalletConnect identify the site as `https://garyghosts.xyz` through `siteOrigin` in [`src/lib/config.ts`](src/lib/config.ts).
+- **Website origin** — metadata identifies the site as `https://garyghosts.xyz` through `siteOrigin` in [`src/lib/config.ts`](src/lib/config.ts).
 
 ## Explore Gary
 
@@ -76,7 +75,7 @@ Run `npm run test:gallery` for ownership, metadata, OpenSea pagination, and fall
 
 The OG mint uses Ethereum mainnet for contract reads, wallet balances, transactions, and confirmations. It verifies the OG bytecode, exact mint price, and the NFT mint event before reporting success.
 
-Injected browser wallets and Coinbase Wallet work without extra configuration. WalletConnect QR/mobile connections additionally require `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
+Injected browser wallets and Coinbase Wallet work without extra configuration. The unconfigured optional WalletConnect connector and its Reown dependency chain have been removed. No Reown account or project is needed for the current connectors.
 
 ## Security controls
 
@@ -84,10 +83,14 @@ The three OG API routes limit each client to 30 wallet lookups and 120 metadata 
 
 Ownership, OpenSea, and metadata loaders coalesce identical in-flight requests, limit concurrent work and queue size, and cache successful results in bounded maps. Verified ownership is cached for five seconds, OpenSea results for ten seconds, and metadata for ten minutes. Errors are not cached. These controls are per server process; they are not a distributed rate limiter or a substitute for Vercel Firewall limits across multiple instances. Hosting-level rules for `/api/og-ghosts` and its subpaths still need to be configured in the deployment dashboard.
 
-All responses retain enforced anti-framing, MIME-sniffing, base-tag, object, and form-target protections. Pages also receive a fresh script nonce and a stricter **Content-Security-Policy-Report-Only** header. The script policy is staged so real wallet connections can be checked before enforcement; it does not yet block script-policy violations. Per-request nonces require dynamic HTML rendering. Static artwork and optimized images remain cacheable. No external CSP reporting endpoint receives visitors' data.
+The prepared hosting rule is **Gary Ghosts API requests**: Request Path **Starts With** `/api/og-ghosts`, **Rate Limit**, **Fixed Window**, **60 seconds**, **120 requests**, counting by **IP**, action **Too Many Requests (429)**. This covers wallet and metadata endpoints with one rule; the application's tighter wallet limit remains in place as well. In the Vercel project, open **Firewall → Configure → + New Rule**, review existing rules and the plan's pricing dialog, then use **Review Changes → Publish**. Do not replace an existing protective rule. Vercel's counters are per region. This account change is not configured by `vercel.json` and has not been applied by the local code changes. See [Vercel's rate-limiting setup](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting).
 
-WalletConnect uses the production origin and WebP logo. In the [Reown dashboard](https://dashboard.reown.com/), restrict this project's allowed origins to the domains actually used by the site, including `https://garyghosts.xyz`. Add other production or preview origins only if they are needed. [Reown permits localhost automatically](https://docs.reown.com/cloud/relay#allowlist). This is an account setting and is not applied by a code change.
+All responses retain enforced anti-framing and MIME-sniffing protections. Pages receive an enforced nonce-based script policy, alongside base-tag, object, and form-target protections. Both the forwarded request and response carry the same nonce. A static page CSP in `next.config.ts` must not overwrite it: the Next.js renderer prioritizes that header and otherwise loses the nonce on production hosts. API and asset responses keep the basic static policy separately.
 
-Wagmi 3 includes only the wallet SDKs this site uses. Next.js uses the compatible PostCSS 8.5.33 security patch. A remaining upstream advisory is Zod [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5): Reown AppKit 1.8.19 pins Zod 3.22.4, while the advisory's patched version is Zod 4.6.6 or later. This also marks dependent Reown and Wagmi packages as affected in `npm audit`. Do not force a Zod major-version override or accept an older WalletConnect downgrade merely to clear the audit; upgrade when Reown publishes a compatible fix. Keep monitoring this before launch.
+Additional image, style, font, wallet network, frame, and worker restrictions remain in **Content-Security-Policy-Report-Only** while real desktop and mobile wallet flows are checked. Those resource restrictions do not block requests yet. Per-request nonces require dynamic HTML rendering. Static artwork and optimized images remain cacheable. No external CSP reporting endpoint receives visitors' data.
+
+Wagmi 3 includes the wallet SDKs the configured connectors use. Next.js uses the compatible PostCSS 8.5.33 security patch. Removing the unused WalletConnect/Reown SDK also removes its old Zod dependency, without forcing a Zod major-version override.
+
+After deployment, run `yarn security:check https://garyghosts.xyz`. It checks fresh nonces against every rendered script on all main pages, enforced and staged policy consistency, protection headers, invalid API input, and WebP delivery. For an isolated local production build, use `yarn security:check http://127.0.0.1:3107 --production`. These HTTP checks do not approve a wallet request or execute a mint; check connect, disconnect, reconnect, the owned gallery, and opening a ghost manually on desktop and mobile before enforcing the additional resource restrictions.
 
 Run `npm run test:security`, `npm run test:wallet`, `npm run test:gallery`, and `npm run test:images` after changes. Use `npm audit --omit=dev` to refresh dependency findings; advisory counts can change. The existing pinned contract, exact mint value, bytecode validation, simulation, and receipt checks remain in place.

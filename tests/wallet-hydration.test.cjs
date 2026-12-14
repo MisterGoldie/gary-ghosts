@@ -18,25 +18,24 @@ function loadTs(file, imports) {
 }
 
 // Load the actual app's settings without starting real browser wallet SDKs.
-function appSettings(projectId) {
-  require("./load-typescript.cjs");
-  const { siteOrigin } = require("../src/lib/config.ts");
+function appSettings() {
   return loadTs(path.resolve(__dirname, "../src/lib/wagmi.ts"), name => {
     if (name === "wagmi") return { createConfig: options => options, http: () => ({}) };
     if (name === "viem") return { fallback: () => ({}) };
     if (name === "wagmi/chains") return { mainnet: { id: 1 } };
-    if (name.startsWith("wagmi/connectors/")) return { injected: () => ({}), coinbaseWallet: () => ({}), walletConnect: options => ({ options }) };
-    if (name === "./config") return { walletConnectProjectId: projectId, siteOrigin };
+    if (name === "wagmi/connectors/injected") return { injected: options => ({ id: "injected", options }) };
+    if (name === "wagmi/connectors/coinbaseWallet") return { coinbaseWallet: options => ({ id: "coinbase", options }) };
     throw new Error("Unexpected config import: " + name);
   }).wagmiConfig;
 }
 
-test("WalletConnect identifies the real website and uses its WebP logo", () => {
-  const config = appSettings("test-project");
-  assert.equal(config.connectors.length, 3);
-  const { metadata } = config.connectors[2].options;
-  assert.equal(metadata.url, "https://garyghosts.xyz");
-  assert.equal(metadata.icons[0], "https://garyghosts.xyz/sidelogo.webp");
+test("the current browser-wallet and Coinbase connectors remain available without an unused WalletConnect SDK", () => {
+  const config = appSettings();
+  assert.equal(config.connectors.length, 2);
+  assert.equal(config.connectors[0].id, "injected");
+  assert.equal(config.connectors[0].options.shimDisconnect, true);
+  assert.equal(config.connectors[1].id, "coinbase");
+  assert.equal(config.connectors[1].options.appName, "Gary Ghost");
 });
 
 // Execute the installed Wagmi Hydrate component's real render/effect paths.

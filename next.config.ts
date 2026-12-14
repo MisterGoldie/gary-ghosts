@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { publicImagesPlugin, webpRewrite } from "./scripts/webp-images.cjs";
+import { baselineSecurityPolicy } from "./src/lib/security-policy";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -25,8 +26,10 @@ const nextConfig: NextConfig = {
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "X-Frame-Options", value: "DENY" },
-      { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
-    ] }];
+    ] }, ...[
+      "/api/:path*", "/_next/:path*",
+      "/:asset(.*\\.(?:ico|svg|webp|png|jpg|jpeg|gif|avif|woff2?))",
+    ].map(source => ({ source, headers: [{ key: "Content-Security-Policy", value: baselineSecurityPolicy }] }))];
   },
   webpack: (config, { webpack }) => {
     // Future static imports of public artwork use its generated WebP too.

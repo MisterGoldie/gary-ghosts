@@ -40,7 +40,9 @@ test('malformed or duplicate mint events cannot show success',()=>{
 });
 test('security headers prevent framing, MIME sniffing and base-tag replacement',async()=>{
  const config=require('../next.config.ts').default;const groups=await config.headers();const headers=Object.fromEntries(groups[0].headers.map(h=>[h.key,h.value]));
- assert.equal(headers['X-Frame-Options'],'DENY');assert.equal(headers['X-Content-Type-Options'],'nosniff');assert.match(headers['Content-Security-Policy'],/frame-ancestors 'none'/);assert.match(headers['Content-Security-Policy'],/base-uri 'self'/);
+ const {middleware}=require('../src/middleware.ts');const {NextRequest}=require('next/server');
+ const policy=middleware(new NextRequest('https://garyghosts.xyz/mint')).headers.get('Content-Security-Policy');
+ assert.equal(headers['X-Frame-Options'],'DENY');assert.equal(headers['X-Content-Type-Options'],'nosniff');assert.match(policy,/frame-ancestors 'none'/);assert.match(policy,/base-uri 'self'/);
 });
 
 test('smart-wallet entry points can confirm the matching NFT mint event',()=>{
@@ -62,8 +64,8 @@ function mintReadClient() {
   if(name==='wagmi')return{createConfig:config=>config,http:viem.http};
   if(name==='viem')return viem;
   if(name==='wagmi/chains')return{mainnet};
-  if(name.startsWith('wagmi/connectors/'))return{injected:()=>({}),coinbaseWallet:()=>({}),walletConnect:()=>({})};
-  if(name==='./config')return{walletConnectProjectId:undefined};
+  if(name==='wagmi/connectors/injected')return{injected:()=>({})};
+  if(name==='wagmi/connectors/coinbaseWallet')return{coinbaseWallet:()=>({})};
   throw new Error('Unexpected import: '+name);
  }});
  return viem.createPublicClient({chain:mainnet,transport:exports.wagmiConfig.transports[mainnet.id]});

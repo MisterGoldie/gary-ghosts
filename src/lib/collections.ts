@@ -109,7 +109,7 @@ export const faqs = [
   },
   {
     q: "Do I need a wallet?",
-    a: "Only to mint. Browsing the site is wallet-free. The mint button supports any injected wallet (MetaMask, Rabby, Coinbase Wallet) plus WalletConnect if configured.",
+    a: "Only to mint. Browsing the site is wallet-free. The mint button supports injected wallets (MetaMask, Rabby, Coinbase Wallet) and the Coinbase Wallet connector.",
   },
   {
     q: "Is the art final?",
