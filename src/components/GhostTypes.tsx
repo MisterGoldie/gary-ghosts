@@ -92,12 +92,21 @@ function GhostArtwork({ ghost, expanded = false, preview, onReady }: {
 
   const markLoaded = (layer: keyof GhostArtworkPreview, image: HTMLImageElement) => {
     if (generation.current !== attempt) return;
-    const layers = { ...loadedRef.current, [layer]: image.currentSrc || image.src };
+    const source = image.currentSrc || image.src;
+    if (loadedRef.current[layer] === source) return;
+    const layers = { ...loadedRef.current, [layer]: source };
     loadedRef.current = layers;
     setLoaded(layers);
     if (layers.foreground && (!ghost.background || layers.background)) {
       onReady?.({ foreground: layers.foreground, background: layers.background });
     }
+  };
+
+  const checkCached = (layer: keyof GhostArtworkPreview, image: HTMLImageElement | null) => {
+    // Cached images can finish before React attaches the load event handler.
+    if (!image?.complete || generation.current !== attempt) return;
+    if (image.naturalWidth > 0) markLoaded(layer, image);
+    else if (!failed) setFailed(true);
   };
 
   return (
@@ -114,6 +123,7 @@ function GhostArtwork({ ghost, expanded = false, preview, onReady }: {
       <span key={attempt} className={"absolute inset-0 transition-opacity duration-200 motion-reduce:transition-none " + (ready ? "opacity-100" : "opacity-0")}>
         {ghost.background && <img
           {...ghostTypeImageProps(ghost.background, { expanded, background: true })}
+          ref={image => checkCached("background", image)}
           alt=""
           aria-hidden="true"
           onLoad={event => markLoaded("background", event.currentTarget)}
@@ -122,6 +132,7 @@ function GhostArtwork({ ghost, expanded = false, preview, onReady }: {
         />}
         <img
           {...ghostTypeImageProps(ghost.image, { expanded })}
+          ref={image => checkCached("foreground", image)}
           alt={ghost.alt}
           onLoad={event => markLoaded("foreground", event.currentTarget)}
           onError={() => { if (generation.current === attempt) setFailed(true); }}

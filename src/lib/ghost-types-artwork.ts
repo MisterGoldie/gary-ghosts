@@ -6,7 +6,9 @@ export type GhostArtworkPreview = { foreground: string; background?: string };
 export function ghostTypeImageProps(image: Pick<StaticImageData, "src">, {
   expanded = false, background = false,
 }: { expanded?: boolean; background?: boolean } = {}) {
-  const widths = expanded ? (background ? [640, 828] : [640, 828, 1080]) : [256, 384, 640];
+  const widths = expanded
+    ? (background ? [640, 828] : [640, 828, 1080])
+    : (background ? [256, 384] : [256, 384, 640]);
   const quality = background ? 60 : 75;
   const url = (width: number) => "/_next/image?url=" + encodeURIComponent(image.src) + "&w=" + width + "&q=" + quality;
   const width = widths[widths.length - 1];
