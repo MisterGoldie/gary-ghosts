@@ -4,6 +4,7 @@ import Link from "next/link";
 import promoArtwork from "../../../public/mainpromo.webp";
 import { Countdown } from "@/components/Countdown";
 import { GhostTypes } from "@/components/GhostTypes";
+import { V2AllowlistStatus } from "@/components/V2AllowlistStatus";
 import { V2DropDetails } from "@/components/V2DropDetails";
 import {
   explorerAddress,
@@ -52,6 +53,8 @@ export default function V2Page() {
               <time dateTime={gen2MintDate.toISOString()}>{gen2LaunchLabel}</time>
             </p>
           </div>
+
+          <V2AllowlistStatus />
 
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={links.openseaV2} target="_blank" rel="noreferrer" className="btn btn-primary">
