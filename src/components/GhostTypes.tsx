@@ -1,19 +1,26 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { ghostTypeImageProps, type GhostArtworkPreview } from "@/lib/ghost-types-artwork";
 import artisticArtwork from "../../public/artistic.webp";
+import artisticBackground from "../../public/artistbg.webp";
 import fighterArtwork from "../../public/fighter.webp";
+import fighterBackground from "../../public/boxingbg.webp";
 import responsibleArtwork from "../../public/responsible.webp";
+import responsibleBackground from "../../public/responsiblebg.webp";
 import standardArtwork from "../../public/standard.webp";
+import standardBackground from "../../public/standardbg.webp";
 import childishArtwork from "../../public/childish-ghost.webp";
+import childishBackground from "../../public/childbg.webp";
 import sideprofileArtwork from "../../public/sideprofile.webp";
+import sideprofileBackground from "../../public/sideprofilebg.webp";
 
 const ghostTypes = [
   {
     id: "artistic",
     name: "The Artistic Ghost",
     image: artisticArtwork,
+    background: artisticBackground,
     alt: "Blue Artistic Ghost holding a paintbrush and a palette",
     description:
       "A creative spirit with a paintbrush in one hand and a palette in the other. The Artistic Ghost is always looking for a new way to express itself.",
@@ -22,6 +29,7 @@ const ghostTypes = [
     id: "fighter",
     name: "The Fighter Ghost",
     image: fighterArtwork,
+    background: fighterBackground,
     alt: "Fighter Ghost wearing red boxing gloves",
     description:
       "With boxing gloves on and a heart that never quits, the Fighter Ghost brings determination to every challenge. Even when knocked down, it gets right back up.",
@@ -30,6 +38,7 @@ const ghostTypes = [
     id: "responsible",
     name: "The Responsible Ghost",
     image: responsibleArtwork,
+    background: responsibleBackground,
     alt: "Responsible Ghost with a small white ghost pet",
     description:
       "The Responsible Ghost looks after his ghost pet, making sure his little companion is safe, happy, and never left behind.",
@@ -38,6 +47,7 @@ const ghostTypes = [
     id: "standard",
     name: "The Standard Ghost",
     image: standardArtwork,
+    background: standardBackground,
     alt: "Orange Standard Ghost with a simple smile and a patched sheet",
     description:
       "A pretty average ghost. The Standard Ghost keeps things simple and takes each day as it comes.",
@@ -46,6 +56,7 @@ const ghostTypes = [
     id: "childish",
     name: "The Childish Ghost",
     image: childishArtwork,
+    background: childishBackground,
     alt: "Hooded Childish Ghost holding a green trick-or-treat bucket",
     description:
       "The youngest ghost in the group, the Childish Ghost is a kid who just likes to have fun. Every day is a chance to play and find a new adventure.",
@@ -54,6 +65,7 @@ const ghostTypes = [
     id: "sideprofile",
     name: "The Side Profile Ghost",
     image: sideprofileArtwork,
+    background: sideprofileBackground,
     alt: "Purple Side Profile Ghost holding a paintbrush",
     description:
       "The Side Profile Ghost loves being the center of attention. He knows his best angle and is always ready to steal the spotlight.",
@@ -62,10 +74,83 @@ const ghostTypes = [
 
 type GhostType = (typeof ghostTypes)[number];
 
+function GhostArtwork({ ghost, expanded = false, preview, onReady }: {
+  ghost: GhostType;
+  expanded?: boolean;
+  preview?: GhostArtworkPreview;
+  onReady?: (artwork: GhostArtworkPreview) => void;
+}) {
+  const [loaded, setLoaded] = useState<Partial<GhostArtworkPreview>>({});
+  const loadedRef = useRef<Partial<GhostArtworkPreview>>({});
+  const [failed, setFailed] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const generation = useRef(0);
+  const ready = Boolean(loaded.foreground && (!ghost.background || loaded.background));
+  const showingPreview = Boolean(expanded && preview?.foreground &&
+    (!ghost.background || preview.background) && !previewFailed && !ready);
+
+  const markLoaded = (layer: keyof GhostArtworkPreview, image: HTMLImageElement) => {
+    if (generation.current !== attempt) return;
+    const layers = { ...loadedRef.current, [layer]: image.currentSrc || image.src };
+    loadedRef.current = layers;
+    setLoaded(layers);
+    if (layers.foreground && (!ghost.background || layers.background)) {
+      onReady?.({ foreground: layers.foreground, background: layers.background });
+    }
+  };
+
+  return (
+    <span aria-busy={!ready && !showingPreview && !failed}
+      className={"artwork-surface relative block aspect-square w-full shrink-0 overflow-hidden" + (expanded ? " mx-auto max-h-[45dvh] sm:max-h-[65dvh]" : "")}>
+      {showingPreview && preview && (
+        <span className="absolute inset-0" aria-hidden="true">
+          {preview.background && <img src={preview.background} alt="" loading="eager" decoding="async"
+            onError={() => setPreviewFailed(true)} className="absolute inset-0 h-full w-full object-cover opacity-75" />}
+          <img src={preview.foreground} alt="" loading="eager" decoding="async"
+            onError={() => setPreviewFailed(true)} className="absolute inset-0 z-10 h-full w-full object-contain" />
+        </span>
+      )}
+      <span key={attempt} className={"absolute inset-0 transition-opacity duration-200 motion-reduce:transition-none " + (ready ? "opacity-100" : "opacity-0")}>
+        {ghost.background && <img
+          {...ghostTypeImageProps(ghost.background, { expanded, background: true })}
+          alt=""
+          aria-hidden="true"
+          onLoad={event => markLoaded("background", event.currentTarget)}
+          onError={() => { if (generation.current === attempt) setFailed(true); }}
+          className="absolute inset-0 h-full w-full object-cover opacity-75"
+        />}
+        <img
+          {...ghostTypeImageProps(ghost.image, { expanded })}
+          alt={ghost.alt}
+          onLoad={event => markLoaded("foreground", event.currentTarget)}
+          onError={() => { if (generation.current === attempt) setFailed(true); }}
+          className="absolute inset-0 z-10 h-full w-full object-contain"
+        />
+      </span>
+      {!ready && !showingPreview && (
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-3 text-center text-xs text-neutral-600" role={expanded ? "status" : undefined}>
+          <span>{failed ? "Artwork is temporarily unavailable." : "Loading artwork..."}</span>
+          {failed && expanded && (
+            <button type="button" className="underline underline-offset-4" onClick={() => {
+              generation.current++;
+              loadedRef.current = {};
+              setLoaded({});
+              setFailed(false);
+              setAttempt(generation.current);
+            }}>Try again</button>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function GhostTypes() {
   const [selected, setSelected] = useState<GhostType | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const artworkPreviews = useRef(new Map<string, GhostArtworkPreview>());
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -111,17 +196,7 @@ export function GhostTypes() {
             onClick={(event) => { triggerRef.current = event.currentTarget; setSelected(ghost); }}
             className="ghost-type-card group min-w-0 cursor-pointer overflow-hidden pb-4 text-center transition-colors hover:border-wisp/50 focus-visible:-outline-offset-4"
           >
-            <Image
-              src={ghost.image}
-              alt={ghost.alt}
-              width={2000}
-              height={2000}
-              priority
-              fetchPriority="high"
-              placeholder="blur"
-              sizes="(min-width: 1152px) 170px, (min-width: 1024px) calc(16.667vw - 22px), (min-width: 640px) calc(33.333vw - 26px), calc(50vw - 30px)"
-              className="artwork-surface aspect-square w-full shrink-0 object-contain"
-            />
+            <GhostArtwork ghost={ghost} onReady={artwork => { artworkPreviews.current.set(ghost.id, artwork); }} />
             <span className="relative mt-3 flex min-h-12 items-center justify-center px-5">
               <span className="w-full text-center font-display text-base font-semibold leading-snug sm:text-lg">{ghost.name}</span>
               <span aria-hidden="true" className="absolute right-1 top-1/2 -translate-y-1/2 text-xl text-wisp">+</span>
@@ -153,17 +228,7 @@ export function GhostTypes() {
               Close
             </button>
             <div className="grid items-center gap-5 sm:grid-cols-[1.15fr_1fr] sm:gap-8">
-              <Image
-                src={selected.image}
-                alt={selected.alt}
-                priority
-                fetchPriority="high"
-                placeholder="blur"
-                width={2000}
-                height={2000}
-                sizes="(min-width: 835px) 359px, (min-width: 640px) calc(49.21vw - 52.42px), calc(92vw - 42px)"
-                className="artwork-surface mx-auto aspect-square max-h-[45dvh] w-full object-contain sm:max-h-[65dvh]"
-              />
+              <GhostArtwork key={selected.id} ghost={selected} expanded preview={artworkPreviews.current.get(selected.id)} />
               <div className="text-center">
                 <h3 id="ghost-detail-name" className="font-display text-3xl font-semibold sm:text-4xl">{selected.name}</h3>
                 <p id="ghost-detail-description" className="mt-4 text-base leading-relaxed text-muted">{selected.description}</p>
