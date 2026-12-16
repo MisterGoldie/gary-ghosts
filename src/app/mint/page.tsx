@@ -59,7 +59,7 @@ export default function MintPage() {
             Gary Ghosts
           </h1>
           <p className="mt-2 text-sm uppercase tracking-[0.18em] text-muted">
-            OG Collection · {gen1Supply} pieces
+            OG Collection · {gen1Supply} ghosts
           </p>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-bone/75">
             The original collection: {gen1Supply} hand-drawn ghosts on Ethereum,
