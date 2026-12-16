@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { MusicPlayer } from "./MusicPlayer";
 import { SiteMenu } from "./SiteMenu";
 import logo from "../../public/sidelogo.webp";
 
@@ -20,7 +21,10 @@ export function SiteHeader() {
           />
         </Link>
 
-        <SiteMenu />
+        <div className="flex items-center gap-2 sm:gap-3">
+          <MusicPlayer />
+          <SiteMenu />
+        </div>
       </div>
     </header>
   );
