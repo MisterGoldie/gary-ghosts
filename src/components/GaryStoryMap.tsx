@@ -1,20 +1,36 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { garyStories, type GaryStory } from "@/lib/gary-stories";
 
 const zoomLevels = [1, 1.5, 2];
 const minimumMapWidth = 640;
+const mapIdleDelay = 3000;
 
 export function GaryStoryMap() {
   const [zoomIndex, setZoomIndex] = useState(0);
   const [selected, setSelected] = useState<GaryStory | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const idleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const zoom = zoomLevels[zoomIndex];
+
+  const revealMapControls = useCallback(() => {
+    setControlsVisible(true);
+    if (idleTimeoutRef.current !== null) clearTimeout(idleTimeoutRef.current);
+    idleTimeoutRef.current = setTimeout(() => setControlsVisible(false), mapIdleDelay);
+  }, []);
+
+  useEffect(() => {
+    revealMapControls();
+    return () => {
+      if (idleTimeoutRef.current !== null) clearTimeout(idleTimeoutRef.current);
+    };
+  }, [revealMapControls]);
 
   useEffect(() => {
     const followHash = () => {
@@ -87,7 +103,19 @@ export function GaryStoryMap() {
     <>
       <div className="space-y-8">
         <figure className="mx-auto w-full min-w-0 max-w-[960px]">
-          <div className="gary-map-frame">
+          <div
+            className="gary-map-frame"
+            data-controls-visible={controlsVisible}
+            onPointerEnter={revealMapControls}
+            onPointerMove={revealMapControls}
+            onPointerDownCapture={revealMapControls}
+            onPointerUpCapture={revealMapControls}
+            onPointerCancelCapture={revealMapControls}
+            onScrollCapture={revealMapControls}
+            onWheelCapture={revealMapControls}
+            onFocusCapture={revealMapControls}
+            onKeyDownCapture={revealMapControls}
+          >
             <div
               ref={viewportRef}
               className="gary-map-viewport"
@@ -168,6 +196,7 @@ export function GaryStoryMap() {
           </figcaption>
           <p id="gary-map-help" className="mt-2 text-sm leading-relaxed text-muted">
             Scroll or swipe to move around the map. Use + and − for a closer look. Pick a pin or a story to begin.
+            {" "}Pins and controls fade when idle. Touch or move the map to show them again.
           </p>
         </figure>
 

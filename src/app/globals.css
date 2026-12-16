@@ -441,6 +441,25 @@ html[data-wallet-transition]::view-transition-new(root) {
     cursor: default;
   }
 
+  .gary-map-marker,
+  .gary-map-zoom {
+    opacity: 1;
+    transition: opacity 500ms ease;
+  }
+
+  .gary-map-frame[data-controls-visible="false"] .gary-map-marker:not(:focus-visible),
+  .gary-map-frame[data-controls-visible="false"] .gary-map-zoom:not(:has(:focus-visible)) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gary-map-marker,
+    .gary-map-zoom {
+      transition: none;
+    }
+  }
+
   .gary-story-card {
     display: block;
     width: 100%;
