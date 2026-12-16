@@ -235,7 +235,7 @@ export function GhostTypes() {
       >
         {selected && (
           <div className="relative p-5 pt-16 sm:p-8 sm:pt-16">
-            <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline absolute right-4 top-4 min-h-11 !px-4 !py-2">
+            <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="btn btn-outline absolute right-4 top-4 min-h-8 !px-3 !py-1 !text-[0.65rem] !tracking-[0.06em]">
               Close
             </button>
             <div className="grid items-center gap-5 sm:grid-cols-[1.15fr_1fr] sm:gap-8">
