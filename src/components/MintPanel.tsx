@@ -181,11 +181,11 @@ export function MintPanel() {
 
       <dl className="mt-6 grid grid-cols-2 gap-2.5">
         <div className="panel-soft px-3.5 py-3">
-          <dt className="text-[0.6rem] uppercase tracking-[0.16em] text-muted">Mint price</dt>
+          <dt className="text-label uppercase tracking-[0.16em] text-muted">Mint price</dt>
           <dd className="mt-1 font-display text-lg font-semibold">{formatEther(unitPrice)} ETH</dd>
         </div>
         <div className="panel-soft px-3.5 py-3">
-          <dt className="text-[0.6rem] uppercase tracking-[0.16em] text-muted">Released</dt>
+          <dt className="text-label uppercase tracking-[0.16em] text-muted">Released</dt>
           <dd className="mt-1 font-display text-lg font-semibold">{gen1ReleaseDate}</dd>
         </div>
       </dl>
@@ -204,7 +204,7 @@ export function MintPanel() {
           <WalletButton />
         </div>
 
-        <p className="text-center text-[0.7rem] text-muted">
+        <p className="text-center text-xs text-muted">
           One ghost per transaction · {formatEther(unitPrice)} ETH + gas
         </p>
 
@@ -270,7 +270,7 @@ export function MintPanel() {
         )}
 
         {!gen1MintConfigured && (
-          <p className="text-[0.7rem] leading-relaxed text-muted">
+          <p className="text-xs leading-relaxed text-muted">
             Preview mode: set{" "}
             <code className="rounded bg-black/6 px-1 py-0.5 text-bone/80">NEXT_PUBLIC_GEN1_CONTRACT</code>{" "}
             to the deployed contract to enable the transaction.
@@ -278,7 +278,7 @@ export function MintPanel() {
         )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-[0.7rem] text-muted">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-xs text-muted">
         <span>Contract</span>
         {gen1MintConfigured ? (
           <a

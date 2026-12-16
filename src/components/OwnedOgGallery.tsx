@@ -181,7 +181,7 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
             <dl className="mt-4 grid grid-cols-2 gap-3">
               {attributes.map((trait, index) => (
                 <div key={trait.traitType + ":" + index} className="panel-soft min-w-0 p-3">
-                  <dt className="break-words text-[0.65rem] uppercase tracking-[0.12em] text-muted">{trait.traitType}</dt>
+                  <dt className="break-words text-label uppercase tracking-[0.12em] text-muted">{trait.traitType}</dt>
                   <dd className="mt-1 break-words text-sm font-semibold">{trait.value}</dd>
                 </div>
               ))}

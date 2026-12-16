@@ -47,7 +47,7 @@ export function Countdown({ target, compact = false }: { target: string; compact
           <span className="font-display text-xl font-semibold tabular-nums text-bone sm:text-2xl">
             {hydrated && cell.value !== null ? String(cell.value).padStart(2, "0") : "--"}
           </span>
-          <span className="mt-1 text-[0.55rem] uppercase tracking-[0.18em] text-muted">
+          <span className="mt-1 text-label uppercase tracking-[0.18em] text-muted">
             {cell.label}
           </span>
         </div>

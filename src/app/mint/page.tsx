@@ -88,7 +88,7 @@ export default function MintPage() {
           <dl className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {facts.map((item) => (
               <div key={item.k} className="panel-soft px-3.5 py-3">
-                <dt className="text-[0.6rem] uppercase tracking-[0.16em] text-muted">{item.k}</dt>
+                <dt className="text-label uppercase tracking-[0.16em] text-muted">{item.k}</dt>
                 <dd className="mt-1 font-display text-sm font-semibold">{item.v}</dd>
               </div>
             ))}
