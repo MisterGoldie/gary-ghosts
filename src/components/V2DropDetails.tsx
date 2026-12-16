@@ -34,9 +34,9 @@ export function V2DropDetails() {
           <dd className="mt-3">
             <p className="font-display text-3xl font-semibold text-spectral">Free</p>
             <p className="mt-2 text-sm leading-relaxed text-bone/80">
-              For Scary Garys and Gary Ghosts holders
+              For Scary Garys, OG Gary Ghosts, and Cupscription holders
             </p>
-            <p className="mt-2 text-sm font-semibold text-spectral">Limit: 1 free mint per wallet address</p>
+            <p className="mt-2 text-sm font-semibold text-spectral">Limit: 2 free mints per wallet address</p>
             <p className="mt-4 text-sm font-semibold">
               <time dateTime={gen2MintDate.toISOString()}>{timeLabel(gen2MintDate)}</time>
               {" to "}
