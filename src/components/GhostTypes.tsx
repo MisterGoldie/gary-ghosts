@@ -210,7 +210,6 @@ export function GhostTypes() {
             <GhostArtwork ghost={ghost} onReady={artwork => { artworkPreviews.current.set(ghost.id, artwork); }} />
             <span className="relative mt-3 flex min-h-12 items-center justify-center px-5">
               <span className="w-full text-center font-display text-base font-semibold leading-snug sm:text-lg">{ghost.name}</span>
-              <span aria-hidden="true" className="absolute right-1 top-1/2 -translate-y-1/2 text-xl text-wisp">+</span>
             </span>
             <span className="mt-1 block text-center text-xs text-muted">More information</span>
           </button>
