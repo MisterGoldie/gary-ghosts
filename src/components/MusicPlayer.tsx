@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/lib/useHydrated";
 
-const songUrl = "/Gary%20Ghosts%20-%20LastTrain.mp3";
+const songUrl = "/basement%20gpt%20v1.mp3";
 
 export function MusicPlayer() {
   const hydrated = useHydrated();
@@ -62,9 +62,9 @@ export function MusicPlayer() {
         onClick={() => void togglePlayback()}
         disabled={!hydrated}
         aria-pressed={playing}
-        aria-label={(playing ? "Pause song" : "Play song") + ": Gary Ghosts - LastTrain"}
+        aria-label={(playing ? "Pause song" : "Play song") + ": basement gpt v1"}
         aria-describedby={error ? "site-song-error" : undefined}
-        title={(playing ? "Pause song" : "Play song") + ": Gary Ghosts - LastTrain"}
+        title={(playing ? "Pause song" : "Play song") + ": basement gpt v1"}
         className="flex h-11 w-11 shrink-0 items-center justify-center text-bone transition-colors hover:text-wisp"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

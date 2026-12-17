@@ -86,7 +86,7 @@ test("the compact icon button has an accessible song label and no visible text",
   const button = view.button();
   assert.equal(visibleText(button), "");
   assert.equal(button.props["aria-pressed"], false);
-  assert.match(button.props["aria-label"], /^Play song: Gary Ghosts - LastTrain$/);
+  assert.match(button.props["aria-label"], /^Play song: basement gpt v1$/);
   assert.ok(nodes(button).find(node => node.type === "svg" && node.props["aria-hidden"] === "true"));
 });
 
