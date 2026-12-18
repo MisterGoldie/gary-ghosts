@@ -31,12 +31,19 @@ test("the house has finite exterior geometry contained within its street base", 
   model.dispose();
 });
 
-test("the roadside sign displays both street names outside the house", () => {
+test("both street names have outward-facing, unmirrored lettering on both sides", () => {
   const model = createAmmonsHouseModel();
   for (const name of ["Carolina St street sign", "E 39th Ave street sign"]) {
     const sign = model.group.getObjectByName(name);
     assert.ok(sign);
     assert.ok(sign.position.x > 2.7 && sign.position.z > 3.8);
+    assert.equal(sign.children.length, 2);
+    const [front, back] = sign.children;
+    assert.equal(front.geometry, back.geometry, "both faces use the same unmirrored UVs");
+    assert.equal(front.material, back.material);
+    assert.equal(front.rotation.y, 0);
+    assert.equal(back.rotation.y, Math.PI);
+    assert.ok(front.position.z > 0.018 && back.position.z < -0.018, "lettering sits outside the board");
   }
   model.dispose();
 });

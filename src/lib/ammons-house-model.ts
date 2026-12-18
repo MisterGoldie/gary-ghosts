@@ -221,7 +221,8 @@ export function createAmmonsHouseModel() {
   }
 
   const streetSignPosition: Point = [5.15, 0, 5.45];
-  box("Street sign post", [streetSignPosition[0], 1.38, streetSignPosition[2]], [0.09, 2.45, 0.09], palette.metal);
+  box("Street sign post", [streetSignPosition[0], 1.06, streetSignPosition[2]], [0.09, 1.81, 0.09], palette.metal);
+  box("Street sign bracket", [streetSignPosition[0], 2.335, streetSignPosition[2]], [0.07, 0.15, 0.07], palette.metal);
   function streetSign(name: string, label: string, y: number, rotation: number) {
     let map: THREE.CanvasTexture | undefined;
     if (typeof document !== "undefined") {
@@ -242,14 +243,27 @@ export function createAmmonsHouseModel() {
         context.fillText(label, canvas.width / 2, canvas.height / 2);
         map = new THREE.CanvasTexture(canvas);
         map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = 4;
         textures.add(map);
       }
     }
-    const signMaterial = material("#285c49", map ? { map } : {});
-    const sign = mesh(name, new THREE.PlaneGeometry(1.7, 0.32), signMaterial,
-      [streetSignPosition[0], y, streetSignPosition[2]]);
+    // White preserves the lettering and green printed on the texture.
+    const signMaterial = material(map ? "#ffffff" : "#285c49", map ? { map } : {});
+    const sign = new THREE.Group();
+    sign.name = name;
+    sign.position.set(streetSignPosition[0], y, streetSignPosition[2]);
     sign.rotation.y = rotation;
-    sign.castShadow = false;
+    group.add(sign);
+    box(name + " board", [streetSignPosition[0], y, streetSignPosition[2]],
+      [1.7, 0.32, 0.036], palette.metal, [0, rotation, 0]);
+    const faceGeometry = new THREE.PlaneGeometry(1.7, 0.32);
+    for (const direction of [1, -1]) {
+      const face = mesh(name + (direction === 1 ? " front" : " back"),
+        faceGeometry, signMaterial, [0, 0, direction * 0.019]);
+      face.rotation.y = direction === 1 ? 0 : Math.PI;
+      face.castShadow = false;
+      sign.add(face);
+    }
   }
   streetSign("Carolina St street sign", "CAROLINA ST", 2.12, 0);
   streetSign("E 39th Ave street sign", "E 39TH AVE", 2.55, Math.PI / 2);
