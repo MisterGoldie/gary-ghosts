@@ -14,6 +14,7 @@ export function walkKey(key: string) {
   return walkKeys.find(k => k === normalized);
 }
 export type WalkControls = {
+  toggleSeat: () => void;
   visit: (room: Room) => void;
   press: (key: WalkKey) => void;
   release: (key: WalkKey) => void;
@@ -22,6 +23,7 @@ export type WalkControls = {
 
 export const stairs = { wallX: 1.91, topZ: -1.05, bottomZ: -3.57, floor: -2.72, steps: 14 };
 export type Walker = { x: number; z: number; yaw: number; pitch: number; downstairs: boolean };
+export const couchSeat: Walker = { x: -2.69, z: 1.17, yaw: Math.PI / 2, pitch: -0.12, downstairs: false };
 export type Obstacle = { left: number; right: number; back: number; front: number; downstairs: boolean };
 
 export function atRoom(room: Room): Walker {

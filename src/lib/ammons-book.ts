@@ -83,15 +83,15 @@ export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
 
 type Pointer = { pointerId: number; clientX: number; clientY: number };
 
-export function createInteriorGesture(hitBook: (x: number, y: number) => boolean,
-  turn: (dx: number, dy: number) => void, openBook: () => void) {
-  let drag: { id: number; startX: number; startY: number; x: number; y: number; moved: boolean; book: boolean } | null = null;
+export function createInteriorGesture<T>(hitTest: (x: number, y: number) => T,
+  turn: (dx: number, dy: number) => void, activate: (target: T) => void) {
+  let drag: { id: number; startX: number; startY: number; x: number; y: number; moved: boolean; target: T } | null = null;
   return {
     start(event: Pointer & { button: number; isPrimary: boolean }) {
       if (!event.isPrimary || drag) { drag = null; return false; }
       if (event.button !== 0) return false;
       drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY,
-        x: event.clientX, y: event.clientY, moved: false, book: hitBook(event.clientX, event.clientY) };
+        x: event.clientX, y: event.clientY, moved: false, target: hitTest(event.clientX, event.clientY) };
       return true;
     },
     move(event: Pointer) {
@@ -105,9 +105,10 @@ export function createInteriorGesture(hitBook: (x: number, y: number) => boolean
     },
     end(event: Pointer) {
       if (drag?.id !== event.pointerId) return;
-      const tap = !drag.moved && drag.book && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 8;
+      const target = drag.target;
+      const tap = !drag.moved && target && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 8;
       drag = null;
-      if (tap && hitBook(event.clientX, event.clientY)) openBook();
+      if (tap && hitTest(event.clientX, event.clientY) === target) activate(target);
     },
     cancel() { drag = null; },
   };

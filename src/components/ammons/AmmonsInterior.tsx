@@ -6,17 +6,21 @@ import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Ve
 import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
-import { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, type WalkKey } from "@/lib/ammons-interior";
+import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, type Walker, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 import { createPorchExit } from "@/lib/ammons-entry";
+import { createSeatMotion } from "@/lib/ammons-seat";
 
 const noteMessages = { living: "boo", basement: "JH39NC4" };
+const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
 
 export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote,
-  passage, entryShade, onThreshold }: HouseSceneProps) {
+  passage, entryShade, onThreshold, onSeatChange }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
+  const standing = useRef<Walker | null>(null);
+  const seatMotion = useRef<ReturnType<typeof createSeatMotion> | null>(null);
   const leaving = passage === "exit";
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
   const elapsed = useRef(0);
@@ -155,6 +159,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
+        if (room === "living" && !standing.current && hitsClue(camera, model.group, x, y, bounds, couchBounds)) return "couch";
         return room === "living" && hitsLivingRoomBook(camera, model.group, x, y, bounds);
       },
       (dx, dy) => {
@@ -164,7 +169,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         pose.pitch = MathUtils.clamp(pose.pitch - dy * speed, -1.25, 1.25);
         invalidate();
       },
-      () => {
+      target => {
+        if (target === "couch") {
+          walkRef.current?.toggleSeat();
+          return;
+        }
         const room = currentRoom(walker.current);
         if (room !== "basement" && room !== "living") return;
         if (reducedMotion.current) {
@@ -180,19 +189,40 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       gesture.cancel();
     }
     function startLook(event: PointerEvent) {
+      if (seatMotion.current) return;
       if (!gesture.start(event)) return;
       canvas.closest<HTMLElement>(".ammons-viewer")?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
     walkRef.current = {
+      toggleSeat() {
+        if (seatMotion.current || currentRoom(walker.current) !== "living") return;
+        stop();
+        const from = walker.current;
+        if (standing.current) {
+          walker.current = standing.current;
+          standing.current = null;
+        } else {
+          standing.current = walker.current;
+          walker.current = { ...couchSeat };
+        }
+        if (!reducedMotion.current) seatMotion.current = createSeatMotion(from, walker.current, !!standing.current);
+        onSeatChange(!!standing.current);
+        invalidate();
+      },
       visit(destination) {
         stop();
+        seatMotion.current = null;
+        standing.current = null;
+        onSeatChange(false);
         model.bookLift.reset();
         model.noteLift.reset();
         walker.current = atRoom(destination);
         invalidate();
       },
       press(key) {
+        if (seatMotion.current) return;
+        if (standing.current && key !== "ArrowLeft" && key !== "ArrowRight") return;
         if (held.has(key)) return;
         held.add(key);
         // A single tap should also take a step, even between two rendered frames.
@@ -219,7 +249,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, walkRef, leaving]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onSeatChange, walkRef, leaving]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -260,7 +290,19 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       const lift = next === "basement" ? model.noteLift : model.bookLift;
       if (lift.update(performance.now(), () => onReadNote(noteMessages[next]))) invalidate();
     }
-    camera.position.set(pose.x, floorHeight(pose) + 1.51, pose.z);
+    const motion = seatMotion.current;
+    if (motion && visible && !reducedMotion.current) {
+      motion.elapsed += Math.min(delta, 0.06);
+      if (motion.elapsed < motion.duration) {
+        const frame = motion.sample(motion.elapsed);
+        camera.position.set(frame.x, frame.height, frame.z);
+        camera.rotation.set(frame.pitch, -frame.yaw, 0, "YXZ");
+        invalidate();
+        return;
+      }
+    }
+    seatMotion.current = null;
+    camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });

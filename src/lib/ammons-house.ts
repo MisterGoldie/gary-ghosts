@@ -24,6 +24,7 @@ export type HouseSceneProps = {
   onThreshold: (inside: boolean) => void;
   walkRef: MutableRefObject<WalkControls | null>;
   onRoomChange: (room: Room) => void;
+  onSeatChange: (seated: boolean) => void;
   night: boolean;
   visible: boolean;
   controlsRef: MutableRefObject<HouseViewControls | null>;

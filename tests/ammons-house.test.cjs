@@ -5,6 +5,8 @@ require("./load-typescript.cjs");
 const { createAmmonsHouseModel } = require("../src/lib/ammons-house-model.ts");
 const { createHouseEntry, createPorchExit, streetView } = require("../src/lib/ammons-entry.ts");
 const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.ts");
+const { createSeatMotion } = require("../src/lib/ammons-seat.ts");
+const { couchSeat } = require("../src/lib/ammons-interior.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
 const { hasAmmonsHouseAccess, houseChapters } = require("../src/lib/ammons-house.ts");
@@ -338,6 +340,25 @@ test("the stairwell has continuous walls between the masonry and upper floor", t
       [2.7, -2.5, -1, 0], [2.7, -2.5, 1, 0], [2.7, -1.7, 1, 0]]) {
       const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), 0, 0.9);
       assert.ok(ray.intersectObjects(walls, false).length, `open seam at ${x}, ${y}, ${z} toward ${dx}, ${dz}`);
+    }
+  }
+});
+
+test("couch motion clears the table and returns from a changed gaze to the original view", () => {
+  for (const start of [atRoom("living"), { ...atRoom("living"), x: 2.6, z: 0.9, yaw: -7.8 }]) {
+    const sit = createSeatMotion(start, couchSeat, true);
+    const looking = { ...couchSeat, yaw: 4.7, pitch: 0.4 };
+    const rise = createSeatMotion(looking, start, false);
+    for (const [motion, from, to, low, high] of [[sit, start, couchSeat, 1.51, 1.24], [rise, looking, start, 1.24, 1.51]]) {
+      for (const [time, pose, height] of [[0, from, low], [motion.duration, to, high]]) {
+        const frame = motion.sample(time);
+        assert.ok(Math.hypot(frame.x - pose.x, frame.z - pose.z, frame.height - height) < 1e-6);
+        assert.ok(Math.cos(frame.yaw - pose.yaw) > 0.99999 && Math.abs(frame.pitch - pose.pitch) < 1e-6);
+      }
+      for (let i = 0; i <= 100; i++) {
+        const p = motion.sample(motion.duration * i / 100);
+        assert.ok(Math.abs(p.x + 1.18) > 0.41 || Math.abs(p.z - 1.12) > 0.67);
+      }
     }
   }
 });

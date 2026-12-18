@@ -77,6 +77,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [attempt, setAttempt] = useState(0);
   const [night, setNight] = useState(true);
   const [inside, setInside] = useState(false);
+  const [seated, setSeated] = useState(false);
   const [passage, setPassage] = useState<HouseSceneProps["passage"]>(null);
   const entryShade = useRef<HTMLDivElement>(null);
   const [noteText, setNoteText] = useState<string | null>(null);
@@ -164,6 +165,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   useEffect(() => {
     setNoteText(null);
+    if (!inside) setSeated(false);
   }, [inside, room]);
 
   useEffect(() => {
@@ -269,6 +271,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         }}
         onKeyDown={event => {
           if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+          if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
           if (inside) {
             const key = walkKey(event.key);
@@ -295,7 +298,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               passage={passage} entryShade={entryShade} onThreshold={setInside}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onReadNote={setNoteText} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} />
           </SceneBoundary>
         )}
 
@@ -354,7 +357,12 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           <>
             {!ready && <p className="ammons-loading" role="status">{inside ? "Stepping inside…" : "Opening Carolina Street…"}</p>}
             <div className="ammons-scene-label" role="status">{inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
-            {inside ? (
+            {inside && room === "living" && (
+              <button type="button" className="ammons-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
+                {seated ? "Stand up" : "Sit on couch"}
+              </button>
+            )}
+            {seated ? null : inside ? (
               <div className="ammons-walk" role="group" aria-label="Walk through the house">
                 {(["w", "s"] as const).map(key => (
                   <button key={key} type="button" disabled={!ready} aria-label={key === "w" ? "Walk forward" : "Walk backward"}
@@ -420,7 +428,9 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         </div>
       )}
       <p id="ammons-viewer-help" className="ammons-caption">
-        {sceneActive && (inside
+        {sceneActive && (seated
+          ? "Drag to look around. Select Stand up or press Escape to return to your spot. "
+          : inside
           ? "Drag to look around. Hold the arrows to walk, use WASD or the arrow keys, or choose a room. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
