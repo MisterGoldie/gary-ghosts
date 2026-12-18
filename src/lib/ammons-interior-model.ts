@@ -4,6 +4,7 @@ import { stairs, type Obstacle } from "./ammons-interior";
 import { interiorPatterns } from "./ammons-interior-textures";
 import { weatherSurfaces } from "./ammons-weather";
 import { createBookLift } from "./ammons-book";
+import { createKitchenFlies } from "./ammons-flies";
 
 const oak = "#563524", walnut = "#35211c", honey = "#a57642", ivory = "#e0cca2";
 const iron = "#343638", brass = "#c79650", bottle = "#3d554f", red = "#903f2a";
@@ -25,6 +26,7 @@ function makeKit() {
     leftFoot: print(patterns.leftFoot),
     rightFoot: print(patterns.rightFoot),
     plain: new THREE.MeshLambertMaterial(),
+    flies: new THREE.MeshBasicMaterial(),
     iron: new THREE.MeshLambertMaterial({ color: iron }),
     paper: new THREE.MeshLambertMaterial({ map: patterns.wallpaper }),
     oak: new THREE.MeshLambertMaterial({ map: patterns.wood }),
@@ -46,6 +48,7 @@ function makeKit() {
     cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
     shade: new THREE.CylinderGeometry(0.29, 0.5, 1, 20),
     ball: new THREE.SphereGeometry(0.5, 16, 10),
+    fly: new THREE.SphereGeometry(0.5, 7, 5),
     plane: new THREE.PlaneGeometry(),
   };
   const form = new THREE.Object3D();
@@ -139,6 +142,8 @@ export function createAmmonsInteriorModel() {
   shell(kit);
   const bookLift = livingRoom(kit);
   const updateKitchenDoors = kitchen(kit);
+  const flies = createKitchenFlies(shapes.fly, surfaces.flies);
+  group.add(flies.mesh);
   basement(kit);
   const chair = basementChair(kit);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
@@ -166,7 +171,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, bookLift, updateKitchenDoors, updateChair,
+    group, obstacles, bookLift, updateKitchenDoors, updateChair, flies,
     updateFootprints(seconds: number) {
       hold -= seconds;
       if (hold > 0) return false;

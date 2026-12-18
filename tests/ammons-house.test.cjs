@@ -309,6 +309,32 @@ test("walk controls follow the stairs in either direction without tilting the ro
   assert.equal(viewPitch(pose), pose.pitch);
 });
 
+test("kitchen flies wait for a visitor, move, disperse and rest before returning", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const { mesh, update } = model.flies;
+  const eye = new THREE.Vector3(-1.6, 1.5, -2);
+  const advanceSwarm = (seconds, inside) => {
+    for (let i = 0; i < seconds * 30; i++) update(1 / 30, inside, eye);
+  };
+  advanceSwarm(60, false);
+  advanceSwarm(3, true);
+  assert.equal(mesh.visible, false);
+  advanceSwarm(9, true);
+  assert.equal(mesh.visible, true);
+  assert.ok(mesh.count >= 14 * 4 && mesh.count <= 22 * 4);
+  const before = mesh.instanceMatrix.array.slice();
+  update(1 / 30, true, eye);
+  assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+  assert.notDeepEqual(mesh.instanceMatrix.array, before);
+  advanceSwarm(15, false);
+  assert.equal(mesh.visible, false);
+  advanceSwarm(25, true);
+  assert.equal(mesh.visible, false);
+  for (let i = 0; i < 31 && !mesh.visible; i++) advanceSwarm(1, true);
+  assert.equal(mesh.visible, true);
+});
+
 test("kitchen doors swing independently, close fully and rest between visits", t => {
   let seed = 3860;
   t.mock.method(Math, "random", () => {

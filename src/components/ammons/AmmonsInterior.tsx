@@ -63,7 +63,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const bounds = new Box3();
     const trail = new Box3(new Vector3(2.55, stairs.floor, stairs.bottomZ), new Vector3(3, 0, stairs.topZ));
     const kitchen = new Box3(new Vector3(-3.35, 0, -4.2), new Vector3(1.85, 2.65, -2.4));
-    const { updateFootprints, updateKitchenDoors, updateChair } = model;
+    const { updateFootprints, updateKitchenDoors, updateChair, flies } = model;
     // Include the curled hood tip when the ghost turns sideways at the edge of the view.
     const ghostSize = new Vector3(0.96, 2.12, 0.96);
     let lastDraw = false;
@@ -75,13 +75,15 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       previous = now;
       const step = Math.min(seconds, 0.1);
       const fading = updateFootprints(step);
-      const doorsMoving = updateKitchenDoors(step, currentRoom(walker.current) === "kitchen");
+      const inKitchen = currentRoom(walker.current) === "kitchen";
+      const doorsMoving = updateKitchenDoors(step, inKitchen);
+      const buzzing = flies.update(step, inKitchen, camera.position);
       // Keep wandering even behind the viewer, but let the room sit idle
       // once the last visible frame has been cleared.
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       updateChair(step, view, camera.position);
       if (fading && view.intersectsBox(trail)) invalidate();
-      if (doorsMoving && view.intersectsBox(kitchen)) invalidate();
+      if ((doorsMoving || buzzing) && view.intersectsBox(kitchen)) invalidate();
       if (!spirit) return;
       spirit.update(seconds, camera.position, false);
       bounds.setFromCenterAndSize(spirit.group.position, ghostSize);
@@ -95,6 +97,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       if (disposed) return;
       window.clearInterval(timer);
       reducedMotion.current = motion.matches;
+      if (motion.matches) flies.mesh.visible = false;
       if (inView && !document.hidden && !motion.matches) {
         previous = performance.now();
         timer = window.setInterval(tick, 1000 / 30);
