@@ -159,6 +159,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
+        if (standing.current && hitsClue(camera, model.group, x, y, bounds, model.coffee.bounds)) return "coffee";
         if (room === "living" && !standing.current && hitsClue(camera, model.group, x, y, bounds, couchBounds)) return "couch";
         return room === "living" && hitsLivingRoomBook(camera, model.group, x, y, bounds);
       },
@@ -170,6 +171,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (target === "coffee" && standing.current) {
+          model.coffee.start(performance.now());
+          invalidate();
+          return;
+        }
         if (target === "couch") {
           walkRef.current?.toggleSeat();
           return;
@@ -200,6 +206,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         stop();
         const from = walker.current;
         if (standing.current) {
+          model.coffee.reset();
           walker.current = standing.current;
           standing.current = null;
         } else {
@@ -212,6 +219,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       },
       visit(destination) {
         stop();
+        model.coffee.reset();
         seatMotion.current = null;
         standing.current = null;
         onSeatChange(false);
@@ -255,6 +263,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (visible) invalidate();
     else {
       model?.bookLift.reset();
+      model?.coffee.reset();
       model?.noteLift.reset();
       walkRef.current?.stop();
     }
@@ -304,6 +313,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     seatMotion.current = null;
     camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
+    if (model.coffee.update(performance.now(), camera, reducedMotion.current)) invalidate();
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 

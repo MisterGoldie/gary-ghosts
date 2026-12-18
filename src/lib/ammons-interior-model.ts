@@ -46,6 +46,8 @@ function makeKit() {
     box: new THREE.BoxGeometry(),
     soft: new RoundedBoxGeometry(1, 1, 1, 2, 0.16),
     cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
+    handle: new THREE.TorusGeometry(0.039, 0.009, 8, 24),
+    cup: new THREE.CylinderGeometry(0.5, 0.48, 1, 48),
     shade: new THREE.CylinderGeometry(0.29, 0.5, 1, 20),
     ball: new THREE.SphereGeometry(0.5, 16, 10),
     fly: new THREE.SphereGeometry(0.5, 7, 5),
@@ -141,6 +143,7 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.iron], 0.78, 0.86);
   const frontDoor = shell(kit);
   const bookLift = livingRoom(kit);
+  const coffee = coffeeCup(kit);
   const updateKitchenDoors = kitchen(kit);
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
   group.add(flies.mesh);
@@ -172,7 +175,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, frontDoor, bookLift, updateKitchenDoors, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, coffee, updateKitchenDoors, updateChair, flies,
     noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
@@ -336,6 +339,52 @@ function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: num
   trim(0, -height / 2 - 0.08, 0.11, width + 0.14, 0.065, 0.22, honey);
 }
 
+function coffeeCup({ assembly, part }: Kit) {
+  const cup = assembly("Coffee cup", [-1.35, 0.585, 1.46], () => {
+    part("cup", ivory, [-1.35, 0.585, 1.46], [0.135, 0.15, 0.135]);
+    part("cup", walnut, [-1.35, 0.661, 1.46], [0.113, 0.004, 0.113]);
+    part("handle", ivory, [-1.35, 0.586, 1.529], [1, 1.1, 1], [0, -quarter, 0]);
+  });
+  const rest = cup.position.clone();
+  const target = new THREE.Vector3();
+  const tilt = new THREE.Quaternion();
+  const pitchAxis = new THREE.Vector3(1, 0, 0);
+  const handleRight = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), quarter);
+  let started: number | null = null;
+  function reset() {
+    started = null;
+    cup.position.copy(rest);
+    cup.quaternion.identity();
+  }
+  return {
+    bounds: new THREE.Box3(new THREE.Vector3(-1.44, 0.51, 1.37), new THREE.Vector3(-1.26, 0.685, 1.595)),
+    reset,
+    start(now: number) {
+      if (started === null) started = now;
+    },
+    update(now: number, camera: THREE.Camera, reduced: boolean) {
+      if (started === null) return false;
+      const t = (now - started) / 1000;
+      if (t >= 2.4) {
+        reset();
+        return false;
+      }
+      const ease = THREE.MathUtils.smootherstep;
+      const lift = ease(t, 0, 0.92) * (1 - ease(t, 1.52, 2.4));
+      const sip = ease(t, 0.78, 1.16) * (1 - ease(t, 1.36, 1.71));
+      // Raise the mug clear of the table, then bring the rim to the lower edge of the view.
+      target.set(0.023, -0.17 + sip * 0.01, -0.25 + sip * 0.066)
+        .applyQuaternion(camera.quaternion).add(camera.position);
+      cup.position.lerpVectors(rest, target, reduced ? 0 : lift);
+      cup.position.y += reduced ? lift * 0.055 : 0.09 * Math.sin(Math.PI * lift);
+      tilt.setFromAxisAngle(pitchAxis, sip * (reduced ? 0.22 : 0.56));
+      if (!reduced) tilt.premultiply(camera.quaternion).multiply(handleRight);
+      cup.quaternion.identity().slerp(tilt, lift);
+      return true;
+    },
+  };
+}
+
 function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, shapes, group }: Kit) {
   // Carved mantel, firebox and a gilt frame.
   furniture(0.38, -0.67, 2.12, 0.65);
@@ -422,8 +471,6 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   cover.name = "Hinged book cover";
   group.add(book);
   box(-1.14, 0.514, 1.32, 0.3, 0.005, 0.42, ivory, 0.35);
-  round(-1.35, 0.585, 1.46, 0.135, 0.15, ivory);
-  round(-1.35, 0.661, 1.46, 0.113, 0.004, walnut);
 
   // A bookcase with uneven bindings and a small clock on the front wall.
   furniture(2.35, 2.69, 1.52, 0.43);

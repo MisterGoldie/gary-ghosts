@@ -344,6 +344,31 @@ test("the stairwell has continuous walls between the masonry and upper floor", t
   }
 });
 
+test("the cup can be tapped from the couch, sipped and returned or interrupted", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const cup = model.group.getObjectByName("Coffee cup");
+  const rest = cup.position.clone();
+  const camera = new THREE.PerspectiveCamera(68, 0.75, 0.035, 70);
+  camera.position.set(couchSeat.x, 1.24, couchSeat.z);
+  camera.rotation.set(couchSeat.pitch, -couchSeat.yaw, 0, "YXZ");
+  camera.updateMatrixWorld();
+  const tap = rest.clone().project(camera);
+  assert.ok(hitsClue(camera, model.group, (1 + tap.x) * 180, (1 - tap.y) * 240,
+    { left: 0, top: 0, width: 360, height: 480 }, model.coffee.bounds));
+  for (const interrupt of [false, true]) {
+    model.coffee.start(0);
+    assert.ok(model.coffee.update(1250, camera, false));
+    assert.ok(cup.position.distanceTo(camera.position) < 0.3);
+    const cupUp = new THREE.Vector3(0, 1, 0).applyQuaternion(cup.quaternion);
+    assert.ok(cupUp.dot(camera.getWorldDirection(new THREE.Vector3())) < -0.3);
+    if (interrupt) model.coffee.reset();
+    else assert.equal(model.coffee.update(2400, camera, false), false);
+    assert.deepEqual(cup.position, rest);
+    assert.ok(cup.quaternion.equals(new THREE.Quaternion()));
+  }
+});
+
 test("couch motion clears the table and returns from a changed gaze to the original view", () => {
   for (const start of [atRoom("living"), { ...atRoom("living"), x: 2.6, z: 0.9, yaw: -7.8 }]) {
     const sit = createSeatMotion(start, couchSeat, true);
