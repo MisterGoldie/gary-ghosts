@@ -25,6 +25,7 @@ export type HouseSceneProps = {
   visible: boolean;
   controlsRef: MutableRefObject<HouseViewControls | null>;
   markerRefs: MutableRefObject<Partial<Record<HouseHotspotId, HTMLButtonElement>>>;
+  onBookClick: () => void;
   onReady: () => void;
   onUnavailable: () => void;
 };

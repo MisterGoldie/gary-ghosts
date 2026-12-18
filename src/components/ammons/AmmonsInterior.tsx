@@ -2,13 +2,13 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
+import { Box3, DoubleSide, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, currentRoom, floorHeight, viewPitch, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady }: HouseSceneProps) {
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onBookClick }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef(atRoom("living"));
@@ -188,5 +188,21 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 
-  return model ? <primitive object={model.group} dispose={null} /> : null;
+  return model ? (
+    <>
+      <primitive object={model.group} dispose={null} />
+      <mesh
+        position={[-1.17, 0.706, 0.77]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        onClick={event => {
+          if (currentRoom(walker.current) !== "living") return;
+          event.stopPropagation();
+          onBookClick();
+        }}
+      >
+        <planeGeometry args={[0.5, 0.37]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
+      </mesh>
+    </>
+  ) : null;
 }

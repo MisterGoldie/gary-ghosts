@@ -603,6 +603,36 @@ html[data-wallet-transition]::view-transition-new(root) {
     color: #faf6ee;
   }
 
+  .ammons-book-note {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 5;
+    display: grid;
+    width: min(16rem, calc(100% - 2rem));
+    min-height: 10rem;
+    place-items: center;
+    transform: translate(-50%, -50%) rotate(-2deg);
+    background: #f1e7c9;
+    padding: 2rem;
+    color: #38291c;
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.4);
+  }
+
+  .ammons-book-note p {
+    font-size: 2.25rem;
+  }
+
+  .ammons-book-note button {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.6rem;
+    color: #38291c;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
   .ammons-address {
     font-size: var(--text-xs);
     letter-spacing: 0.06em;

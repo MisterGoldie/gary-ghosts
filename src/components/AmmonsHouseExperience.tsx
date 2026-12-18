@@ -77,6 +77,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [attempt, setAttempt] = useState(0);
   const [night, setNight] = useState(true);
   const [inside, setInside] = useState(false);
+  const [bookNoteVisible, setBookNoteVisible] = useState(false);
   const [room, setRoom] = useState<Room>("living");
   const [selected, setSelected] = useState<HouseHotspotId>("arrival");
   const [visible, setVisible] = useState(true);
@@ -136,6 +137,10 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, [canAccess, stopSound]);
 
   useEffect(() => {
+    setBookNoteVisible(false);
+  }, [inside, room]);
+
+  useEffect(() => {
     if (ready && (document.activeElement === document.body || sectionRef.current?.contains(document.activeElement))) viewerRef.current?.focus({ preventScroll: true });
   }, [ready]);
 
@@ -151,6 +156,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function startScene() {
     if (!canAccess) return;
+    setBookNoteVisible(false);
     setInside(false);
     setUnavailable(false);
     setReady(false);
@@ -161,6 +167,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function exitScene() {
     stopSound();
+    setBookNoteVisible(false);
     setInside(false);
     setStarted(false);
     setReady(false);
@@ -252,8 +259,15 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onBookClick={() => setBookNoteVisible(true)} />
           </SceneBoundary>
+        )}
+
+        {sceneActive && bookNoteVisible && (
+          <div className="ammons-book-note" role="status" aria-live="polite">
+            <button type="button" aria-label="Close note" onClick={() => setBookNoteVisible(false)}>×</button>
+            <p className="font-display">boo</p>
+          </div>
         )}
 
         {!sceneActive && (
