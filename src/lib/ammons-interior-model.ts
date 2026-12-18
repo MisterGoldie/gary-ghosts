@@ -133,6 +133,13 @@ export function createAmmonsInteriorModel() {
   }
   return {
     group, obstacles,
+    setPainting(texture: THREE.Texture) {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+      surfaces.painting.map = texture;
+      surfaces.painting.color.set("#ffffff");
+      surfaces.painting.needsUpdate = true;
+    },
     setNight(night: boolean) {
       ambient.intensity = night ? 0.86 : 2.26;
       ambient.color.set(night ? "#b4d1f9" : "#ffebc6");
@@ -285,9 +292,9 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces }:
   box(0.38, 1.17, -0.55, 1.92, 0.16, 0.28, oak);
   box(0.38, 1.26, -0.6, 2, 0.06, 0.47, honey);
   box(0.38, 1.32, -0.63, 2.1, 0.08, 0.58, walnut);
-  box(0.38, 2, -0.88, 1.22, 1.01, 0.08, walnut);
-  box(0.38, 2, -0.83, 1.15, 0.94, 0.05, brass);
-  panel(0.38, 2, -0.801, 1.06, 0.85, surfaces.painting);
+  box(0.38, 2, -0.88, 1.01, 1.01, 0.08, walnut);
+  box(0.38, 2, -0.83, 0.94, 0.94, 0.05, brass);
+  panel(0.38, 2, -0.801, 0.85, 0.85, surfaces.painting);
 
   mat(-0.32, 0.01, 1.12, 3.96, 2.54, surfaces.rug);
   for (const side of [-1, 1]) {

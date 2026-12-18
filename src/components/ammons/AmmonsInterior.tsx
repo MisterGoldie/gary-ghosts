@@ -45,6 +45,20 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   useEffect(() => {
     if (!model) return;
     let disposed = false;
+    const texture = new TextureLoader().load("/livingroom.webp", art => {
+      if (disposed) return;
+      model.setPainting(art);
+      invalidate();
+    });
+    return () => {
+      disposed = true;
+      texture.dispose();
+    };
+  }, [model, invalidate]);
+
+  useEffect(() => {
+    if (!model) return;
+    let disposed = false;
     let inView = true;
     let timer: number | undefined;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
