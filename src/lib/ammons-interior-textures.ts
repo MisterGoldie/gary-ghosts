@@ -31,6 +31,29 @@ function paint(draw: Paint, grain = 14) {
   return texture;
 }
 
+export function bookPage(text: string, family: string, title: boolean) {
+  return paint(ctx => {
+    ctx.fillStyle = "#f1dfb8";
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.font = title ? `700 57px ${family}, cursive` : `500 30px ${family}, cursive`;
+    ctx.fillStyle = title ? "#782820" : "#362319";
+    ctx.textAlign = title ? "center" : "left";
+    const lines: string[] = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+      const next = line ? line + " " + word : word;
+      if (line && ctx.measureText(next).width > 436) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    lines.push(line);
+    const spacing = Math.min(title ? 64 : 36, 428 / lines.length);
+    const top = title ? 275 - (lines.length - 1) * spacing / 2 : 60;
+    lines.forEach((value, index) => ctx.fillText(value, title ? 256 : 38, top + index * spacing, 436));
+  }, 0);
+}
+
 function fadeEdges(ctx: CanvasRenderingContext2D) {
   const shade = ctx.createLinearGradient(0, 0, 0, 512);
   shade.addColorStop(0, "#180f09ad");

@@ -10,11 +10,12 @@ import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival,
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
+import { handwriting } from "./book-handwriting";
 
 const noteMessages = { living: "boo", basement: "JH39NC4" };
 const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote,
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook,
   passage, entryShade, onThreshold, onSeatChange }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
@@ -159,6 +160,9 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
+        if (room !== "living") return false;
+        const book = model.bookcase.books.find(item => hitsClue(camera, model.group, x, y, bounds, item.bounds));
+        if (book) return book;
         if (standing.current && hitsClue(camera, model.group, x, y, bounds, model.coffee.bounds)) return "coffee";
         if (room === "living" && !standing.current && hitsClue(camera, model.group, x, y, bounds, couchBounds)) return "couch";
         return room === "living" && hitsLivingRoomBook(camera, model.group, x, y, bounds);
@@ -171,6 +175,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (typeof target === "object") {
+          model.bookLift.reset();
+          if (reducedMotion.current) onReadBook(target.story);
+          else model.bookcase.start(target, performance.now(), handwriting.style.fontFamily);
+          invalidate();
+          return;
+        }
         if (target === "coffee" && standing.current) {
           model.coffee.start(performance.now());
           invalidate();
@@ -182,6 +193,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         }
         const room = currentRoom(walker.current);
         if (room !== "basement" && room !== "living") return;
+        model.bookcase.reset();
         if (reducedMotion.current) {
           onReadNote(noteMessages[room]);
           return;
@@ -224,6 +236,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         standing.current = null;
         onSeatChange(false);
         model.bookLift.reset();
+        model.bookcase.reset();
         model.noteLift.reset();
         walker.current = atRoom(destination);
         invalidate();
@@ -257,12 +270,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onSeatChange, walkRef, leaving]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onSeatChange, walkRef, leaving]);
 
   useEffect(() => {
     if (visible) invalidate();
     else {
       model?.bookLift.reset();
+      model?.bookcase.reset();
       model?.coffee.reset();
       model?.noteLift.reset();
       walkRef.current?.stop();
@@ -291,10 +305,12 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const next = currentRoom(pose);
     if (room.current !== next) {
       model.bookLift.reset();
+      model.bookcase.reset();
       model.noteLift.reset();
       room.current = next;
       onRoomChange(next);
     }
+    if (next === "living" && model.bookcase.update(performance.now(), camera, onReadBook)) invalidate();
     if (next === "basement" || next === "living") {
       const lift = next === "basement" ? model.noteLift : model.bookLift;
       if (lift.update(performance.now(), () => onReadNote(noteMessages[next]))) invalidate();

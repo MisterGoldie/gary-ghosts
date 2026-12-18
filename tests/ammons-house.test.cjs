@@ -344,6 +344,43 @@ test("the stairwell has continuous walls between the masonry and upper floor", t
   }
 });
 
+test("each marked spine opens its own Explore Gary story and returns to the shelf", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const { bookcase } = model;
+  const camera = new THREE.PerspectiveCamera(68, 0.75, 0.035, 70);
+  camera.position.set(2.35, 1.6, 1.1);
+  const opened = [];
+  const read = story => opened.push(story.id);
+  for (const book of bookcase.books) {
+    const rest = book.spine.position.clone();
+    camera.lookAt(rest.x, rest.y, 2.43);
+    const hit = bookcase.books.filter(item => hitsClue(camera, model.group, 180, 240,
+      { left: 0, top: 0, width: 360, height: 480 }, item.bounds));
+    assert.deepEqual(hit.map(item => item.story.id), [book.story.id]);
+    bookcase.start(book, 0);
+    bookcase.update(350, camera, read);
+    assert.ok(book.spine.position.z < rest.z - 0.1);
+    bookcase.reset();
+    bookcase.update(1800, camera, read);
+    assert.ok(book.spine.position.equals(rest));
+    bookcase.start(book, 0);
+    const before = opened.length;
+    bookcase.update(1540, camera, read);
+    assert.equal(opened.length, before);
+    assert.ok(book.halves[0].rotation.y < -1.4 && book.halves[1].rotation.y > 1.4);
+    assert.ok(book.spine.quaternion.angleTo(camera.quaternion) < 1e-6);
+    bookcase.update(1720, camera, read);
+    assert.equal(opened.at(-1), book.story.id);
+    bookcase.update(1900, camera, read);
+    bookcase.update(3000, camera, read);
+    assert.ok(book.halves.every(half => half.rotation.y === 0));
+    assert.ok(book.spine.quaternion.equals(new THREE.Quaternion()));
+    assert.ok(book.spine.position.distanceTo(rest) < 1e-6);
+  }
+  assert.deepEqual(opened.sort(), garyStories.filter(s => s.id !== "ammons-house").map(s => s.id).sort());
+});
+
 test("the cup can be tapped from the couch, sipped and returned or interrupted", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
@@ -494,6 +531,21 @@ test("kitchen flies wait for a visitor, move, disperse and rest before returning
   assert.equal(mesh.visible, false);
   for (let i = 0; i < 31 && !mesh.visible; i++) advanceSwarm(1, true);
   assert.equal(mesh.visible, true);
+});
+
+test("the refrigerator liner stays inside the shell without overlapping the rear side edges", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  model.group.updateMatrixWorld(true);
+  for (const side of [-1, 1]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(1.2 + side * 0.6, 1.2, -4.495),
+      new THREE.Vector3(-side, 0, 0), 0, 0.11);
+    const hits = ray.intersectObject(model.group, true).filter(hit => hit.object.isMesh);
+    assert.equal(hits.length, 1, "only the outer shell should face the kitchen");
+  }
+  const inside = new THREE.Raycaster(new THREE.Vector3(1.2, 1.2, -4), new THREE.Vector3(0, 0, -1));
+  const back = inside.intersectObject(model.group, true).find(hit => hit.object.isMesh);
+  assert.ok(Math.abs(back.point.z + 4.475) < 1e-5, "the liner still closes the compartment");
 });
 
 test("kitchen doors swing independently, close fully and rest between visits", t => {

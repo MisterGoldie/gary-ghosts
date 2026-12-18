@@ -67,11 +67,11 @@ export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
   const pointer = new Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
   if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return false;
   camera.updateMatrixWorld();
-  room.updateMatrixWorld(true);
   const ray = new Raycaster();
   ray.setFromCamera(pointer, camera);
   const hit = ray.ray.intersectBox(target, new Vector3());
   if (!hit) return false;
+  room.updateMatrixWorld(true);
   const distance = ray.ray.origin.distanceTo(hit);
   // Walls and furniture block the interaction; decorative light sprites do not.
   return !ray.intersectObject(room, true).some(intersection => {

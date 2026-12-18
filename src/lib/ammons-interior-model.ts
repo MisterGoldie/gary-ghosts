@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { stairs, type Obstacle } from "./ammons-interior";
-import { interiorPatterns } from "./ammons-interior-textures";
+import { bookPage, interiorPatterns } from "./ammons-interior-textures";
 import { weatherSurfaces } from "./ammons-weather";
 import { createBookLift, createNoteLift } from "./ammons-book";
 import { createKitchenFlies } from "./ammons-flies";
+import { garyStories, type GaryStory } from "./gary-stories";
 
 const oak = "#563524", walnut = "#35211c", honey = "#a57642", ivory = "#e0cca2";
 const iron = "#343638", brass = "#c79650", bottle = "#3d554f", red = "#903f2a";
@@ -142,7 +143,7 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.rug, surfaces.plain], 0.58, 0);
   weather([surfaces.iron], 0.78, 0.86);
   const frontDoor = shell(kit);
-  const bookLift = livingRoom(kit);
+  const { bookLift, books } = livingRoom(kit);
   const coffee = coffeeCup(kit);
   const updateKitchenDoors = kitchen(kit);
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
@@ -150,6 +151,7 @@ export function createAmmonsInteriorModel() {
   basement(kit);
   const { note, noteLift } = basementNote(kit);
   const chair = basementChair(kit);
+  const bookcase = bindShelfBooks(kit, books);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
   group.add(ambient);
   const lamp = point(-2.74, 1.52, -0.41, "#ffad57", 5.4, 4.2);
@@ -175,7 +177,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, frontDoor, bookLift, coffee, updateKitchenDoors, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, bookcase, coffee, updateKitchenDoors, updateChair, flies,
     noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
@@ -215,6 +217,7 @@ export function createAmmonsInteriorModel() {
       pendant.intensity = night ? 5.1 : 2.4;
     },
     dispose() {
+      bookcase.reset();
       group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
       livingLight.dispose();
       cellarLight.dispose();
@@ -385,7 +388,7 @@ function coffeeCup({ assembly, part }: Kit) {
   };
 }
 
-function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, shapes, group }: Kit) {
+function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, shapes, group, assembly }: Kit) {
   // Carved mantel, firebox and a gilt frame.
   furniture(0.38, -0.67, 2.12, 0.65);
   box(0.38, 0.64, -0.78, 1.83, 1.28, 0.35, surfaces.blocks);
@@ -473,6 +476,8 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   box(-1.14, 0.514, 1.32, 0.3, 0.005, 0.42, ivory, 0.35);
 
   // A bookcase with uneven bindings and a small clock on the front wall.
+  const stories = garyStories.filter(story => story.id !== "ammons-house");
+  const books: ShelfVolume[] = [];
   furniture(2.35, 2.69, 1.52, 0.43);
   box(2.35, 1.07, 2.86, 1.52, 2.14, 0.06, walnut);
   for (const x of [1.61, 3.09]) box(x, 1.07, 2.69, 0.09, 2.14, 0.43, oak);
@@ -482,6 +487,23 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
     if (shelf === 5) break;
     for (let i = 0; i < 13 - shelf % 3 * 2; i++) {
       const x = 1.72 + i * 0.101;
+      const story = stories[4 - shelf];
+      if (story && i === [8, 2, 6, 9, 4][shelf]) {
+        // A thick leather binding takes two slots and stands proud of the row.
+        const cx = x + 0.0505, cy = y + 0.19;
+        const spine = assembly(story.title, [cx, cy, 2.45], () => {
+          box(cx, cy, 2.45, 0.184, 0.31, 0.014, "#80252b");
+          for (const dy of [-0.128, -0.103, 0.103, 0.128]) {
+            box(cx, cy + dy, 2.444, 0.185, 0.011, 0.012, "#ffd584");
+          }
+          box(cx, cy, 2.442, 0.09, 0.09, 0.016, "#ffe4a0", 0, Math.PI / 4);
+          box(cx, cy, 2.432, 0.05, 0.05, 0.008, walnut, 0, Math.PI / 4);
+        });
+        const bounds = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(cx, cy, 2.59), new THREE.Vector3(0.22, 0.33, 0.34));
+        books.push({ story, spine, bounds });
+        i++;
+        continue;
+      }
       const h = 0.23 + (i * 3 + shelf * 2) % 7 * 0.02;
       box(x, y + 0.035 + h / 2, 2.68, 0.092, h, 0.29, [bottle, red, walnut, honey, "#3f505d"][(i + shelf) % 5]);
       box(x, y + h, 2.531, 0.092, 0.013, 0.015, brass);
@@ -495,7 +517,94 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   }
   box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
   box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
-  return createBookLift(book, cover);
+  return { bookLift: createBookLift(book, cover), books };
+}
+
+type ShelfVolume = { story: GaryStory; spine: THREE.Group; bounds: THREE.Box3 };
+
+function bindShelfBooks({ assembly, box, shapes }: Kit, volumes: ShelfVolume[]) {
+  const books = volumes.map(volume => {
+    const { spine } = volume;
+    // Each page block hinges on the binding's vertical axis.
+    const halves = [-1, 1].map(side => {
+      const half = assembly("Hinged pages", [0, 0, 0], () => {
+        box(side * 0.086, 0, 0.14, 0.012, 0.31, 0.29, "#80252b");
+        box(side * 0.04, 0, 0.142, 0.08, 0.296, 0.264, ivory);
+      });
+      spine.add(half);
+      return half;
+    });
+    return { ...volume, halves };
+  });
+  let active: { book: typeof books[number]; rest: THREE.Vector3; start: number; revealed: boolean } | null = null;
+  const destination = new THREE.Vector3();
+  const pages: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  function reset() {
+    if (!active) return;
+    const { spine, halves } = active.book;
+    spine.position.copy(active.rest);
+    spine.quaternion.identity();
+    spine.scale.setScalar(1);
+    halves.forEach(half => {
+      half.rotation.y = 0;
+      half.position.z = 0;
+    });
+    for (const page of pages) {
+      page.removeFromParent();
+      page.material.map?.dispose();
+      page.material.dispose();
+    }
+    pages.length = 0;
+    active = null;
+  }
+  return {
+    books, reset,
+    start(book: typeof books[number], now: number, family = "cursive") {
+      reset();
+      // Only the open volume needs writing. The plane geometry belongs to the room.
+      book.halves.forEach((half, index) => {
+        const map = bookPage(index ? book.story.introduction : book.story.title, family, index === 0);
+        if (!map) return;
+        const page = new THREE.Mesh(shapes.plane, new THREE.MeshBasicMaterial({ map }));
+        page.position.set(index ? -0.001 : 0.001, 0, 0.142);
+        page.rotation.y = index ? -quarter : quarter;
+        page.scale.set(0.263, 0.295, 1);
+        half.add(page);
+        pages.push(page);
+      });
+      active = { book, rest: book.spine.position.clone(), start: now, revealed: false };
+    },
+    update(now: number, camera: THREE.Camera, read: (story: GaryStory) => void) {
+      if (!active) return false;
+      const { book, rest, start } = active;
+      const { spine, halves } = book;
+      const t = (now - start) / 1000;
+      const ease = THREE.MathUtils.smootherstep;
+      // Clear the shelf before turning the pages toward the viewer.
+      const pull = ease(t, 0, 0.5) * (1 - ease(t, 2.52, 2.96));
+      const lift = ease(t, 0.42, 1.18) * (1 - ease(t, 2, 2.58));
+      const open = ease(t, 0.91, 1.52) * (1 - ease(t, 1.86, 2.22));
+      const depth = Math.min(0.56, Math.max(0.15, rest.z - camera.position.z - 0.15));
+      const fit = Math.min(1, depth * 2.6 / camera.projectionMatrix.elements[0]);
+      destination.set(0, 0, -depth).applyQuaternion(camera.quaternion).add(camera.position);
+      spine.position.copy(rest);
+      spine.position.z -= Math.min(0.32, (rest.z - camera.position.z) * 0.5) * pull;
+      spine.position.lerp(destination, lift);
+      spine.position.y += Math.sin(lift * Math.PI) * 0.055;
+      spine.quaternion.identity().slerp(camera.quaternion, lift);
+      spine.scale.setScalar(1 + (fit - 1) * pull);
+      halves[0].rotation.y = -1.42 * open;
+      halves[1].rotation.y = 1.42 * open;
+      // Lift the paper above the leather at the gutter as the binding unfolds.
+      halves[0].position.z = halves[1].position.z = 0.014 * open;
+      if (!active.revealed && t >= 1.72) {
+        active.revealed = true;
+        read(book.story);
+      }
+      if (t >= 2.96) reset();
+      return !!active;
+    },
+  };
 }
 
 function wanderingDoor(pivot: THREE.Group, direction: number) {
@@ -527,7 +636,8 @@ function kitchen({ box, round, part, furniture, halo, assembly: hinge, surfaces 
   const doors: ReturnType<typeof wanderingDoor>[] = [];
   function shelving(x: number, y: number, front: number, width: number, height: number, depth: number, color: string) {
     const z = front - depth / 2;
-    box(x, y, front - depth + 0.02, width, height, 0.04, "#31342c");
+    // Recess the liner inside the shell so its edges never share an exterior face.
+    box(x, y, front - depth + 0.022, width - 0.088, height - 0.1, 0.036, "#31342c");
     for (const side of [-1, 1]) {
       box(x + side * (width / 2 - 0.022), y, z, 0.044, height, depth, color);
       box(x, y + side * (height / 2 - 0.025), z, width - 0.088, 0.05, depth, color);

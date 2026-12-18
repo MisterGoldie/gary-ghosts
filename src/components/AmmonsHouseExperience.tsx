@@ -13,6 +13,7 @@ import { hasAmmonsHouseAccess, houseChapters, type HouseChapterId, type HouseSce
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
+import { ShelfBook } from "./ammons/ShelfBook";
 import { useHydrated } from "@/lib/useHydrated";
 
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
@@ -92,6 +93,11 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const viewerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HouseViewControls | null>(null);
   const walkRef = useRef<WalkControls | null>(null);
+  const [volume, setVolume] = useState<GaryStory | null>(null);
+  const readShelfBook = useCallback((volume: GaryStory) => {
+    walkRef.current?.stop();
+    setVolume(volume);
+  }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
   const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
   const audioRequestRef = useRef(0);
@@ -165,6 +171,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   useEffect(() => {
     setNoteText(null);
+    setVolume(null);
     if (!inside) setSeated(false);
   }, [inside, room]);
 
@@ -298,7 +305,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               passage={passage} entryShade={entryShade} onThreshold={setInside}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} />
           </SceneBoundary>
         )}
 
@@ -438,6 +445,12 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       </p>
       {soundError && <p role="status" className="mt-2 text-sm text-muted">{soundError}</p>}
 
+      {sceneActive && inside && volume && (
+        <ShelfBook story={volume} onClose={() => {
+          setVolume(null);
+          viewerRef.current?.focus({ preventScroll: true });
+        }} />
+      )}
       {sceneActive && !inside && (
         <dialog ref={caseFile} className="ammons-case" aria-labelledby="ammons-case-title">
           <header>

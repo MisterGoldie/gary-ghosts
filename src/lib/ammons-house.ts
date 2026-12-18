@@ -1,4 +1,5 @@
 import type { MutableRefObject } from "react";
+import type { GaryStory } from "./gary-stories";
 import type { Room, WalkControls } from "./ammons-interior";
 
 export const houseChapters = [
@@ -29,6 +30,7 @@ export type HouseSceneProps = {
   visible: boolean;
   controlsRef: MutableRefObject<HouseViewControls | null>;
   onReadNote: (text: string) => void;
+  onReadBook: (story: GaryStory) => void;
   onReady: () => void;
   onUnavailable: () => void;
 };
