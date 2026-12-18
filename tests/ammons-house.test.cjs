@@ -36,6 +36,36 @@ test("book taps hit the cover and spines at desktop and mobile sizes, but cannot
   }
 });
 
+test("the top book floats before a single reveal, settles and cancels on reset", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const book = model.group.getObjectByName("Living room book");
+  const rest = book.position.clone();
+  const rotation = book.quaternion.clone();
+  const lift = model.bookLift;
+  let reveals = 0;
+  const advanceLift = now => lift.update(now, () => reveals++);
+  lift.start(0);
+  advanceLift(800);
+  assert.ok(book.position.y > rest.y + 0.3);
+  lift.start(900);
+  advanceLift(1400);
+  assert.equal(reveals, 0);
+  advanceLift(1500);
+  assert.equal(reveals, 1);
+  assert.ok(book.position.y > rest.y + 0.3);
+  advanceLift(1800);
+  assert.equal(advanceLift(2400), false);
+  assert.deepEqual(book.position, rest);
+  assert.ok(book.quaternion.equals(rotation));
+  lift.start(3000);
+  advanceLift(3700);
+  lift.reset();
+  assert.equal(advanceLift(5000), false);
+  assert.equal(reveals, 1);
+  assert.deepEqual(book.position, rest);
+});
+
 test("book activation tolerates tap jitter but rejects drags, cancelled gestures and secondary touches", () => {
   let opened = 0;
   const turns = [];

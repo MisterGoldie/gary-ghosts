@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { stairs, type Obstacle } from "./ammons-interior";
 import { interiorPatterns } from "./ammons-interior-textures";
 import { weatherSurfaces } from "./ammons-weather";
+import { createBookLift } from "./ammons-book";
 
 const oak = "#563524", walnut = "#35211c", honey = "#a57642", ivory = "#e0cca2";
 const iron = "#343638", brass = "#c79650", bottle = "#3d554f", red = "#903f2a";
@@ -122,7 +123,7 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.rug, surfaces.plain], 0.58, 0);
   weather([surfaces.iron], 0.78, 0.86);
   shell(kit);
-  livingRoom(kit);
+  const bookLift = livingRoom(kit);
   kitchen(kit);
   basement(kit);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
@@ -148,7 +149,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles,
+    group, obstacles, bookLift,
     updateFootprints(seconds: number) {
       hold -= seconds;
       if (hold > 0) return false;
@@ -304,7 +305,7 @@ function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: num
   trim(0, -height / 2 - 0.08, 0.11, width + 0.14, 0.065, 0.22, honey);
 }
 
-function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces }: Kit) {
+function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, shapes, group }: Kit) {
   // Carved mantel, firebox and a gilt frame.
   furniture(0.38, -0.67, 2.12, 0.65);
   box(0.38, 0.64, -0.78, 1.83, 1.28, 0.35, surfaces.blocks);
@@ -357,10 +358,25 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces }:
   furniture(-1.18, 1.12, 0.82, 1.34);
   box(-1.18, 0.47, 1.12, 0.82, 0.08, 1.34, oak);
   for (const x of [-1.49, -0.87]) for (const z of [0.57, 1.67]) round(x, 0.22, z, 0.075, 0.44, walnut);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     box(-1.17, 0.539 + i * 0.065, 0.77, 0.39, 0.06, 0.29, i === 1 ? bottle : red, 0.12 * i);
     box(-1.17, 0.539 + i * 0.065, 0.78, 0.38, 0.039, 0.29, ivory, 0.12 * i);
   }
+  // Keep the top volume separate from the static furniture so it can levitate.
+  const book = new THREE.InstancedMesh(shapes.box, surfaces.plain, 4);
+  book.name = "Living room book";
+  book.position.set(-1.17, 0.669, 0.77);
+  book.rotation.y = 0.24;
+  book.receiveShadow = true;
+  for (const index of [0, 1]) {
+    book.setMatrixAt(index, new THREE.Matrix4().makeScale(0.39, 0.01, 0.29).setPosition(0, index ? 0.025 : -0.025, 0));
+    book.setColorAt(index, new THREE.Color(red));
+  }
+  book.setMatrixAt(2, new THREE.Matrix4().makeScale(0.38, 0.04, 0.275).setPosition(0, 0, 0.003));
+  book.setColorAt(2, new THREE.Color(ivory));
+  book.setMatrixAt(3, new THREE.Matrix4().makeScale(0.39, 0.04, 0.012).setPosition(0, 0, -0.139));
+  book.setColorAt(3, new THREE.Color(red));
+  group.add(book);
   box(-1.14, 0.514, 1.32, 0.3, 0.005, 0.42, ivory, 0.35);
   round(-1.35, 0.585, 1.46, 0.135, 0.15, ivory);
   round(-1.35, 0.661, 1.46, 0.113, 0.004, walnut);
@@ -388,6 +404,7 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces }:
   }
   box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
   box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
+  return createBookLift(book);
 }
 
 function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {

@@ -1,4 +1,38 @@
-import { Box3, Mesh, Raycaster, Vector2, Vector3, type Camera, type Object3D } from "three";
+import { Box3, MathUtils, Mesh, Raycaster, Vector2, Vector3, type Camera, type Object3D } from "three";
+
+export function createBookLift(book: Object3D) {
+  const rest = book.position.clone();
+  const rotation = book.rotation.clone();
+  let started: number | null = null;
+  let revealed = false;
+
+  function reset() {
+    started = null;
+    revealed = false;
+    book.position.copy(rest);
+    book.rotation.copy(rotation);
+  }
+
+  return {
+    reset,
+    start(now: number) {
+      if (started === null) started = now;
+    },
+    update(now: number, showNote: () => void) {
+      if (started === null) return false;
+      const elapsed = (now - started) / 1000;
+      const lift = MathUtils.smootherstep(elapsed, 0, 0.75) * (1 - MathUtils.smootherstep(elapsed, 1.6, 2.3));
+      book.position.y = rest.y + lift * (0.42 + 0.015 * Math.sin(elapsed * 6));
+      book.rotation.set(-0.12 * lift, rotation.y + 0.36 * lift, 0.06 * lift, "YXZ");
+      if (!revealed && elapsed >= 1.5) {
+        revealed = true;
+        showNote();
+      }
+      if (elapsed >= 2.3) reset();
+      return started !== null;
+    },
+  };
+}
 
 // Enclose all three rotated books, including their spines, without covering the table.
 const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));

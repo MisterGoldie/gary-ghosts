@@ -138,7 +138,14 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         pose.pitch = MathUtils.clamp(pose.pitch - dy * speed, -1.25, 1.25);
         invalidate();
       },
-      onBookClick,
+      () => {
+        if (reducedMotion.current) {
+          onBookClick();
+          return;
+        }
+        model.bookLift.start(performance.now());
+        invalidate();
+      },
     );
     function stop() {
       held.clear();
@@ -152,6 +159,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     walkRef.current = {
       visit(destination) {
         stop();
+        model.bookLift.reset();
         walker.current = atRoom(destination);
         invalidate();
       },
@@ -186,8 +194,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
 
   useEffect(() => {
     if (visible) invalidate();
-    else walkRef.current?.stop();
-  }, [visible, invalidate, walkRef]);
+    else {
+      model?.bookLift.reset();
+      walkRef.current?.stop();
+    }
+  }, [visible, invalidate, walkRef, model]);
 
   useFrame((_, delta) => {
     if (!model) return;
@@ -199,9 +210,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     }
     const next = currentRoom(pose);
     if (room.current !== next) {
+      model.bookLift.reset();
       room.current = next;
       onRoomChange(next);
     }
+    if (model.bookLift.update(performance.now(), onBookClick)) invalidate();
     camera.position.set(pose.x, floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
