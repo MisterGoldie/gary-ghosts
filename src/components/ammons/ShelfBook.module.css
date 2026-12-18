@@ -97,7 +97,7 @@
 }
 
 .book button:disabled { opacity: .35; cursor: default; }
-.book button:enabled:hover { text-decoration: underline; }
+.turns button:enabled:hover { text-decoration: underline; }
 .book :focus-visible { outline-color: #782820; }
 
 .close {
@@ -113,7 +113,7 @@
 
 .book .close:focus-visible {
   outline: none;
-  text-decoration: underline;
+  color: #16100c;
 }
 
 .turns {
