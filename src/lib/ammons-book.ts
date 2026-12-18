@@ -1,17 +1,13 @@
 import { Box3, MathUtils, Mesh, Raycaster, Vector2, Vector3, type Camera, type Object3D } from "three";
 
-export function createBookLift(book: Object3D, cover: Object3D) {
-  const rest = book.position.clone();
-  const rotation = book.rotation.clone();
+function createLift(animate: (lift: number, open: number, elapsed: number) => void) {
   let started: number | null = null;
   let revealed = false;
 
   function reset() {
     started = null;
     revealed = false;
-    book.position.copy(rest);
-    book.rotation.copy(rotation);
-    cover.rotation.x = 0;
+    animate(0, 0, 0);
   }
 
   return {
@@ -23,10 +19,8 @@ export function createBookLift(book: Object3D, cover: Object3D) {
       if (started === null) return false;
       const elapsed = (now - started) / 1000;
       const lift = MathUtils.smootherstep(elapsed, 0, 0.75) * (1 - MathUtils.smootherstep(elapsed, 1.6, 2.3));
-      book.position.y = rest.y + lift * (0.42 + 0.015 * Math.sin(elapsed * 6));
-      book.rotation.set(-0.12 * lift, rotation.y + 0.36 * lift, 0.06 * lift, "YXZ");
       const open = MathUtils.smootherstep(elapsed, 0.36, 1.15) * (1 - MathUtils.smootherstep(elapsed, 1.6, 2.17));
-      cover.rotation.x = -2.35 * open;
+      animate(lift, open, elapsed);
       if (!revealed && elapsed >= 1.5) {
         revealed = true;
         showNote();
@@ -37,11 +31,38 @@ export function createBookLift(book: Object3D, cover: Object3D) {
   };
 }
 
+export function createBookLift(book: Object3D, cover: Object3D) {
+  const rest = book.position.clone();
+  const rotation = book.rotation.clone();
+  return createLift((lift, open, elapsed) => {
+    book.position.y = rest.y + lift * (0.42 + 0.015 * Math.sin(elapsed * 6));
+    if (lift) book.rotation.set(-0.12 * lift, rotation.y + 0.36 * lift, 0.06 * lift, "YXZ");
+    else book.rotation.copy(rotation);
+    cover.rotation.x = open ? -2.35 * open : 0;
+  });
+}
+
+export function createNoteLift(note: Object3D, flap: Object3D) {
+  const rest = note.position.clone();
+  const lift = createLift((progress, open, elapsed) => {
+    note.position.set(rest.x + progress * 0.22, rest.y + progress * (0.62 + 0.012 * Math.sin(elapsed * 6)), rest.z);
+    note.rotation.set(Math.PI / 2 - progress * 0.78, -0.28 - progress * 1.04, -0.05 * progress, "YXZ");
+    flap.rotation.x = 3.04 * (1 - open);
+  });
+  lift.reset();
+  return lift;
+}
+
 // Enclose all three rotated books, including their spines, without covering the table.
 const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));
 
 export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y: number,
   bounds: { left: number; top: number; width: number; height: number }) {
+  return hitsClue(camera, room, x, y, bounds, bookBounds);
+}
+
+export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
+  bounds: { left: number; top: number; width: number; height: number }, target: Box3) {
   if (bounds.width <= 0 || bounds.height <= 0) return false;
   const pointer = new Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
   if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return false;
@@ -49,7 +70,7 @@ export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y:
   room.updateMatrixWorld(true);
   const ray = new Raycaster();
   ray.setFromCamera(pointer, camera);
-  const hit = ray.ray.intersectBox(bookBounds, new Vector3());
+  const hit = ray.ray.intersectBox(target, new Vector3());
   if (!hit) return false;
   const distance = ray.ray.origin.distanceTo(hit);
   // Walls and furniture block the interaction; decorative light sprites do not.

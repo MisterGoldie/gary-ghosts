@@ -77,7 +77,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [attempt, setAttempt] = useState(0);
   const [night, setNight] = useState(true);
   const [inside, setInside] = useState(false);
-  const [bookNoteVisible, setBookNoteVisible] = useState(false);
+  const [noteText, setNoteText] = useState<string | null>(null);
   const [room, setRoom] = useState<Room>("living");
   const [selected, setSelected] = useState<HouseHotspotId>("arrival");
   const [visible, setVisible] = useState(true);
@@ -97,7 +97,6 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
   const onReady = useCallback(() => setReady(true), []);
-  const onBookClick = useCallback(() => setBookNoteVisible(true), []);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
   const stopSound = useCallback(() => {
@@ -138,7 +137,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, [canAccess, stopSound]);
 
   useEffect(() => {
-    setBookNoteVisible(false);
+    setNoteText(null);
   }, [inside, room]);
 
   useEffect(() => {
@@ -157,7 +156,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function startScene() {
     if (!canAccess) return;
-    setBookNoteVisible(false);
+    setNoteText(null);
     setInside(false);
     setUnavailable(false);
     setReady(false);
@@ -168,7 +167,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function exitScene() {
     stopSound();
-    setBookNoteVisible(false);
+    setNoteText(null);
     setInside(false);
     setStarted(false);
     setReady(false);
@@ -260,14 +259,14 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onBookClick={onBookClick} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onReadNote={setNoteText} />
           </SceneBoundary>
         )}
 
-        {sceneActive && bookNoteVisible && (
+        {sceneActive && noteText && (
           <div className="ammons-book-note" role="status" aria-live="polite">
-            <button type="button" aria-label="Close note" onClick={() => setBookNoteVisible(false)}>×</button>
-            <p className="font-display">boo</p>
+            <button type="button" aria-label="Close note" onClick={() => setNoteText(null)}>×</button>
+            <p className="font-display">{noteText}</p>
           </div>
         )}
 

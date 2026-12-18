@@ -3,13 +3,15 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
-import { createInteriorGesture, hitsLivingRoomBook } from "@/lib/ammons-book";
+import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, currentRoom, floorHeight, stairs, viewPitch, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onBookClick }: HouseSceneProps) {
+const noteMessages = { living: "boo", basement: "JH39NC4" };
+
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef(atRoom("living"));
@@ -137,7 +139,12 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const canvas = gl.domElement;
     const held = keys.current;
     const gesture = createInteriorGesture(
-      (x, y) => currentRoom(walker.current) === "living" && hitsLivingRoomBook(camera, model.group, x, y, canvas.getBoundingClientRect()),
+      (x, y) => {
+        const room = currentRoom(walker.current);
+        const bounds = canvas.getBoundingClientRect();
+        if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
+        return room === "living" && hitsLivingRoomBook(camera, model.group, x, y, bounds);
+      },
       (dx, dy) => {
         const speed = 2.4 / Math.max(320, canvas.clientHeight);
         const pose = walker.current;
@@ -146,11 +153,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       () => {
+        const room = currentRoom(walker.current);
+        if (room !== "basement" && room !== "living") return;
         if (reducedMotion.current) {
-          onBookClick();
+          onReadNote(noteMessages[room]);
           return;
         }
-        model.bookLift.start(performance.now());
+        (room === "basement" ? model.noteLift : model.bookLift).start(performance.now());
         invalidate();
       },
     );
@@ -167,6 +176,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       visit(destination) {
         stop();
         model.bookLift.reset();
+        model.noteLift.reset();
         walker.current = atRoom(destination);
         invalidate();
       },
@@ -197,12 +207,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onBookClick, walkRef]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, walkRef]);
 
   useEffect(() => {
     if (visible) invalidate();
     else {
       model?.bookLift.reset();
+      model?.noteLift.reset();
       walkRef.current?.stop();
     }
   }, [visible, invalidate, walkRef, model]);
@@ -218,10 +229,14 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const next = currentRoom(pose);
     if (room.current !== next) {
       model.bookLift.reset();
+      model.noteLift.reset();
       room.current = next;
       onRoomChange(next);
     }
-    if (model.bookLift.update(performance.now(), onBookClick)) invalidate();
+    if (next === "basement" || next === "living") {
+      const lift = next === "basement" ? model.noteLift : model.bookLift;
+      if (lift.update(performance.now(), () => onReadNote(noteMessages[next]))) invalidate();
+    }
     camera.position.set(pose.x, floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);

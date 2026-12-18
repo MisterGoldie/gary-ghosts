@@ -8,7 +8,41 @@ const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
 const { hasAmmonsHouseAccess, houseHotspots } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
-const { createInteriorGesture, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
+const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
+
+test("the basement note is reachable beside the heater, unfolds and reveals once", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const note = model.group.getObjectByName("Basement note");
+  const flap = note.getObjectByName("Note flap");
+  const rest = note.position.clone();
+  const paper = new THREE.Box3().setFromObject(note);
+  assert.ok(paper.min.y >= stairs.floor && paper.max.y < stairs.floor + 0.04);
+  assert.ok(paper.min.x > -3.55 && paper.max.x < -3.1 && paper.min.z > 2.6 && paper.max.z < 3);
+  for (const width of [360, 1080]) {
+    const bounds = { left: 0, top: 0, width, height: 600 };
+    const camera = new THREE.PerspectiveCamera(70, width / 600, 0.035, 70);
+    function tap(x, z) {
+      camera.position.set(x, -1.21, z);
+      camera.lookAt(paper.getCenter(new THREE.Vector3()));
+      return hitsClue(camera, model.group, width / 2, 300, bounds, model.noteBounds);
+    }
+    assert.equal(tap(-2.8, 0.6), false);
+    assert.equal(tap(-2, 2.73), true);
+  }
+  let reveals = 0;
+  const tick = ms => model.noteLift.update(ms, () => reveals++);
+  model.noteLift.start(0);
+  tick(1200);
+  assert.ok(note.position.y > rest.y + 0.2);
+  assert.equal(flap.rotation.x, 0);
+  assert.equal(reveals, 0);
+  tick(1500);
+  tick(2400);
+  assert.equal(reveals, 1);
+  assert.deepEqual(note.position, rest);
+  assert.ok(flap.rotation.x > 3);
+});
 
 test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {
   const model = createAmmonsInteriorModel();
