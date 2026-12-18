@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { houseHotspots, type HouseSceneProps } from "@/lib/ammons-house";
+import type { HouseSceneProps } from "@/lib/ammons-house";
 import { createAmmonsHouseModel } from "@/lib/ammons-house-model";
 
 const AmmonsInterior = lazy(() => import("./AmmonsInterior"));
@@ -68,27 +68,6 @@ function CameraControls({ controlsRef, visible }: Pick<HouseSceneProps, "control
   return null;
 }
 
-function HotspotPositions({ markerRefs }: Pick<HouseSceneProps, "markerRefs">) {
-  const projected = useRef(new THREE.Vector3());
-  const towardCamera = useRef(new THREE.Vector3());
-  useFrame(({ camera, size }) => {
-    for (const hotspot of houseHotspots) {
-      const marker = markerRefs.current[hotspot.id];
-      if (!marker) continue;
-      const point = projected.current.set(hotspot.position[0], hotspot.position[1], hotspot.position[2]);
-      const direction = towardCamera.current.copy(camera.position).sub(point);
-      const facing = direction.x * hotspot.normal[0] + direction.y * hotspot.normal[1] + direction.z * hotspot.normal[2] > 0;
-      point.project(camera);
-      const inView = facing && point.z > -1 && point.z < 1 && Math.abs(point.x) < 0.94 && Math.abs(point.y) < 0.9;
-      // Out-of-view markers remain available in the story buttons below the scene.
-      marker.style.visibility = inView ? "visible" : "hidden";
-      marker.style.left = `${(point.x * 0.5 + 0.5) * size.width}px`;
-      marker.style.top = `${(-point.y * 0.5 + 0.5) * size.height}px`;
-    }
-  });
-  return null;
-}
-
 function House({ night, onReady }: Pick<HouseSceneProps, "night" | "onReady">) {
   const invalidate = useThree(state => state.invalidate);
   const [model, setModel] = useState<ReturnType<typeof createAmmonsHouseModel> | null>(null);
@@ -137,7 +116,6 @@ function Exterior(props: HouseSceneProps) {
       <directionalLight position={[-5, 4, -3]} intensity={props.night ? 0.45 : 0.7} color="#a8b7be" />
       <House night={props.night} onReady={props.onReady} />
       <CameraControls controlsRef={props.controlsRef} visible={props.visible} />
-      <HotspotPositions markerRefs={props.markerRefs} />
     </>
   );
 }

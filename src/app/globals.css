@@ -775,59 +775,84 @@ html[data-wallet-transition]::view-transition-new(root) {
     .ammons-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  .ammons-hotspots { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-  .ammons-hotspots.is-ready { opacity: 1; }
+  .ammons-case-trigger {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .5rem .8rem;
+    min-height: 44px;
+    border: 1px solid #efdbac80;
+    border-radius: .45rem;
+    background: #241e19ed;
+    color: #f4e3c2;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .ammons-case-trigger:hover { background: #49382a; }
 
   @media (prefers-reduced-motion: no-preference) {
-    .ammons-viewer :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-hotspots) {
+    .ammons-viewer :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-case-trigger) {
       transition: opacity 500ms ease;
     }
   }
 
   .ammons-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .ammons-walk button:active))
-    :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-hotspots) {
+    :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-case-trigger) {
     opacity: 0;
     pointer-events: none;
   }
 
-  .ammons-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .ammons-walk button:active))
-    .ammons-hotspot {
-    pointer-events: none;
+  .ammons-case {
+    margin: auto;
+    width: min(36rem, 94vw);
+    max-height: 90dvh;
+    padding: clamp(.7rem, 3vw, 1.5rem);
+    color: #32251c;
+    background: linear-gradient(118deg, #ead4aa, #bd9864);
+    border: 1px solid #927648;
+    border-radius: .45rem;
+    box-shadow: 0 1rem 4rem #0008;
+    overscroll-behavior: contain;
   }
-
-  .ammons-hotspot {
-    position: absolute;
-    visibility: hidden;
-    display: grid;
-    width: 44px;
-    height: 44px;
-    place-content: center;
-    transform: translate(-50%, -50%);
-    border: none;
-    background: transparent;
-    color: #f1dfb5;
-    isolation: isolate;
-    font-size: 13px;
+  .ammons-case::backdrop { background: #0e0b09bf; }
+  .ammons-case header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem; }
+  .ammons-case span { font: bold .75rem/1.5 monospace; text-transform: uppercase; letter-spacing: .08em; color: #813524; }
+  .ammons-case :is(h3,h4) { font: bold clamp(1.2rem, 5vw, 1.7rem)/1.2 Georgia, serif; margin-top: .35rem; }
+  .ammons-case button { min-height: 44px; cursor: pointer; }
+  .ammons-case header button {
+    margin-left: .5rem;
+    padding: 0 .85rem;
+    border-radius: .35rem;
+    background: #493522;
+    color: #fff4db;
+    font-size: .95rem;
     font-weight: 600;
-    pointer-events: auto;
-    cursor: pointer;
   }
-
-  .ammons-hotspot::before {
-    content: "";
-    position: absolute;
-    inset: 5px;
-    z-index: -1;
-    border: 1px solid #efe0bc;
-    border-radius: 50%;
-    background: #252d2b;
-    box-shadow: 0 0 0 4px rgba(230, 199, 136, 0.09), 0 3px 15px rgba(0, 0, 0, 0.25);
+  .ammons-case [role="group"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: .2rem; }
+  .ammons-case [aria-pressed] {
+    background: #624931;
+    color: #fff4db;
+    border-radius: .4rem .4rem 0 0;
+    font-size: clamp(.85rem, 3.5vw, 1rem);
+    padding: .4rem;
+    line-height: 1.25;
   }
-
-  .ammons-hotspot[aria-pressed="true"],
-  .ammons-hotspot:hover { color: #202725; }
-  .ammons-hotspot[aria-pressed="true"]::before,
-  .ammons-hotspot:hover::before { background: #e8d3a7; }
+  .ammons-case [aria-pressed="true"], .ammons-case article { background: #fff3d9; color: #32251c; }
+  .ammons-case article {
+    padding: clamp(1rem, 4vw, 2rem);
+    max-height: 55dvh;
+    overflow: auto;
+    box-shadow: inset 0 -6px 0 #e6cfaa, inset 0 -7px 0 #cdb18a;
+  }
+  .ammons-case p { margin-top: 1rem; line-height: 1.65; }
+  .ammons-case :focus-visible { outline: 2px solid #ab432c; outline-offset: -3px; }
+  @media (max-width: 380px) {
+    .ammons-case-trigger { right: .5rem; min-width: 44px; justify-content: center; padding-inline: .6rem; }
+    .ammons-case-trigger span { display: none; }
+  }
 
   .ammons-tools {
     display: flex;

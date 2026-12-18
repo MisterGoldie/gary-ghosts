@@ -6,7 +6,7 @@ const { createAmmonsHouseModel } = require("../src/lib/ammons-house-model.ts");
 const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
-const { hasAmmonsHouseAccess, houseHotspots } = require("../src/lib/ammons-house.ts");
+const { hasAmmonsHouseAccess, houseChapters } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
@@ -226,14 +226,13 @@ test("daylight turns off the porch light and exiting releases each geometry and 
   assert.equal(model.group.children.length, 0);
 });
 
-test("all three accessible story points use the existing sourced Ammons story chapters", () => {
+test("all three case file entries use the existing sourced Ammons story chapters", () => {
   const story = garyStories.find(item => item.id === "ammons-house");
-  assert.equal(houseHotspots.length, 3);
-  assert.equal(new Set(houseHotspots.map(item => item.id)).size, 3);
-  for (const hotspot of houseHotspots) {
-    assert.ok(story.sections[hotspot.section]?.paragraphs[0]);
-    assert.ok(hotspot.position.every(Number.isFinite));
-    assert.equal(new THREE.Vector3(...hotspot.normal).length(), 1);
+  assert.equal(houseChapters.length, 3);
+  assert.equal(new Set(houseChapters.map(item => item.id)).size, 3);
+  assert.deepEqual(houseChapters.map(item => item.section), [0, 1, 2]);
+  for (const entry of houseChapters) {
+    assert.ok(story.sections[entry.section]?.paragraphs[0]);
   }
 });
 

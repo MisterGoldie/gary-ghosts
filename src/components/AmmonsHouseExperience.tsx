@@ -9,7 +9,7 @@ import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
-import { hasAmmonsHouseAccess, houseHotspots, type HouseHotspotId, type HouseViewControls } from "@/lib/ammons-house";
+import { hasAmmonsHouseAccess, houseChapters, type HouseChapterId, type HouseViewControls } from "@/lib/ammons-house";
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
@@ -79,7 +79,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [inside, setInside] = useState(false);
   const [noteText, setNoteText] = useState<string | null>(null);
   const [room, setRoom] = useState<Room>("living");
-  const [selected, setSelected] = useState<HouseHotspotId>("arrival");
+  const [selected, setSelected] = useState<HouseChapterId>("arrival");
   const [visible, setVisible] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
@@ -89,10 +89,10 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const viewerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HouseViewControls | null>(null);
   const walkRef = useRef<WalkControls | null>(null);
-  const markerRefs = useRef<Partial<Record<HouseHotspotId, HTMLButtonElement>>>({});
+  const caseFile = useRef<HTMLDialogElement>(null);
   const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
   const audioRequestRef = useRef(0);
-  const active = houseHotspots.find(hotspot => hotspot.id === selected)!;
+  const active = houseChapters.find(entry => entry.id === selected)!;
   const chapter = story.sections[active.section];
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
@@ -281,7 +281,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       >
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
-            <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
+            <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onReadNote={setNoteText} />
           </SceneBoundary>
         )}
@@ -355,14 +355,15 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                   </button>
                 ))}
               </div>
-            ) : <div className={`ammons-hotspots${ready ? " is-ready" : ""}`}>
-              {houseHotspots.map(hotspot => (
-                <button key={hotspot.id} ref={node => { if (node) markerRefs.current[hotspot.id] = node; else delete markerRefs.current[hotspot.id]; }}
-                  type="button" className="ammons-hotspot" aria-label={`Story ${hotspot.number}: ${hotspot.label}`}
-                  aria-pressed={selected === hotspot.id} aria-controls="ammons-story-chapter" disabled={!ready}
-                  onClick={() => setSelected(hotspot.id)}>{hotspot.number}</button>
-              ))}
-            </div>}
+            ) : (
+              <button type="button" className="ammons-case-trigger" aria-label="Case file" aria-haspopup="dialog"
+                disabled={!ready} onClick={() => caseFile.current?.showModal()}>
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 19V5h7l2 2h10v4M2 19l3-8h18l-3 8H2Z" />
+                </svg>
+                <span>Case file</span>
+              </button>
+            )}
             <button type="button" className="ammons-door" disabled={!ready} onClick={() => switchView(!inside)}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                 <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
@@ -406,10 +407,33 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       </p>
       {soundError && <p role="status" className="mt-2 text-sm text-muted">{soundError}</p>}
 
+      {sceneActive && !inside && (
+        <dialog ref={caseFile} className="ammons-case" aria-labelledby="ammons-case-title">
+          <header>
+            <div>
+              <span>Gary, Indiana / 2011?2012</span>
+              <h3 id="ammons-case-title">3860 Carolina Street</h3>
+            </div>
+            <button type="button" aria-label="Close case file" onClick={() => caseFile.current?.close()}>Close</button>
+          </header>
+          <div role="group" aria-label="Case file chapters">
+            {houseChapters.map(entry => (
+              <button type="button" key={entry.id} aria-pressed={entry.id === selected}
+                onClick={() => setSelected(entry.id)}>{entry.label}</button>
+            ))}
+          </div>
+          <article key={selected} aria-live="polite" tabIndex={0}>
+            <span>Chapter {active.number} / The Ammons family</span>
+            <h4>{chapter.heading}</h4>
+            {chapter.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+          </article>
+        </dialog>
+      )}
+
       <div className="ammons-story-navigation" role="group" aria-label="Chapters of the Ammons house story">
-        {houseHotspots.map(hotspot => (
-          <button key={hotspot.id} type="button" className="ammons-chapter-button" aria-pressed={selected === hotspot.id} aria-controls="ammons-story-chapter" onClick={() => setSelected(hotspot.id)}>
-            <span>{hotspot.number}</span>{hotspot.label}
+        {houseChapters.map(entry => (
+          <button key={entry.id} type="button" className="ammons-chapter-button" aria-pressed={selected === entry.id} aria-controls="ammons-story-chapter" onClick={() => setSelected(entry.id)}>
+            <span>{entry.number}</span>{entry.label}
           </button>
         ))}
       </div>
