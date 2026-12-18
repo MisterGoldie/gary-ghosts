@@ -25,7 +25,7 @@ const faqs = [
   {
     id: "utility",
     question: "Utility?",
-    answer: "Currently I’m not adding any utility to these NFTs, this is strictly an art collection. Web3 isn’t in a sustainable place to be giving out promises imo. I see the Gary Ghosts as a strong marketing brand and I plan to continue the Gary Ghosts lore heading into 2027.",
+    answer: "Holders get access to 3-D models of real locations within Gary, Indiana. These locations will hold valuable information regarding the city, along with hidden gems and collectibles within the 3-D world to find. Our team plans to develop a full game around the city of Gary and the Gary Ghosts lore.",
   },
 ];
 
