@@ -412,7 +412,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
       {sceneActive && inside && (
         <div className="ammons-rooms" role="group" aria-label="Go to a room">
-          {(Object.keys(rooms) as Room[]).map(destination => (
+          {(["porch", "living", "kitchen", "basement"] as const).map(destination => (
             <button key={destination} type="button" aria-pressed={destination === room} disabled={!ready} onClick={() => visit(destination)}>
               {rooms[destination].label}
             </button>

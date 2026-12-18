@@ -786,7 +786,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     background: var(--color-panel);
     border-color: var(--color-wisp);
   }
-  @media (max-width: 32rem) {
+  @media (width < 48rem) {
     .ammons-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 

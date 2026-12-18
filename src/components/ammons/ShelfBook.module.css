@@ -101,11 +101,19 @@
 .book :focus-visible { outline-color: #782820; }
 
 .close {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   position: absolute;
   top: .58rem;
   right: .75rem;
   z-index: 1;
   font-size: 1.65rem;
+}
+
+.book .close:focus-visible {
+  outline: none;
+  text-decoration: underline;
 }
 
 .turns {
