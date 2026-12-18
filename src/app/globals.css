@@ -577,6 +577,21 @@ html[data-wallet-transition]::view-transition-new(root) {
   .ammons-viewer:focus-visible { outline-offset: -4px; }
   .ammons-viewer[data-night="false"] { background: #e3ddd0; }
   .ammons-viewer canvas { touch-action: none; }
+  .ammons-entry-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: #100e0d;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 420ms ease-out;
+  }
+  .ammons-entry-shade[data-moving="true"] {
+    opacity: var(--shade, 0);
+    pointer-events: auto;
+    transition: none;
+    cursor: default;
+  }
   @media (max-height: 32rem) and (orientation: landscape) {
     .ammons-viewer { height: clamp(14rem, 100svh - 6rem, 23rem); }
   }

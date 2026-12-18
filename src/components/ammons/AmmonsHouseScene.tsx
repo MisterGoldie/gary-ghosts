@@ -1,12 +1,13 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { createAmmonsHouseModel } from "@/lib/ammons-house-model";
+import { createHouseEntry, streetView } from "@/lib/ammons-entry";
 
 const AmmonsInterior = lazy(() => import("./AmmonsInterior"));
 const cameraOptions = { position: [10, 7.5, 14] as [number, number, number], fov: 42, near: 0.1, far: 70 };
@@ -29,8 +30,7 @@ function CameraControls({ controlsRef, visible }: Pick<HouseSceneProps, "control
     orbit.minPolarAngle = Math.PI / 6;
     orbit.maxPolarAngle = Math.PI / 2 - 0.08;
     orbit.target.set(0, 1.5, 0.25);
-    const scale = Math.max(1, 1.05 / Math.max(size.width / size.height, 0.5));
-    camera.position.set(10 * scale, 7.5 * scale, 14 * scale);
+    camera.position.copy(streetView(size.width / size.height));
     orbit.update();
     orbit.saveState();
     const requestRender = () => invalidate();
@@ -68,7 +68,43 @@ function CameraControls({ controlsRef, visible }: Pick<HouseSceneProps, "control
   return null;
 }
 
-function House({ night, onReady }: Pick<HouseSceneProps, "night" | "onReady">) {
+function DoorwayShot({ door, entryShade, onThreshold, onReady, passage, visible }: HouseSceneProps & { door: THREE.Group }) {
+  const { camera, invalidate } = useThree();
+  const leaving = passage === "exit";
+  const entry = useRef<ReturnType<typeof createHouseEntry> | null>(null);
+  const elapsed = useRef(0);
+  useLayoutEffect(() => {
+    const lens = camera as THREE.PerspectiveCamera;
+    const initialFov = lens.fov;
+    if (leaving) lens.position.copy(streetView(lens.aspect));
+    entry.current = createHouseEntry(lens, door);
+    elapsed.current = 0;
+    return () => {
+      lens.fov = initialFov;
+      lens.updateProjectionMatrix();
+      door.rotation.y = 0;
+    };
+  }, [camera, door, leaving]);
+  useEffect(() => {
+    if (visible) invalidate();
+  }, [visible, invalidate]);
+  useFrame((_, delta) => {
+    if (!visible || !entry.current) return;
+    // Pull back along the approach path as the door closes behind the visitor.
+    elapsed.current += Math.min(delta, 0.06) * (leaving ? 1.5 : 1);
+    const opacity = entry.current.pose(leaving ? entry.current.duration - elapsed.current : elapsed.current);
+    entryShade.current?.style.setProperty("--shade", String(opacity));
+    if (elapsed.current >= entry.current.duration) {
+      entry.current = null;
+      if (leaving) onReady();
+      else onThreshold(true);
+    } else invalidate();
+  });
+  return null;
+}
+
+function House(props: HouseSceneProps) {
+  const { night, onReady, passage } = props;
   const invalidate = useThree(state => state.invalidate);
   const [model, setModel] = useState<ReturnType<typeof createAmmonsHouseModel> | null>(null);
   useEffect(() => {
@@ -77,8 +113,13 @@ function House({ night, onReady }: Pick<HouseSceneProps, "night" | "onReady">) {
     return () => created.dispose();
   }, []);
   useEffect(() => { model?.setNight(night); invalidate(); }, [model, night, invalidate]);
-  useEffect(() => { if (model) onReady(); }, [model, onReady]);
-  return model ? <primitive object={model.group} dispose={null} /> : null;
+  useEffect(() => { if (model && !passage) onReady(); }, [model, onReady, passage]);
+  return model ? (
+    <>
+      <primitive object={model.group} dispose={null} />
+      {passage ? <DoorwayShot {...props} door={model.door} /> : <CameraControls {...props} />}
+    </>
+  ) : null;
 }
 
 function RendererLifecycle({ onUnavailable }: Pick<HouseSceneProps, "onUnavailable">) {
@@ -114,14 +155,16 @@ function Exterior(props: HouseSceneProps) {
         shadow-bias={-0.0002}
       />
       <directionalLight position={[-5, 4, -3]} intensity={props.night ? 0.45 : 0.7} color="#a8b7be" />
-      <House night={props.night} onReady={props.onReady} />
-      <CameraControls controlsRef={props.controlsRef} visible={props.visible} />
+      <House {...props} />
     </>
   );
 }
 
 export default function AmmonsHouseScene(props: HouseSceneProps) {
   preload("/livingroom.webp", { as: "image", crossOrigin: "anonymous" });
+  useEffect(() => {
+    if (props.passage === "enter") void import("./AmmonsInterior").catch(props.onUnavailable);
+  }, [props.passage, props.onUnavailable]);
   return (
     <Canvas
       shadows

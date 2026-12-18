@@ -9,7 +9,7 @@ import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
-import { hasAmmonsHouseAccess, houseChapters, type HouseChapterId, type HouseViewControls } from "@/lib/ammons-house";
+import { hasAmmonsHouseAccess, houseChapters, type HouseChapterId, type HouseSceneProps, type HouseViewControls } from "@/lib/ammons-house";
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
@@ -77,6 +77,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [attempt, setAttempt] = useState(0);
   const [night, setNight] = useState(true);
   const [inside, setInside] = useState(false);
+  const [passage, setPassage] = useState<HouseSceneProps["passage"]>(null);
+  const entryShade = useRef<HTMLDivElement>(null);
   const [noteText, setNoteText] = useState<string | null>(null);
   const [room, setRoom] = useState<Room>("living");
   const [selected, setSelected] = useState<HouseChapterId>("arrival");
@@ -119,7 +121,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       delete viewer.dataset.controlsVisible;
     };
   }, [sceneActive, sceneVisible, ready, inside, room]);
-  const onReady = useCallback(() => setReady(true), []);
+  const onReady = useCallback(() => { setReady(true); setPassage(null); }, []);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
   const stopSound = useCallback(() => {
@@ -156,6 +158,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     setStarted(false);
     setReady(false);
     setInside(false);
+    setPassage(null);
     setUnavailable(false);
   }, [canAccess, stopSound]);
 
@@ -179,6 +182,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function startScene() {
     if (!canAccess) return;
+    setPassage(null);
     setNoteText(null);
     setInside(false);
     setUnavailable(false);
@@ -190,6 +194,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function exitScene() {
     stopSound();
+    setPassage(null);
     setNoteText(null);
     setInside(false);
     setStarted(false);
@@ -198,10 +203,17 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }
 
   function switchView(interior: boolean) {
+    if (!ready || (!interior && room !== "porch")) return;
     centerViewer();
+    walkRef.current?.stop();
     setReady(false);
-    setRoom("living");
-    setInside(interior);
+    if (interior) setRoom("porch");
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      entryShade.current?.style.removeProperty("--shade");
+      setPassage(interior ? "enter" : "exit");
+    } else {
+      setInside(interior);
+    }
   }
 
   function visit(destination: Room) {
@@ -257,7 +269,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         }}
         onKeyDown={event => {
           if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
-          if (inside && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
+          if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
           if (inside) {
             const key = walkKey(event.key);
             if (key) { event.preventDefault(); walkRef.current?.press(key); }
@@ -282,10 +294,17 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
+              passage={passage} entryShade={entryShade} onThreshold={setInside}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onReadNote={setNoteText} />
           </SceneBoundary>
         )}
 
+        {sceneActive && (passage || inside) && (
+          <div ref={entryShade} className="ammons-entry-shade" data-moving={!!passage} aria-hidden="true" />
+        )}
+        {sceneActive && passage && <span className="sr-only" role="status">
+          {passage === "enter" ? "Entering the front porch…" : "Going outside…"}
+        </span>}
         {sceneActive && noteText && (
           <div className="ammons-book-note" role="status" aria-live="polite">
             <button type="button" aria-label="Close note" onClick={() => setNoteText(null)}>×</button>
@@ -331,7 +350,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           </div>
         )}
 
-        {sceneActive && (
+        {sceneActive && !passage && (
           <>
             {!ready && <p className="ammons-loading" role="status">{inside ? "Stepping inside…" : "Opening Carolina Street…"}</p>}
             <div className="ammons-scene-label" role="status">{inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
@@ -364,12 +383,14 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                 <span>Case file</span>
               </button>
             )}
-            <button type="button" className="ammons-door" disabled={!ready} onClick={() => switchView(!inside)}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
-              </svg>
-              {inside ? "Go outside" : "Enter house"}
-            </button>
+            {(!inside || room === "porch") && (
+              <button type="button" className="ammons-door" disabled={!ready} onClick={() => switchView(!inside)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                  <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
+                </svg>
+                {inside ? "Go outside" : "Enter house"}
+              </button>
+            )}
           </>
         )}
       </div>

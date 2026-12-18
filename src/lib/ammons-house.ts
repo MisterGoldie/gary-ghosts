@@ -19,6 +19,9 @@ export type HouseViewControls = {
 };
 export type HouseSceneProps = {
   inside: boolean;
+  passage: "enter" | "exit" | null;
+  entryShade: MutableRefObject<HTMLDivElement | null>;
+  onThreshold: (inside: boolean) => void;
   walkRef: MutableRefObject<WalkControls | null>;
   onRoomChange: (room: Room) => void;
   night: boolean;

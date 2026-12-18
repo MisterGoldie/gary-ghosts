@@ -6,15 +6,20 @@ import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Ve
 import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
-import { advance, atRoom, currentRoom, floorHeight, stairs, viewPitch, type WalkKey } from "@/lib/ammons-interior";
+import { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
+import { createPorchExit } from "@/lib/ammons-entry";
 
 const noteMessages = { living: "boo", basement: "JH39NC4" };
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote }: HouseSceneProps) {
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote,
+  passage, entryShade, onThreshold }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
-  const walker = useRef(atRoom("living"));
+  const walker = useRef({ ...frontDoorArrival });
+  const leaving = passage === "exit";
+  const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
+  const elapsed = useRef(0);
   const room = useRef(currentRoom(walker.current));
   const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -134,8 +139,15 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     };
   }, [model, gl, invalidate, camera]);
 
+  useLayoutEffect(() => {
+    if (!leaving || !model || !(camera instanceof PerspectiveCamera)) return;
+    exit.current = createPorchExit(camera, model.frontDoor, walker.current);
+    elapsed.current = 0;
+    invalidate();
+  }, [leaving, model, camera, invalidate]);
+
   useEffect(() => {
-    if (!model) return;
+    if (!model || leaving) return;
     const canvas = gl.domElement;
     const held = keys.current;
     const gesture = createInteriorGesture(
@@ -207,7 +219,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, walkRef]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, walkRef, leaving]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -220,6 +232,17 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
 
   useFrame((_, delta) => {
     if (!model) return;
+    if (leaving) {
+      if (!visible || !exit.current) return;
+      elapsed.current += Math.min(delta, 0.06);
+      const opacity = exit.current.pose(elapsed.current);
+      entryShade.current?.style.setProperty("--shade", String(opacity));
+      if (elapsed.current >= exit.current.duration) {
+        exit.current = null;
+        onThreshold(false);
+      } else invalidate();
+      return;
+    }
     const pose = walker.current;
     const held = keys.current;
     if (held.size) {

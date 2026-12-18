@@ -139,7 +139,7 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.oak, surfaces.tile, surfaces.blinds], 0.85, 0);
   weather([surfaces.rug, surfaces.plain], 0.58, 0);
   weather([surfaces.iron], 0.78, 0.86);
-  shell(kit);
+  const frontDoor = shell(kit);
   const bookLift = livingRoom(kit);
   const updateKitchenDoors = kitchen(kit);
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
@@ -172,7 +172,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, bookLift, updateKitchenDoors, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, updateKitchenDoors, updateChair, flies,
     noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
@@ -287,12 +287,18 @@ function shell(kit: Kit) {
   // The same off-centre door and banks of windows as the street model.
   for (const sign of [-1, 1]) windowFrame(kit, sign * 3.04, 1.62, 3.95, 1.48, 1.62, -sign * quarter);
   for (const x of [-2.56, -1.81, 0.33, 1.36, 2.39]) windowFrame(kit, x, 1.62, 4.89, x < 0 ? 0.65 : 0.94, 1.62, halfTurn, true);
-  box(-0.76, 1.13, 4.8, 1.14, 2.26, 0.13, oak);
-  panel(-0.76, 1.59, 4.72, 0.89, 1.05, surfaces.glass, halfTurn);
-  box(-0.76, 0.54, 4.72, 0.89, 0.76, 0.045, walnut);
-  box(-0.76, 1.59, 4.71, 0.04, 1.05, 0.04, honey);
-  box(-0.76, 1.59, 4.71, 0.89, 0.04, 0.04, honey);
-  kit.part("ball", brass, [-1.23, 1, 4.64], [0.11, 0.11, 0.11]);
+  // The view beyond the threshold uses the same daylight and trees as the windows.
+  panel(-0.76, 1.13, 4.84, 1.14, 2.26, surfaces.glass, halfTurn);
+  for (const x of [-1.38, -0.14]) box(x, 1.14, 4.8, 0.1, 2.28, 0.16, walnut);
+  box(-0.76, 2.32, 4.8, 1.4, 0.12, 0.17, oak);
+  const frontDoor = kit.assembly("Porch door", [-0.19, 1.13, 4.8], () => {
+    box(-0.76, 1.13, 4.8, 1.14, 2.26, 0.13, oak);
+    panel(-0.76, 1.59, 4.72, 0.89, 1.05, surfaces.glass, halfTurn);
+    box(-0.76, 0.54, 4.72, 0.89, 0.76, 0.045, walnut);
+    box(-0.76, 1.59, 4.71, 0.04, 1.05, 0.04, honey);
+    box(-0.76, 1.59, 4.71, 0.89, 0.04, 0.04, honey);
+    kit.part("ball", brass, [-1.23, 1, 4.64], [0.11, 0.11, 0.11]);
+  });
   kit.round(-0.76, 2.8, 4.34, 0.26, 0.12, iron);
   kit.part("ball", surfaces.light, [-0.76, 2.67, 4.34], [0.22, 0.23, 0.22]);
   kit.halo(-0.76, 2.55, 4.34, 1.23);
@@ -301,6 +307,7 @@ function shell(kit: Kit) {
   box(-2.18, 0.42, 3.38, 1.27, 0.1, 0.41, oak);
   for (const x of [-2.67, -1.69]) box(x, 0.2, 3.38, 0.08, 0.4, 0.39, walnut);
   for (const z of [-0.83, 2.77]) box(0, 2.79, z, 7.12, 0.15, 0.16, oak);
+  return frontDoor;
 }
 
 function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: number, width: number, height: number, yaw: number, withBlinds = false) {

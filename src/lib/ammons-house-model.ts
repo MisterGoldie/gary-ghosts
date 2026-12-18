@@ -113,8 +113,23 @@ export function createAmmonsHouseModel() {
   box("Foundation", [0, 0.59, -0.65], [5.48, 0.6, 5.5], palette.foundation);
   box("House", [0, 1.98, -0.65], [5.4, 2.5, 5.4], palette.siding);
   box("Porch foundation", [0, 0.58, 2.9], [4.8, 0.58, 1.8], palette.foundation);
-  box("Enclosed porch", [0, 1.91, 2.9], [4.7, 2.36, 1.72], palette.siding);
-  box("Porch lower wall", [0, 0.95, 3.78], [4.72, 0.44, 0.08], palette.sidingLight);
+  // Leave the doorway open all the way back to the inner porch trim.
+  for (const [left, right] of [[-2.35, -1.12], [-0.06, 2.35]]) {
+    const x = (left + right) / 2;
+    box("Enclosed porch", [x, 1.91, 2.9], [right - left, 2.36, 1.72], palette.siding);
+    box("Porch lower wall", [x, 0.95, 3.78], [right - left, 0.44, 0.08], palette.sidingLight);
+  }
+  box("Porch lintel", [-0.59, 2.99, 2.9], [1.06, 0.2, 1.72], palette.siding);
+  box("Door casing", [-0.59, 2.94, 3.83], [1.2, 0.11, 0.18], palette.trim);
+  box("Threshold", [-0.59, 0.83, 3.87], [1.05, 0.08, 0.15], palette.wood);
+  for (const x of [-1.13, -0.05]) {
+    box("Door jamb", [x, 1.88, 3.83], [0.11, 2.1, 0.18], palette.trim);
+    box("Inner casing", [x, 1.86, 2.28], [0.17, 2, 0.15], palette.wood);
+    box("Skirting", [x, 1, 3], [0.1, 0.26, 1.5], palette.wood);
+  }
+  box("Dark passage", [-0.59, 1.88, 2.15], [1.06, 2.04, 0.06], material("#100e0d"));
+  box("Inner lintel", [-0.59, 2.72, 2.28], [1.06, 0.17, 0.15], palette.wood);
+  for (let i = 0; i < 8; i++) box("Floorboard", [-0.59, 0.88, 2.3 + i * 0.2], [1.06, 0.02, 0.195], palette.wood);
 
   // Staggered siding panels are instanced, including the side and rear elevations.
   const sidingMats = [palette.siding, palette.sidingLight, palette.siding, palette.sidingDark];
@@ -187,17 +202,32 @@ export function createAmmonsHouseModel() {
     place(0, -0.05, 0.065, [width, 0.045, 0.04], palette.trim);
     place(0, -height / 2 - 0.09, 0.06, [width + 0.18, 0.07, 0.16], palette.trim);
   }
-  for (const x of [-1.97, -1.3, 0.38, 1.1, 1.86]) windowPanel(x, 1.97, 3.8, x < 0 ? 0.55 : 0.64, 1.63);
+  for (const x of [-2.04, -1.48, 0.38, 1.1, 1.86]) windowPanel(x, 1.97, 3.8, x < 0 ? 0.46 : 0.64, 1.63);
   for (const side of [-1, 1]) {
     windowPanel(side * 2.74, 2, -0.35, 0.84, 1.2, side * Math.PI / 2);
     windowPanel(side * 2.74, 2, -2.12, 0.84, 1.2, side * Math.PI / 2);
     windowPanel(side * 1.25, 1.95, -3.4, 0.9, 1.25, Math.PI);
     windowPanel(side * 2.4, 1.99, 2.91, 1.32, 1.59, side * Math.PI / 2);
   }
-  box("Front door", [-0.59, 1.84, 3.85], [0.94, 2.08, 0.1], palette.frame);
-  box("Door upper glass", [-0.59, 2.22, 3.91], [0.68, 0.96, 0.025], palette.glass);
-  box("Door lower panel", [-0.59, 1.25, 3.91], [0.68, 0.75, 0.025], palette.wood);
-  box("Door handle", [-0.94, 1.71, 3.95], [0.04, 0.13, 0.05], palette.brass);
+  const door = new THREE.Group();
+  door.name = "Front door";
+  door.position.set(-0.12, 1.88, 3.85);
+  group.add(door);
+  function doorPart(name: string, position: Point, scale: Point, mat: THREE.Material) {
+    const part = new THREE.Mesh(boxGeometry, mat);
+    part.name = name;
+    part.position.set(...position);
+    part.scale.set(...scale);
+    part.castShadow = part.receiveShadow = true;
+    door.add(part);
+  }
+  doorPart("Door slab", [-0.47, 0, 0], [0.94, 2, 0.09], palette.frame);
+  doorPart("Door upper glass", [-0.47, 0.34, 0.05], [0.68, 0.96, 0.025], palette.glass);
+  doorPart("Vertical glazing bar", [-0.47, 0.34, 0.068], [0.026, 0.96, 0.02], palette.trim);
+  doorPart("Horizontal glazing bar", [-0.47, 0.34, 0.068], [0.68, 0.026, 0.02], palette.trim);
+  doorPart("Door lower panel", [-0.47, -0.57, 0.05], [0.68, 0.68, 0.025], palette.wood);
+  doorPart("Lock plate", [-0.87, -0.14, 0.05], [0.072, 0.22, 0.03], palette.metal);
+  doorPart("Door handle", [-0.82, -0.11, 0.093], [0.16, 0.04, 0.06], palette.brass);
   box("Mailbox", [0.2, 1.13, 3.89], [0.26, 0.34, 0.17], palette.metal);
   box("Mailbox lid", [0.2, 1.33, 3.92], [0.31, 0.07, 0.2], palette.metal);
   for (let step = 0; step < 3; step++) box("Front steps", [-0.59, 0.65 - step * 0.13, 4.05 + step * 0.29], [1.48, 0.3, 0.45], palette.stone);
@@ -353,7 +383,7 @@ export function createAmmonsHouseModel() {
   }
 
   return {
-    group,
+    group, door,
     setNight(night: boolean) {
       palette.glass.emissiveIntensity = night ? 0.42 : 0.015;
       palette.curtain.emissiveIntensity = night ? 0.19 : 0;

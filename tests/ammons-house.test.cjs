@@ -3,9 +3,10 @@ const assert = require("node:assert/strict");
 const THREE = require("three");
 require("./load-typescript.cjs");
 const { createAmmonsHouseModel } = require("../src/lib/ammons-house-model.ts");
+const { createHouseEntry, createPorchExit, streetView } = require("../src/lib/ammons-entry.ts");
 const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
-const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
+const { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
 const { hasAmmonsHouseAccess, houseChapters } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
@@ -140,6 +141,72 @@ test("book activation tolerates tap jitter but rejects drags, cancelled gestures
   gesture.start(pointer());
   gesture.end(pointer());
   assert.equal(opened, 3, "a fresh tap still works after cancellation");
+});
+
+test("entry arcs from the orbit to the front, opens the door and crosses onto the porch", t => {
+  const model = createAmmonsHouseModel();
+  t.after(() => model.dispose());
+  const hinge = model.door.position.clone();
+  for (const start of [[10, 7.5, 14], [0, 2.3, -7.75], [-8, 2.3, 0.25], [8, 4, 0.25]]) {
+    const camera = new THREE.PerspectiveCamera(42, 0.7, 0.1, 70);
+    camera.position.set(...start);
+    const entry = createHouseEntry(camera, model.door);
+    assert.equal(entry.pose(0), 0);
+    assert.ok(camera.position.distanceTo(new THREE.Vector3(...start)) < 1e-6);
+    assert.equal(Math.abs(model.door.rotation.y), 0);
+    for (let frame = 1; frame <= 100; frame++) {
+      entry.pose(entry.duration * frame / 100);
+      const { x, y, z } = camera.position;
+      assert.ok(y > 5 || Math.abs(x) > 2.75 || z < -3.5 || z > 3.95 ||
+        (Math.abs(x + 0.59) < 0.1 && model.door.rotation.y < -1.4));
+    }
+    assert.equal(entry.pose(entry.duration), 1);
+    assert.deepEqual(model.door.position, hinge);
+    assert.ok(camera.position.z < hinge.z);
+    model.group.updateMatrixWorld(true);
+    const handle = model.door.getObjectByName("Door handle").getWorldPosition(new THREE.Vector3());
+    assert.ok(handle.z < hinge.z - 0.7);
+  }
+  const interior = createAmmonsInteriorModel();
+  t.after(() => interior.dispose());
+  const person = { ...frontDoorArrival };
+  assert.equal(currentRoom(person), "porch");
+  walk(person, interior.obstacles, 1.6, 0);
+  assert.equal(currentRoom(person), "living");
+});
+
+test("exiting from either end of the porch clears the swinging door and restores the street view", t => {
+  const interior = createAmmonsInteriorModel();
+  const exterior = createAmmonsHouseModel();
+  t.after(() => { interior.dispose(); exterior.dispose(); });
+  const door = interior.frontDoor;
+  const bounds = new THREE.Box3();
+  for (const pose of [frontDoorArrival, atRoom("porch"), { ...frontDoorArrival, x: -2.7, z: 4.5, yaw: 8.4 }]) {
+    const camera = new THREE.PerspectiveCamera(70, 0.7, 0.035, 70);
+    assert.equal(currentRoom(pose), "porch");
+    const shot = createPorchExit(camera, door, pose);
+    assert.equal(shot.pose(0), 0);
+    assert.equal(camera.position.x, pose.x);
+    assert.equal(camera.position.z, pose.z);
+    for (let i = 0; i <= 100; i++) {
+      shot.pose(shot.duration * i / 100);
+      bounds.setFromObject(door);
+      assert.ok(bounds.distanceToPoint(camera.position) > camera.near);
+    }
+    assert.equal(shot.pose(shot.duration), 1);
+    assert.ok(camera.position.z > 4.7 && door.rotation.y < -1.4);
+    assert.ok(camera.getWorldDirection(new THREE.Vector3()).z > 0.99);
+  }
+  for (const aspect of [0.6, 2]) {
+    const camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 70);
+    const street = streetView(aspect);
+    camera.position.copy(street);
+    const pullback = createHouseEntry(camera, exterior.door);
+    assert.equal(pullback.pose(pullback.duration), 1);
+    assert.equal(pullback.pose(0), 0);
+    assert.ok(camera.position.distanceTo(street) < 1e-6);
+    assert.equal(Math.abs(exterior.door.rotation.y), 0);
+  }
 });
 
 test("the house has finite exterior geometry contained within its street base", () => {
