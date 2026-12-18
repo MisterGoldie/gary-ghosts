@@ -6,7 +6,7 @@ const { createAmmonsHouseModel } = require("../src/lib/ammons-house-model.ts");
 const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
-const { houseHotspots } = require("../src/lib/ammons-house.ts");
+const { hasAmmonsHouseAccess, houseHotspots } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
 
 test("the house has finite exterior geometry contained within its street base", () => {
@@ -102,6 +102,14 @@ test("all three accessible story points use the existing sourced Ammons story ch
     assert.ok(hotspot.position.every(Number.isFinite));
     assert.equal(new THREE.Vector3(...hotspot.normal).length(), 1);
   }
+});
+
+test("the 3D house requires a connected wallet with a verified OG balance", () => {
+  assert.equal(hasAmmonsHouseAccess(false, 1n, false), false);
+  assert.equal(hasAmmonsHouseAccess(true, undefined, false), false);
+  assert.equal(hasAmmonsHouseAccess(true, 0n, false), false);
+  assert.equal(hasAmmonsHouseAccess(true, 1n, true), false);
+  assert.equal(hasAmmonsHouseAccess(true, 1n, false), true);
 });
 
 test("room shortcuts land on clear floor and a visitor can walk through both main-floor openings", t => {

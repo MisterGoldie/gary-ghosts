@@ -3,11 +3,17 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { houseHotspots, type HouseHotspotId, type HouseViewControls } from "@/lib/ammons-house";
+import { zeroAddress } from "viem";
+import { useConnection, useReadContract } from "wagmi";
+import { mainnet } from "wagmi/chains";
+import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
+import { ogGalleryAbi } from "@/lib/og-gallery";
+import { hasAmmonsHouseAccess, houseHotspots, type HouseHotspotId, type HouseViewControls } from "@/lib/ammons-house";
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
 import { useHydrated } from "@/lib/useHydrated";
+import { WalletButton } from "./WalletButton";
 
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
   ssr: false,
@@ -27,6 +33,24 @@ function HouseIcon() {
 
 export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory; onReadStory: (trigger: HTMLButtonElement) => void }) {
   const hydrated = useHydrated();
+  const { address, isConnected } = useConnection();
+  const connectedWallet = hydrated && isConnected ? address : undefined;
+  const ownership = useReadContract({
+    address: OG_MAINNET_ADDRESS,
+    abi: ogGalleryAbi,
+    functionName: "balanceOf",
+    args: [connectedWallet ?? zeroAddress],
+    chainId: mainnet.id,
+    query: {
+      enabled: Boolean(connectedWallet),
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+      retry: 1,
+      refetchOnWindowFocus: true,
+    },
+  });
+  const canAccess = hasAmmonsHouseAccess(Boolean(connectedWallet), ownership.data, ownership.isError);
+  const checkingOwnership = Boolean(connectedWallet && ownership.data === undefined && !ownership.isError);
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -49,7 +73,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const audioRequestRef = useRef(0);
   const active = houseHotspots.find(hotspot => hotspot.id === selected)!;
   const chapter = story.sections[active.section];
-  const sceneVisible = visible && pageVisible;
+  const sceneVisible = visible && pageVisible && canAccess;
+  const sceneActive = started && !unavailable && canAccess;
   const onReady = useCallback(() => setReady(true), []);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
@@ -82,6 +107,15 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, [sceneVisible, started, unavailable, stopSound]);
 
   useEffect(() => {
+    if (canAccess) return;
+    stopSound();
+    setStarted(false);
+    setReady(false);
+    setInside(false);
+    setUnavailable(false);
+  }, [canAccess, stopSound]);
+
+  useEffect(() => {
     if (ready && (document.activeElement === document.body || sectionRef.current?.contains(document.activeElement))) viewerRef.current?.focus({ preventScroll: true });
   }, [ready]);
 
@@ -96,6 +130,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }
 
   function startScene() {
+    if (!canAccess) return;
     setInside(false);
     setUnavailable(false);
     setReady(false);
@@ -126,6 +161,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }
 
   async function toggleSound() {
+    if (!canAccess) return;
     if (ambienceRef.current) { stopSound(); return; }
     const request = ++audioRequestRef.current;
     setSoundError("");
@@ -159,11 +195,11 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         ref={viewerRef}
         className="ammons-viewer"
         data-night={night}
-        data-inside={inside && !unavailable}
+        data-inside={inside && !unavailable && canAccess}
         role="region"
-        aria-label={inside && !unavailable ? "Ammons house interior in 3D" : "Ammons house exterior in 3D"}
+        aria-label={inside && !unavailable && canAccess ? "Ammons house interior in 3D" : "Ammons house exterior in 3D"}
         aria-describedby="ammons-viewer-help"
-        tabIndex={started && ready ? 0 : -1}
+        tabIndex={sceneActive && ready ? 0 : -1}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) walkRef.current?.stop(); }}
         onKeyUp={event => {
           const key = walkKey(event.key);
@@ -193,25 +229,53 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           if (action) { event.preventDefault(); action(); }
         }}
       >
-        {started && !unavailable && (
+        {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} />
           </SceneBoundary>
         )}
 
-        {(!started || unavailable) && (
+        {!sceneActive && (
           <div className="ammons-poster">
             <Image src="/demon.webp" alt="The Ammons house, with its gabled roof and enclosed front porch." fill sizes="(min-width: 1200px) 1080px, calc(100vw - 40px)" className="object-cover" />
             <div className="ammons-poster-content">
               <span className="ammons-address">3860 Carolina Street · Gary, Indiana</span>
-              {unavailable ? <p className="max-w-sm text-center text-sm" role="status">The 3D view couldn’t open. The full story is still available below.</p> : <p className="font-display text-3xl sm:text-4xl">Some stories stay with a place.</p>}
-              <button type="button" className="ammons-enter" disabled={!hydrated} onClick={startScene}><HouseIcon />{unavailable ? "Try 3D again" : "Explore in 3D"}</button>
+              {unavailable ? (
+                <>
+                  <p className="max-w-sm text-center text-sm" role="status">The 3D view couldn’t open. The full story is still available below.</p>
+                  {canAccess && <button type="button" className="ammons-enter" onClick={startScene}><HouseIcon />Try 3D again</button>}
+                </>
+              ) : canAccess ? (
+                <>
+                  <p className="font-display text-3xl sm:text-4xl">Some stories stay with a place.</p>
+                  <button type="button" className="ammons-enter" onClick={startScene}><HouseIcon />Explore in 3D</button>
+                </>
+              ) : !connectedWallet ? (
+                <>
+                  <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. A connected wallet must own at least one OG Gary Ghost to explore in 3D.</p>
+                  <WalletButton className="ammons-enter" />
+                </>
+              ) : checkingOwnership ? (
+                <p className="max-w-sm text-center text-sm" role="status">Checking OG Gary Ghost ownership on Ethereum mainnet…</p>
+              ) : ownership.isError ? (
+                <>
+                  <p className="max-w-sm text-center text-sm" role="alert">Ownership could not be verified. Retry the check to access the 3D house.</p>
+                  <button type="button" className="ammons-enter" disabled={ownership.isFetching} onClick={() => void ownership.refetch()}>
+                    {ownership.isFetching ? "Checking…" : "Retry ownership check"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="max-w-sm text-center text-sm" role="status">This wallet does not own an OG Gary Ghost. Connect a wallet that owns at least one to explore in 3D.</p>
+                  <WalletButton className="ammons-enter" />
+                </>
+              )}
             </div>
           </div>
         )}
 
-        {started && !unavailable && (
+        {sceneActive && (
           <>
             {!ready && <p className="ammons-loading" role="status">{inside ? "Stepping inside…" : "Opening Carolina Street…"}</p>}
             <div className="ammons-scene-label" role="status">{inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
@@ -253,7 +317,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         )}
       </div>
 
-      {started && !unavailable && inside && (
+      {sceneActive && inside && (
         <div className="ammons-rooms" role="group" aria-label="Go to a room">
           {(Object.keys(rooms) as Room[]).map(destination => (
             <button key={destination} type="button" aria-pressed={destination === room} disabled={!ready} onClick={() => visit(destination)}>
@@ -262,7 +326,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           ))}
         </div>
       )}
-      {started && !unavailable && (
+      {sceneActive && (
         <div className="ammons-tools" aria-label="3D house controls" role="group">
           <div className="ammons-tool-group">
             <button type="button" className="ammons-tool" aria-pressed={!night} onClick={() => setNight(false)}>Day</button>
@@ -278,7 +342,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         </div>
       )}
       <p id="ammons-viewer-help" className="ammons-caption">
-        {started && !unavailable && (inside
+        {sceneActive && (inside
           ? "Drag to look around. Hold the arrows to walk, use WASD or the arrow keys, or choose a room. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
