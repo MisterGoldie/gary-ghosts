@@ -537,14 +537,15 @@ test("the refrigerator liner stays inside the shell without overlapping the rear
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
   model.group.updateMatrixWorld(true);
+  const fixtures = model.group.children.filter(object => object.isMesh);
   for (const side of [-1, 1]) {
     const ray = new THREE.Raycaster(new THREE.Vector3(1.2 + side * 0.6, 1.2, -4.495),
       new THREE.Vector3(-side, 0, 0), 0, 0.11);
-    const hits = ray.intersectObject(model.group, true).filter(hit => hit.object.isMesh);
+    const hits = ray.intersectObjects(fixtures, false);
     assert.equal(hits.length, 1, "only the outer shell should face the kitchen");
   }
   const inside = new THREE.Raycaster(new THREE.Vector3(1.2, 1.2, -4), new THREE.Vector3(0, 0, -1));
-  const back = inside.intersectObject(model.group, true).find(hit => hit.object.isMesh);
+  const [back] = inside.intersectObjects(fixtures, false);
   assert.ok(Math.abs(back.point.z + 4.475) < 1e-5, "the liner still closes the compartment");
 });
 
