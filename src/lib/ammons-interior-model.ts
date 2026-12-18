@@ -1,0 +1,473 @@
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { stairs, type Obstacle } from "./ammons-interior";
+import { interiorPatterns } from "./ammons-interior-textures";
+
+const oak = "#563524", walnut = "#35211c", honey = "#a57642", ivory = "#e0cca2";
+const iron = "#343638", brass = "#c79650", bottle = "#3d554f", red = "#903f2a";
+const halfTurn = Math.PI, quarter = Math.PI / 2;
+const cellar = stairs.floor;
+type Finish = string | THREE.Material;
+type Point = [number, number, number];
+
+// A fictional floor plan. Keep the mesh and walking boundaries in the same units.
+function makeKit() {
+  const group = new THREE.Group();
+  group.name = "Inside Carolina Street";
+  const obstacles: Obstacle[] = [];
+  const patterns = interiorPatterns();
+  const surfaces = {
+    plain: new THREE.MeshLambertMaterial(),
+    paper: new THREE.MeshLambertMaterial({ map: patterns.wallpaper }),
+    oak: new THREE.MeshLambertMaterial({ map: patterns.wood }),
+    rug: new THREE.MeshLambertMaterial({ map: patterns.rug }),
+    blocks: new THREE.MeshLambertMaterial({ map: patterns.brick }),
+    tile: new THREE.MeshLambertMaterial({ map: patterns.tile }),
+    painting: new THREE.MeshLambertMaterial({ map: patterns.painting, color: "#dec68f" }),
+    concrete: new THREE.MeshLambertMaterial({ map: patterns.concrete }),
+    glass: new THREE.MeshBasicMaterial({ map: patterns.landscape }),
+    light: new THREE.MeshBasicMaterial({ color: "#fff0ba" }),
+    shade: new THREE.MeshBasicMaterial({ color: "#ffb665" }),
+    shadow: new THREE.MeshBasicMaterial({ color: "#120d11", map: patterns.spot, transparent: true, opacity: 0.92, depthWrite: false }),
+    glow: new THREE.SpriteMaterial({ map: patterns.spot, color: "#ffab4c", opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }),
+  };
+  const shapes = {
+    box: new THREE.BoxGeometry(),
+    soft: new RoundedBoxGeometry(1, 1, 1, 2, 0.16),
+    cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
+    shade: new THREE.CylinderGeometry(0.29, 0.5, 1, 20),
+    ball: new THREE.SphereGeometry(0.5, 16, 10),
+    plane: new THREE.PlaneGeometry(),
+  };
+  const form = new THREE.Object3D();
+  const batches = new Map<string, { shape: keyof typeof shapes; material: THREE.Material; matrices: THREE.Matrix4[]; colors: THREE.Color[] }>();
+  function part(shape: keyof typeof shapes, finish: Finish, position: Point, size: Point, rotation: Point = [0, 0, 0]) {
+    const material = typeof finish === "string" ? surfaces.plain : finish;
+    const key = shape + material.id;
+    if (!batches.has(key)) batches.set(key, { shape, material, matrices: [], colors: [] });
+    const batch = batches.get(key)!;
+    form.position.set(...position);
+    form.scale.set(...size);
+    form.rotation.set(...rotation, "YXZ");
+    form.updateMatrix();
+    batch.matrices.push(form.matrix.clone());
+    if (typeof finish === "string") batch.colors.push(new THREE.Color(finish));
+  }
+  function box(x: number, y: number, z: number, w: number, h: number, d: number, finish: Finish, yaw = 0, tilt = 0) {
+    part("box", finish, [x, y, z], [w, h, d], [0, yaw, tilt]);
+  }
+  function round(x: number, y: number, z: number, diameter: number, height: number, finish: Finish, tilt = 0) {
+    part("cylinder", finish, [x, y, z], [diameter, height, diameter], [0, 0, tilt]);
+  }
+  function panel(x: number, y: number, z: number, w: number, h: number, finish: Finish, yaw = 0) {
+    part("plane", finish, [x, y, z], [w, h, 1], [0, yaw, 0]);
+  }
+  function mat(x: number, y: number, z: number, w: number, d: number, finish: Finish) {
+    part("plane", finish, [x, y, z], [w, d, 1], [-quarter, 0, 0]);
+  }
+  function block(x: number, z: number, w: number, d: number, downstairs = false) {
+    obstacles.push({ left: x - w / 2, right: x + w / 2, back: z - d / 2, front: z + d / 2, downstairs });
+  }
+  function furniture(x: number, z: number, w: number, d: number, downstairs = false) {
+    block(x, z, w, d, downstairs);
+    mat(x, (downstairs ? cellar : 0) + 0.018, z, w * 1.65 + 0.38, d * 1.65 + 0.38, surfaces.shadow);
+  }
+  function halo(x: number, y: number, z: number, size: number) {
+    const sprite = new THREE.Sprite(surfaces.glow);
+    sprite.position.set(x, y, z);
+    sprite.scale.setScalar(size);
+    group.add(sprite);
+  }
+  function point(x: number, y: number, z: number, color: string, intensity: number, distance: number) {
+    const light = new THREE.PointLight(color, intensity, distance, 1.7);
+    light.position.set(x, y, z);
+    group.add(light);
+    return light;
+  }
+  // Only two stationary light cones cast shadows. Reuse their maps while walking.
+  function overhead(x: number, y: number, z: number, intensity: number) {
+    const light = new THREE.SpotLight("#ffcb89", intensity, 5, 1.18, 0.82, 1.55);
+    light.position.set(x, y, z);
+    light.target.position.set(x, y - 2, z);
+    light.castShadow = true;
+    light.shadow.mapSize.set(512, 512);
+    light.shadow.camera.near = 0.08;
+    light.shadow.normalBias = 0.012;
+    light.shadow.bias = -0.0006;
+    light.shadow.autoUpdate = false;
+    light.shadow.needsUpdate = true;
+    group.add(light, light.target);
+    return light;
+  }
+
+  return { part, box, round, panel, mat, block, furniture, halo, surfaces, group, obstacles, point, overhead, batches, shapes, patterns };
+}
+type Kit = ReturnType<typeof makeKit>;
+
+export function createAmmonsInteriorModel() {
+  const kit = makeKit();
+  const { group, obstacles, surfaces, point, overhead, batches, shapes, patterns } = kit;
+  shell(kit);
+  livingRoom(kit);
+  kitchen(kit);
+  basement(kit);
+  const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
+  group.add(ambient);
+  const lamp = point(-2.74, 1.52, -0.41, "#ffad57", 5.4, 4.2);
+  const hearth = point(0.36, 1.57, -0.37, "#ffb15e", 1.9, 3);
+  const windowLight = point(3, 1.95, 1.3, "#99ceff", 3.5, 4.8);
+  const porch = point(-0.74, 2.26, 4.34, "#ffbc76", 3.2, 3.5);
+  const pendant = point(-0.58, 1.95, -2.94, "#ffdc9b", 5.1, 3.9);
+  point(2.82, 0.04, -2.99, "#e9a05e", 2.5, 3.5);
+  const livingLight = overhead(-0.46, 2.69, 1.08, 6.5);
+  const cellarLight = overhead(-0.58, -0.94, 0.28, 8);
+  for (const { shape, material, matrices, colors } of batches.values()) {
+    const mesh = new THREE.InstancedMesh(shapes[shape], material, matrices.length);
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    colors.forEach((color, index) => mesh.setColorAt(index, color));
+    mesh.castShadow = shape !== "plane" && material !== surfaces.light && material !== surfaces.shade;
+    mesh.receiveShadow = material !== surfaces.shadow;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  return {
+    group, obstacles,
+    setNight(night: boolean) {
+      ambient.intensity = night ? 0.86 : 2.26;
+      ambient.color.set(night ? "#b4d1f9" : "#ffebc6");
+      surfaces.glass.color.set(night ? "#759bd1" : "#fffbe3");
+      surfaces.shade.color.set(night ? "#ffb665" : "#ffe2ac");
+      surfaces.glow.opacity = night ? 0.48 : 0.23;
+      windowLight.intensity = night ? 3.5 : 8;
+      windowLight.color.set(night ? "#99ceff" : "#fff0cc");
+      lamp.intensity = night ? 5.4 : 1.4;
+      porch.intensity = night ? 3.2 : 1.6;
+      hearth.intensity = night ? 1.9 : 0.65;
+      pendant.intensity = night ? 5.1 : 2.4;
+    },
+    dispose() {
+      group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
+      livingLight.dispose();
+      cellarLight.dispose();
+      Object.values(shapes).forEach(shape => shape.dispose());
+      Object.values(surfaces).forEach(surface => surface.dispose());
+      Object.values(patterns).forEach(texture => texture?.dispose());
+      group.clear();
+    },
+  };
+}
+
+function shell(kit: Kit) {
+  const { box, mat, block, panel, surfaces } = kit;
+  // Split the floor at the stairwell. The porch is narrower than the main house.
+  function floor(x: number, z: number, width: number, depth: number, finish: Finish) {
+    box(x, -0.105, z, width, 0.2, depth, "#554337");
+    mat(x, 0, z, width, depth, finish);
+  }
+  floor(0, 0.975, 7.1, 4.05, surfaces.oak);
+  floor(-0.82, -2.825, 5.46, 3.55, surfaces.tile);
+  floor(0, 3.95, 6.1, 1.9, surfaces.oak);
+  box(0, 2.92, -0.8, 7.2, 0.12, 7.7, "#bcae90");
+  box(0, 2.92, 3.95, 6.2, 0.12, 2, "#bcae90");
+  function wall(x: number, z: number, w: number, d: number, style: Finish = surfaces.paper) {
+    block(x, z, w, d);
+    const side = w < d;
+    const panels = style === surfaces.paper ? Math.ceil(Math.max(w, d) / 2.1) : 1;
+    for (let i = 0; i < panels; i++) {
+      const t = (i + 0.5) / panels - 0.5;
+      box(x + (side ? 0 : t * w), 1.43, z + (side ? t * d : 0), side ? w : w / panels, 2.86, side ? d / panels : d, style);
+    }
+    for (const [y, height, thickness, finish] of [
+      [0.39, 0.78, 0.018, "#614134"], [0.08, 0.16, 0.06, walnut],
+      [0.79, 0.09, 0.08, oak], [0.84, 0.02, 0.09, honey],
+      [2.77, 0.18, 0.09, walnut], [2.67, 0.05, 0.06, honey],
+    ] as const) box(x, y, z, w + (side ? thickness : 0), height, d + (side ? 0 : thickness), finish);
+    const slats = Math.floor(Math.max(w, d) / 0.39);
+    for (let i = 1; i < slats; i++) {
+      const t = i / slats - 0.5;
+      box(x + (side ? 0 : w * t), 0.45, z + (side ? d * t : 0), side ? w + 0.04 : 0.034, 0.6, side ? 0.034 : d + 0.04, oak);
+    }
+  }
+  function opening(x: number, z: number, width: number) {
+    box(x, 2.56, z, width, 0.6, 0.16, surfaces.paper);
+    box(x, 2.28, z, width + 0.28, 0.16, 0.29, oak);
+    box(x, 2.39, z, width + 0.36, 0.055, 0.32, honey);
+    for (const sign of [-1, 1]) {
+      const trim = x + sign * width / 2;
+      box(trim, 1.14, z, 0.135, 2.28, 0.26, oak);
+      box(trim, 0.15, z, 0.18, 0.3, 0.3, walnut);
+      box(trim, 1.13, z, 0.03, 2.15, 0.28, honey);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    wall(sign * 3.63, -0.8, 0.16, 7.6);
+    wall(sign * 3.13, 3.95, 0.16, 1.9);
+  }
+  wall(0, -4.68, 7.42, 0.16, "#918f79");
+  wall(0, 4.98, 6.4, 0.16);
+  wall(-2.53, 3, 2.04, 0.16);
+  wall(1.77, 3, 3.56, 0.16);
+  opening(-0.76, 3, 1.5);
+  wall(-3, -1.05, 1.1, 0.16);
+  wall(0.475, -1.05, 3.03, 0.16);
+  opening(-1.745, -1.05, 1.41);
+  opening(2.77, -1.05, 1.56);
+  wall(stairs.wallX, -2.865, 0.16, 3.63, "#887864");
+  windowFrame(kit, 3.54, 1.66, 1.17, 1.43, 1.52, -quarter);
+  windowFrame(kit, -3.54, 1.66, 1.17, 1.43, 1.52, quarter);
+  windowFrame(kit, -0.63, 1.75, -4.59, 1.36, 1.2, 0);
+  windowFrame(kit, -3.54, 1.69, -2.93, 1.28, 1.45, quarter);
+  // The same off-centre door and banks of windows as the street model.
+  for (const sign of [-1, 1]) windowFrame(kit, sign * 3.04, 1.62, 3.95, 1.48, 1.62, -sign * quarter);
+  for (const x of [-2.56, -1.81, 0.33, 1.36, 2.39]) windowFrame(kit, x, 1.62, 4.89, x < 0 ? 0.65 : 0.94, 1.62, halfTurn);
+  box(-0.76, 1.13, 4.8, 1.14, 2.26, 0.13, oak);
+  panel(-0.76, 1.59, 4.72, 0.89, 1.05, surfaces.glass, halfTurn);
+  box(-0.76, 0.54, 4.72, 0.89, 0.76, 0.045, walnut);
+  box(-0.76, 1.59, 4.71, 0.04, 1.05, 0.04, honey);
+  box(-0.76, 1.59, 4.71, 0.89, 0.04, 0.04, honey);
+  kit.part("ball", brass, [-1.23, 1, 4.64], [0.11, 0.11, 0.11]);
+  kit.round(-0.76, 2.8, 4.34, 0.26, 0.12, iron);
+  kit.part("ball", surfaces.light, [-0.76, 2.67, 4.34], [0.22, 0.23, 0.22]);
+  kit.halo(-0.76, 2.55, 4.34, 1.23);
+  mat(-0.76, 0.008, 4.31, 1.16, 0.65, surfaces.rug);
+  kit.furniture(-2.18, 3.38, 1.27, 0.41);
+  box(-2.18, 0.42, 3.38, 1.27, 0.1, 0.41, oak);
+  for (const x of [-2.67, -1.69]) box(x, 0.2, 3.38, 0.08, 0.4, 0.39, walnut);
+  for (const z of [-0.83, 2.77]) box(0, 2.79, z, 7.12, 0.15, 0.16, oak);
+}
+
+function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: number, width: number, height: number, yaw: number) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  function trim(dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) {
+    box(x + dx * cos + dz * sin, y + dy, z - dx * sin + dz * cos, w, h, d, color, yaw);
+  }
+  panel(x + sin * 0.06, y, z + cos * 0.06, width, height, surfaces.glass, yaw);
+  for (const sign of [-1, 1]) {
+    trim(sign * width / 2, 0, 0.06, 0.09, height + 0.14, 0.13, oak);
+    trim(0, sign * height / 2, 0.06, width + 0.08, 0.095, 0.13, oak);
+    trim(sign * width / 6, 0, 0.08, 0.024, height, 0.035, walnut);
+    if (width > 1.4) {
+      for (let i = 0; i < 6; i++) {
+        trim(sign * (width / 2 + 0.12 - i * 0.069), -0.17, i % 2 ? 0.15 : 0.19, 0.085, height + 0.67, 0.06, i % 2 ? "#73503d" : "#b68e60");
+      }
+    }
+  }
+  trim(0, 0, 0.09, width, 0.045, 0.05, oak);
+  trim(0, -height / 2 - 0.08, 0.11, width + 0.14, 0.065, 0.22, honey);
+}
+
+function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces }: Kit) {
+  // Carved mantel, firebox and a gilt frame.
+  furniture(0.38, -0.67, 2.12, 0.65);
+  box(0.38, 0.64, -0.78, 1.83, 1.28, 0.35, surfaces.blocks);
+  box(0.38, 0.54, -0.58, 1.13, 0.96, 0.06, "#151212");
+  box(0.38, 0.06, -0.62, 2.14, 0.12, 0.66, "#5f574d");
+  for (let i = 0; i < 3; i++) round(0.38, 0.19 + i * 0.09, -0.49, 0.12, 0.83, i % 2 ? oak : walnut, quarter + i * 0.09);
+  for (const sign of [-1, 1]) {
+    const x = 0.38 + sign * 0.78;
+    box(x, 0.7, -0.54, 0.29, 1.16, 0.2, oak);
+    for (let i = -1; i <= 1; i++) box(x + i * 0.067, 0.66, -0.43, 0.033, 0.83, 0.04, honey);
+    for (const y of [0.2, 1.12]) box(x, y, -0.53, 0.36, 0.15, 0.25, walnut);
+    round(x, 1.39, -0.59, 0.16, 0.05, brass);
+    round(x, 1.51, -0.59, 0.045, 0.24, brass);
+    round(x, 1.62, -0.59, 0.108, 0.045, brass);
+    round(x, 1.74, -0.59, 0.065, 0.22, ivory);
+    part("ball", surfaces.light, [x, 1.891, -0.59], [0.03, 0.08, 0.03]);
+    halo(x, 1.89, -0.55, 0.56);
+  }
+  box(0.38, 1.17, -0.55, 1.92, 0.16, 0.28, oak);
+  box(0.38, 1.26, -0.6, 2, 0.06, 0.47, honey);
+  box(0.38, 1.32, -0.63, 2.1, 0.08, 0.58, walnut);
+  box(0.38, 2, -0.88, 1.22, 1.01, 0.08, walnut);
+  box(0.38, 2, -0.83, 1.15, 0.94, 0.05, brass);
+  panel(0.38, 2, -0.801, 1.06, 0.85, surfaces.painting);
+
+  mat(-0.32, 0.01, 1.12, 3.96, 2.54, surfaces.rug);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 46; i++) box(-0.32 + side * 2.026, 0.009, -0.12 + i * 0.055, 0.11, 0.006, 0.025, ivory);
+  }
+  // Velvet settee, rolled arms and cushions.
+  furniture(-2.86, 1.17, 1.02, 2.18);
+  part("soft", "#283b3e", [-2.86, 0.29, 1.17], [0.96, 0.39, 2.15]);
+  part("soft", "#365359", [-3.17, 0.68, 1.17], [0.29, 0.92, 2.16], [0, 0, 0.1]);
+  for (const side of [-1, 1]) {
+    part("soft", "#446163", [-2.75, 0.52, 1.17 + side * 0.44], [0.77, 0.2, 0.865]);
+    part("soft", "#39585b", [-2.83, 0.56, 1.17 + side * 0.985], [1.03, 0.6, 0.24]);
+    part("soft", side > 0 ? red : "#c39858", [-2.92, 0.84, 1.17 + side * 0.63], [0.22, 0.53, 0.53], [0.38 * side, 0, 0.29]);
+  }
+  furniture(-2.94, -0.51, 0.63, 0.63);
+  round(-2.94, 0.39, -0.51, 0.15, 0.78, walnut);
+  round(-2.94, 0.76, -0.51, 0.71, 0.09, oak);
+  round(-2.94, 0.85, -0.51, 0.28, 0.09, brass);
+  part("ball", bottle, [-2.94, 1.06, -0.51], [0.3, 0.4, 0.3]);
+  round(-2.94, 1.31, -0.51, 0.061, 0.29, brass);
+  part("shade", surfaces.shade, [-2.94, 1.46, -0.51], [0.58, 0.38, 0.58]);
+  round(-2.94, 1.27, -0.51, 0.595, 0.022, brass);
+  round(-2.94, 1.65, -0.51, 0.345, 0.022, brass);
+  halo(-2.71, 1.43, -0.23, 1.26);
+
+  furniture(-1.18, 1.12, 0.82, 1.34);
+  box(-1.18, 0.47, 1.12, 0.82, 0.08, 1.34, oak);
+  for (const x of [-1.49, -0.87]) for (const z of [0.57, 1.67]) round(x, 0.22, z, 0.075, 0.44, walnut);
+  for (let i = 0; i < 3; i++) {
+    box(-1.17, 0.539 + i * 0.065, 0.77, 0.39, 0.06, 0.29, i === 1 ? bottle : red, 0.12 * i);
+    box(-1.17, 0.539 + i * 0.065, 0.78, 0.38, 0.039, 0.29, ivory, 0.12 * i);
+  }
+  box(-1.14, 0.514, 1.32, 0.3, 0.005, 0.42, ivory, 0.35);
+  round(-1.35, 0.585, 1.46, 0.135, 0.15, ivory);
+  round(-1.35, 0.661, 1.46, 0.113, 0.004, walnut);
+
+  // A bookcase with uneven bindings and a small clock on the front wall.
+  furniture(2.35, 2.69, 1.52, 0.43);
+  box(2.35, 1.07, 2.86, 1.52, 2.14, 0.06, walnut);
+  for (const x of [1.61, 3.09]) box(x, 1.07, 2.69, 0.09, 2.14, 0.43, oak);
+  for (let shelf = 0; shelf < 6; shelf++) {
+    const y = 0.13 + shelf * 0.4;
+    box(2.35, y, 2.69, 1.55, 0.07, 0.44, oak);
+    if (shelf === 5) break;
+    for (let i = 0; i < 13 - shelf % 3 * 2; i++) {
+      const x = 1.72 + i * 0.101;
+      const h = 0.23 + (i * 3 + shelf * 2) % 7 * 0.02;
+      box(x, y + 0.035 + h / 2, 2.68, 0.092, h, 0.29, [bottle, red, walnut, honey, "#3f505d"][(i + shelf) % 5]);
+      box(x, y + h, 2.531, 0.092, 0.013, 0.015, brass);
+    }
+  }
+  part("cylinder", oak, [0.74, 1.82, 2.84], [0.65, 0.108, 0.65], [quarter, 0, 0]);
+  part("cylinder", ivory, [0.74, 1.82, 2.78], [0.55, 0.025, 0.55], [quarter, 0, 0]);
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    box(0.74 - Math.sin(angle) * 0.23, 1.82 + Math.cos(angle) * 0.23, 2.765, 0.013, 0.04, 0.01, walnut, 0, angle);
+  }
+  box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
+  box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
+}
+
+function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {
+  // Enamel cabinets and a sink beneath the window.
+  furniture(-1.37, -4.13, 3.9, 0.78);
+  box(-1.37, 0.45, -4.13, 3.9, 0.9, 0.72, bottle);
+  box(-1.37, 0.92, -4.11, 3.98, 0.07, 0.79, "#c2b9a2");
+  for (let i = 0; i < 6; i++) {
+    const x = -2.99 + i * 0.65;
+    box(x, 0.49, -3.753, 0.625, 0.75, 0.05, "#728275");
+    box(x, 0.49, -3.72, 0.51, 0.62, 0.02, "#596e64");
+    box(x + 0.22, 0.74, -3.68, 0.066, 0.046, 0.075, brass);
+    if (i < 3) {
+      box(x, 2.09, -4.32, 0.65, 1, 0.44, bottle);
+      box(x, 2.09, -4.08, 0.62, 0.97, 0.05, "#819082");
+      box(x, 2.09, -4.05, 0.53, 0.86, 0.02, "#657465");
+      box(x + 0.22, 1.75, -4.02, 0.06, 0.05, 0.07, brass);
+    }
+  }
+  box(-0.63, 0.96, -4.07, 0.94, 0.023, 0.5, iron);
+  box(-0.63, 0.98, -4.07, 0.85, 0.02, 0.42, "#1e2321");
+  round(-0.63, 1.09, -4.37, 0.046, 0.28, brass);
+  box(-0.63, 1.21, -4.23, 0.045, 0.044, 0.31, brass);
+  for (const x of [-2.76, -2.28]) for (const z of [-4.26, -3.93]) round(x, 0.97, z, 0.29, 0.03, iron);
+  round(-2.28, 1.08, -4.26, 0.3, 0.21, red);
+  round(-2.28, 1.2, -4.26, 0.32, 0.04, iron);
+  round(-2.28, 1.24, -4.26, 0.064, 0.045, walnut);
+  furniture(1.2, -4.01, 1.04, 0.94);
+  part("soft", "#898873", [1.2, 1.05, -4.07], [1.04, 2.1, 0.89]);
+  for (const [y, h] of [[0.76, 1.39], [1.78, 0.61]]) {
+    part("soft", "#d5ceb0", [1.2, y, -3.6], [1.036, h, 0.18]);
+    box(0.88, y, -3.47, 0.05, 0.4, 0.085, iron);
+  }
+  box(1.29, 1.17, -3.498, 0.21, 0.29, 0.012, ivory, 0, 0.12);
+  part("ball", red, [1.31, 1.3, -3.476], [0.06, 0.06, 0.036]);
+
+  furniture(0.26, -2.1, 1.65, 1.18);
+  round(0.27, 0.77, -2.1, 1.17, 0.09, honey);
+  round(0.27, 0.39, -2.1, 0.155, 0.74, oak);
+  round(0.27, 0.08, -2.1, 0.63, 0.12, oak);
+  for (const sign of [-1, 1]) {
+    round(0.27 + sign * 0.35, 0.83, -2.1, 0.3, 0.024, ivory);
+    const x = 0.27 + sign * 0.73;
+    box(x, 0.45, -2.1, 0.4, 0.07, 0.47, oak);
+    for (const z of [-2.29, -1.91]) {
+      round(x - sign * 0.16, 0.22, z, 0.048, 0.44, oak);
+      round(x + sign * 0.16, 0.5, z, 0.048, 1, oak);
+    }
+    box(x + sign * 0.16, 0.88, -2.1, 0.05, 0.18, 0.4, oak);
+  }
+  round(-0.58, 2.58, -2.94, 0.018, 0.6, iron);
+  part("shade", bottle, [-0.58, 2.27, -2.94], [0.6, 0.24, 0.6]);
+  part("ball", surfaces.light, [-0.58, 2.14, -2.94], [0.22, 0.19, 0.22]);
+  halo(-0.58, 2.09, -2.94, 1.15);
+}
+
+function basement({ box, round, panel, part, block, furniture, halo, surfaces }: Kit) {
+  const { wallX, topZ, bottomZ, steps } = stairs;
+  const run = (topZ - bottomZ) / steps;
+  const rise = -cellar / steps;
+  // Stairwell is open to the kitchen level at one end and the cellar at the other.
+  for (let i = 0; i < steps; i++) {
+    const z = topZ - (i + 0.5) * run;
+    const y = -(i + 1) * rise;
+    box(2.77, y - 0.037, z, 1.56, 0.074, run + 0.035, oak);
+    box(2.77, y + rise / 2, z + run / 2, 1.55, rise, 0.025, walnut);
+    box(2.77, y, z - run / 2, 1.56, 0.012, 0.023, honey);
+    if (i % 4 === 1) box(3.43, y + 0.87, z, 0.26, 0.06, 0.06, iron);
+  }
+  part("cylinder", honey, [3.34, cellar / 2 + 0.78, (topZ + bottomZ) / 2],
+    [0.083, Math.hypot(cellar, topZ - bottomZ), 0.083], [Math.atan2(topZ - bottomZ, -cellar), 0, 0]);
+  box(2.79, 0.02, -4.55, 0.33, 0.42, 0.09, iron);
+  box(2.79, 0.02, -4.48, 0.21, 0.31, 0.09, surfaces.shade);
+  halo(2.79, 0.02, -4.37, 1);
+  function masonry(x: number, z: number, w: number, d: number) {
+    block(x, z, w, d, true);
+    box(x, cellar / 2, z, w, -cellar, d, surfaces.blocks);
+  }
+  box(0, cellar - 0.1, -0.8, 7.2, 0.2, 7.7, surfaces.concrete);
+  for (const sign of [-1, 1]) masonry(sign * 3.63, -0.8, 0.16, 7.6);
+  masonry(0, -4.68, 7.42, 0.16);
+  masonry(0, 3.08, 7.42, 0.16);
+  masonry(wallX, -2.18, 0.16, 2.42);
+  masonry(2.77, topZ, 1.56, 0.16);
+  for (let i = 0; i < 14; i++) {
+    const z = -4.46 + i * 0.55;
+    const cut = z < topZ;
+    box(cut ? -0.86 : 0, -0.29, z, cut ? 5.37 : 7.1, 0.17, 0.1, oak);
+  }
+  for (const x of [-1.94, 1.56]) {
+    block(x, -0.9, 0.19, 0.19, true);
+    box(x, -1.5, -0.9, 0.19, 2.45, 0.19, oak);
+    box(x, -0.43, -0.9, 0.49, 0.12, 0.24, walnut);
+    box(x, -2.61, -0.9, 0.29, 0.22, 0.29, "#625d58");
+  }
+  for (const x of [-2.78, -2.51, 1.28]) {
+    part("cylinder", iron, [x, -0.49, -0.8], [0.11, 7.6, 0.11], [quarter, 0, 0]);
+    for (const z of [-3.2, -0.9, 1.3]) part("cylinder", "#75513c", [x, -0.49, z], [0.14, 0.096, 0.14], [quarter, 0, 0]);
+  }
+  for (const x of [-1.68, 1.68]) {
+    box(x, -0.72, 2.945, 1.33, 0.54, 0.11, iron);
+    panel(x, -0.72, 2.88, 1.19, 0.4, surfaces.glass, halfTurn);
+    for (const offset of [-0.36, 0, 0.36]) box(x + offset, -0.72, 2.86, 0.035, 0.44, 0.05, iron);
+  }
+  // Bare bulb over an empty spindle chair.
+  round(-0.58, -0.51, 0.28, 0.016, 0.6, walnut);
+  round(-0.58, -0.776, 0.28, 0.086, 0.12, brass);
+  part("ball", surfaces.light, [-0.58, -0.88, 0.28], [0.13, 0.16, 0.13]);
+  halo(-0.58, -0.88, 0.28, 1.15);
+  furniture(-0.56, 0.54, 0.58, 0.54, true);
+  box(-0.56, cellar + 0.49, 0.54, 0.57, 0.08, 0.54, honey);
+  for (const x of [-0.79, -0.33]) {
+    round(x, cellar + 0.24, 0.34, 0.052, 0.48, oak);
+    round(x, cellar + 0.58, 0.76, 0.056, 1.16, oak);
+  }
+  for (let i = 0; i < 5; i++) round(-0.72 + i * 0.08, cellar + 0.79, 0.76, 0.031, 0.56, oak);
+  box(-0.56, cellar + 1.07, 0.76, 0.57, 0.15, 0.072, oak);
+  furniture(-2.83, 1.88, 1.03, 1.03, true);
+  round(-2.83, cellar + 0.89, 1.88, 1, 1.78, "#667272");
+  for (const y of [0.09, 1.18, 1.78]) round(-2.83, cellar + y, 1.88, 1.025, 0.074, iron);
+  round(-2.83, -0.58, 1.88, 0.17, 0.72, iron);
+  for (const [x, z, count] of [[2.85, 2.22, 2], [2.04, 2.26, 1], [-3, -2.48, 3], [-3, -1.59, 2]]) {
+    furniture(x, z, 0.76, 0.8, true);
+    for (let i = 0; i < count; i++) {
+      const y = cellar + 0.31 + i * 0.63;
+      box(x, y, z, 0.76, 0.62, 0.8, "#88633f");
+      for (const offset of [-0.26, 0.26]) box(x, y + offset, z, 0.78, 0.074, 0.82, oak);
+      box(x, y, z - 0.404, 0.76, 0.068, 0.035, honey, 0, 0.61);
+    }
+  }
+}

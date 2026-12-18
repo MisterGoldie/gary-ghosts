@@ -1,0 +1,303 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { houseHotspots, type HouseHotspotId, type HouseViewControls } from "@/lib/ammons-house";
+import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
+import { createHouseAmbience } from "@/lib/house-ambience";
+import type { GaryStory } from "@/lib/gary-stories";
+import { useHydrated } from "@/lib/useHydrated";
+
+const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
+  ssr: false,
+  loading: () => <p className="ammons-loading" role="status">Opening Carolina Street…</p>,
+});
+
+class SceneBoundary extends Component<{ children: ReactNode; onUnavailable: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onUnavailable(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function HouseIcon() {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3V10Z" /><path d="M9 20v-7h6v7M6 9v-4h3" /></svg>;
+}
+
+export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory; onReadStory: (trigger: HTMLButtonElement) => void }) {
+  const hydrated = useHydrated();
+  const [started, setStarted] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [night, setNight] = useState(true);
+  const [inside, setInside] = useState(false);
+  const [room, setRoom] = useState<Room>("living");
+  const [selected, setSelected] = useState<HouseHotspotId>("arrival");
+  const [visible, setVisible] = useState(true);
+  const [pageVisible, setPageVisible] = useState(true);
+  const [soundOn, setSoundOn] = useState(false);
+  const [soundStarting, setSoundStarting] = useState(false);
+  const [soundError, setSoundError] = useState("");
+  const sectionRef = useRef<HTMLElement>(null);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HouseViewControls | null>(null);
+  const walkRef = useRef<WalkControls | null>(null);
+  const markerRefs = useRef<Partial<Record<HouseHotspotId, HTMLButtonElement>>>({});
+  const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
+  const audioRequestRef = useRef(0);
+  const active = houseHotspots.find(hotspot => hotspot.id === selected)!;
+  const chapter = story.sections[active.section];
+  const sceneVisible = visible && pageVisible;
+  const onReady = useCallback(() => setReady(true), []);
+  const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
+
+  const stopSound = useCallback(() => {
+    audioRequestRef.current++;
+    ambienceRef.current?.stop();
+    ambienceRef.current = null;
+    setSoundOn(false);
+    setSoundStarting(false);
+  }, []);
+
+  useEffect(() => {
+    const element = sectionRef.current;
+    const observer = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: "80px" }) : null;
+    if (element) observer?.observe(element);
+    const followVisibility = () => setPageVisible(!document.hidden);
+    followVisibility();
+    document.addEventListener("visibilitychange", followVisibility);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", followVisibility);
+      audioRequestRef.current++;
+      ambienceRef.current?.stop();
+      ambienceRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sceneVisible || !started || unavailable) stopSound();
+  }, [sceneVisible, started, unavailable, stopSound]);
+
+  useEffect(() => {
+    if (ready && (document.activeElement === document.body || sectionRef.current?.contains(document.activeElement))) viewerRef.current?.focus({ preventScroll: true });
+  }, [ready]);
+
+  function centerViewer() {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const bounds = viewer.getBoundingClientRect();
+    const header = parseFloat(getComputedStyle(viewer).scrollMarginTop);
+    if (bounds.top < header || bounds.bottom > window.innerHeight) {
+      viewer.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    }
+  }
+
+  function startScene() {
+    setInside(false);
+    setUnavailable(false);
+    setReady(false);
+    setAttempt(value => value + 1);
+    setStarted(true);
+    centerViewer();
+  }
+
+  function exitScene() {
+    stopSound();
+    setInside(false);
+    setStarted(false);
+    setReady(false);
+    setUnavailable(false);
+  }
+
+  function switchView(interior: boolean) {
+    centerViewer();
+    setReady(false);
+    setRoom("living");
+    setInside(interior);
+  }
+
+  function visit(destination: Room) {
+    walkRef.current?.visit(destination);
+    centerViewer();
+    viewerRef.current?.focus({ preventScroll: true });
+  }
+
+  async function toggleSound() {
+    if (ambienceRef.current) { stopSound(); return; }
+    const request = ++audioRequestRef.current;
+    setSoundError("");
+    setSoundStarting(true);
+    try {
+      // Create and resume directly from the click, including on mobile Safari.
+      const ambience = createHouseAmbience();
+      ambienceRef.current = ambience;
+      await ambience.start();
+      if (audioRequestRef.current !== request || ambienceRef.current !== ambience) return;
+      setSoundOn(true);
+      setSoundStarting(false);
+    } catch {
+      if (audioRequestRef.current !== request) return;
+      stopSound();
+      setSoundError("Sound is unavailable in this browser. You can still explore the house.");
+    }
+  }
+
+  return (
+    <section ref={sectionRef} className="ammons-experience" id="ammons-house-3d" aria-labelledby="ammons-3d-heading">
+      <header className="ammons-heading">
+        <div>
+          <p className="eyebrow mb-2">Location 01 / A closer look</p>
+          <h2 id="ammons-3d-heading" className="font-display text-4xl sm:text-5xl">The Ammons house</h2>
+        </div>
+        <p className="max-w-md text-sm leading-relaxed text-muted">Explore the house from the street, then step inside and follow the stairs down to the basement.</p>
+      </header>
+
+      <div
+        ref={viewerRef}
+        className="ammons-viewer"
+        data-night={night}
+        data-inside={inside && !unavailable}
+        role="region"
+        aria-label={inside && !unavailable ? "Ammons house interior in 3D" : "Ammons house exterior in 3D"}
+        aria-describedby="ammons-viewer-help"
+        tabIndex={started && ready ? 0 : -1}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) walkRef.current?.stop(); }}
+        onKeyUp={event => {
+          const key = walkKey(event.key);
+          if (key) walkRef.current?.release(key);
+        }}
+        onKeyDown={event => {
+          if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+          if (inside && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
+          if (inside) {
+            const key = walkKey(event.key);
+            if (key) { event.preventDefault(); walkRef.current?.press(key); }
+            if (event.key === "Home") { event.preventDefault(); visit("living"); }
+            return;
+          }
+          if (event.target !== event.currentTarget) return;
+          const action = {
+            ArrowLeft: () => controlsRef.current?.rotate(-0.12, 0),
+            ArrowRight: () => controlsRef.current?.rotate(0.12, 0),
+            ArrowUp: () => controlsRef.current?.rotate(0, -0.1),
+            ArrowDown: () => controlsRef.current?.rotate(0, 0.1),
+            "+": () => controlsRef.current?.zoom(0.84),
+            "=": () => controlsRef.current?.zoom(0.84),
+            "-": () => controlsRef.current?.zoom(1.19),
+            Home: () => controlsRef.current?.reset(),
+            Escape: exitScene,
+          }[event.key];
+          if (action) { event.preventDefault(); action(); }
+        }}
+      >
+        {started && !unavailable && (
+          <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
+            <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} />
+          </SceneBoundary>
+        )}
+
+        {(!started || unavailable) && (
+          <div className="ammons-poster">
+            <Image src="/demon.webp" alt="The Ammons house, with its gabled roof and enclosed front porch." fill sizes="(min-width: 1200px) 1080px, calc(100vw - 40px)" className="object-cover" />
+            <div className="ammons-poster-content">
+              <span className="ammons-address">3860 Carolina Street · Gary, Indiana</span>
+              {unavailable ? <p className="max-w-sm text-center text-sm" role="status">The 3D view couldn’t open. The full story is still available below.</p> : <p className="font-display text-3xl sm:text-4xl">Some stories stay with a place.</p>}
+              <button type="button" className="ammons-enter" disabled={!hydrated} onClick={startScene}><HouseIcon />{unavailable ? "Try 3D again" : "Explore in 3D"}</button>
+            </div>
+          </div>
+        )}
+
+        {started && !unavailable && (
+          <>
+            {!ready && <p className="ammons-loading" role="status">{inside ? "Stepping inside…" : "Opening Carolina Street…"}</p>}
+            <div className="ammons-scene-label" role="status">{inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
+            {inside ? (
+              <div className="ammons-walk" role="group" aria-label="Walk through the house">
+                {(["w", "s"] as const).map(key => (
+                  <button key={key} type="button" disabled={!ready} aria-label={key === "w" ? "Walk forward" : "Walk backward"}
+                    onPointerDown={event => {
+                      if (event.button !== 0) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      walkRef.current?.press(key);
+                    }}
+                    onLostPointerCapture={() => walkRef.current?.release(key)}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={event => {
+                      if (event.detail === 0) { walkRef.current?.press(key); walkRef.current?.release(key); }
+                    }}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <path d={key === "w" ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"} />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            ) : <div className={`ammons-hotspots${ready ? " is-ready" : ""}`}>
+              {houseHotspots.map(hotspot => (
+                <button key={hotspot.id} ref={node => { if (node) markerRefs.current[hotspot.id] = node; else delete markerRefs.current[hotspot.id]; }}
+                  type="button" className="ammons-hotspot" aria-label={`Story ${hotspot.number}: ${hotspot.label}`}
+                  aria-pressed={selected === hotspot.id} aria-controls="ammons-story-chapter" disabled={!ready}
+                  onClick={() => setSelected(hotspot.id)}>{hotspot.number}</button>
+              ))}
+            </div>}
+            <button type="button" className="ammons-door" disabled={!ready} onClick={() => switchView(!inside)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
+              </svg>
+              {inside ? "Go outside" : "Enter house"}
+            </button>
+          </>
+        )}
+      </div>
+
+      {started && !unavailable && inside && (
+        <div className="ammons-rooms" role="group" aria-label="Go to a room">
+          {(Object.keys(rooms) as Room[]).map(destination => (
+            <button key={destination} type="button" aria-pressed={destination === room} disabled={!ready} onClick={() => visit(destination)}>
+              {rooms[destination].label}
+            </button>
+          ))}
+        </div>
+      )}
+      {started && !unavailable && (
+        <div className="ammons-tools" aria-label="3D house controls" role="group">
+          <div className="ammons-tool-group">
+            <button type="button" className="ammons-tool" aria-pressed={!night} onClick={() => setNight(false)}>Day</button>
+            <button type="button" className="ammons-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
+          </div>
+          {!inside && <div className="ammons-tool-group">
+            <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom out on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(1.19)}>−</button>
+            <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom in on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
+            <button type="button" className="ammons-tool" disabled={!ready} onClick={() => controlsRef.current?.reset()}>Reset view</button>
+          </div>}
+          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundOn ? "Wind on" : "Wind off"}</button>
+          <button type="button" className="ammons-tool ml-auto" onClick={exitScene}>View photo</button>
+        </div>
+      )}
+      <p id="ammons-viewer-help" className="ammons-caption">
+        {started && !unavailable && (inside
+          ? "Drag to look around. Hold the arrows to walk, use WASD or the arrow keys, or choose a room. "
+          : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
+        The exterior draws on the photograph. The floor plan and furnishings are imagined.
+      </p>
+      {soundError && <p role="status" className="mt-2 text-sm text-muted">{soundError}</p>}
+
+      <div className="ammons-story-navigation" role="group" aria-label="Chapters of the Ammons house story">
+        {houseHotspots.map(hotspot => (
+          <button key={hotspot.id} type="button" className="ammons-chapter-button" aria-pressed={selected === hotspot.id} aria-controls="ammons-story-chapter" onClick={() => setSelected(hotspot.id)}>
+            <span>{hotspot.number}</span>{hotspot.label}
+          </button>
+        ))}
+      </div>
+      <div className="ammons-story-chapter" id="ammons-story-chapter" aria-live="polite" aria-atomic="true">
+        <p className="eyebrow mb-2">Chapter {active.number}</p>
+        <h3 className="font-display text-3xl">{chapter.heading}</h3>
+        <p className="mt-3 max-w-3xl text-base leading-relaxed text-bone/80">{chapter.paragraphs[0]}</p>
+      </div>
+      <button type="button" className="ammons-read-story" aria-haspopup="dialog" aria-controls="gary-story-dialog" onClick={event => onReadStory(event.currentTarget)}>Read the complete story <span aria-hidden="true">↗</span></button>
+    </section>
+  );
+}

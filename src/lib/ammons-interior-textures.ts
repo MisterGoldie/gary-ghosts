@@ -1,0 +1,262 @@
+import * as THREE from "three";
+
+// Small, repeatable hand-drawn surface patterns. Created only after entering the house.
+type Paint = (ctx: CanvasRenderingContext2D, random: () => number) => void;
+
+function paint(draw: Paint, grain = 14) {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  let seed = 3860;
+  function random() {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  ctx.save();
+  draw(ctx, random);
+  ctx.restore();
+  if (grain) {
+    const pixels = ctx.getImageData(0, 0, 512, 512);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const noise = (random() - 0.5) * grain;
+      for (let c = i; c < i + 3; c++) pixels.data[c] += noise;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function fadeEdges(ctx: CanvasRenderingContext2D) {
+  const shade = ctx.createLinearGradient(0, 0, 0, 512);
+  shade.addColorStop(0, "#180f09ad");
+  shade.addColorStop(0.12, "#23150f0d");
+  shade.addColorStop(0.78, "#261f1300");
+  shade.addColorStop(1, "#1b110bd6");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 512, 512);
+}
+
+const wallpaper: Paint = (ctx, random) => {
+  ctx.fillStyle = "#ad9974";
+  ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) {
+    for (let x = 0; x < 513; x += 64) {
+      ctx.save();
+      ctx.translate(x + (y % 128 ? 0 : 32), y + 32);
+      ctx.fillStyle = "#544b36a8";
+      ctx.strokeStyle = "#66573e9c";
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.beginPath();
+        ctx.moveTo(0, 32);
+        ctx.bezierCurveTo(2, 10, 32, 18, 32, 0);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.ellipse(3 + i * 6, -12 + i * 7, 3.3, 10, 0.3 + i * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+  for (let i = 0; i < 500; i++) {
+    ctx.fillStyle = "rgba(70,47,20,0.065)";
+    ctx.fillRect(random() * 512, random() * 512, 1 + random() * 8, random() * 85);
+  }
+  fadeEdges(ctx);
+};
+
+const wood: Paint = (ctx, random) => {
+  ctx.fillStyle = "#2a1915";
+  ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 32) {
+    ctx.fillStyle = ["#915d3f", "#835036", "#784832", "#9e6846"][Math.floor(random() * 4)];
+    ctx.fillRect(0, y + 1, 512, 30);
+    for (let i = 0; i < 130; i++) {
+      ctx.fillStyle = i % 3 ? "#4e2a1a30" : "#f6cf921c";
+      ctx.fillRect(random() * 612 - 100, y + 1 + random() * 29, random() * 110, 1);
+    }
+    const seam = 45 + random() * 420;
+    ctx.fillStyle = "#321f16";
+    ctx.fillRect(seam, y, 2, 32);
+    for (const offset of [6, 23]) ctx.fillRect(seam + 6, y + offset, 2, 2);
+  }
+};
+
+const rug: Paint = (ctx, random) => {
+  ctx.fillStyle = "#803429";
+  ctx.fillRect(0, 0, 512, 512);
+  const colors = ["#cfad6a", "#303f42", "#9c5136", "#dfc08b"];
+  for (const [i, margin] of [5, 12, 25, 40, 46, 62, 67].entries()) {
+    ctx.strokeStyle = colors[i % 4];
+    ctx.lineWidth = i === 2 ? 23 : 4;
+    ctx.strokeRect(margin, margin, 512 - margin * 2, 512 - margin * 2);
+  }
+  function motif(x: number, y: number, size: number, color: string) {
+    ctx.save();
+    ctx.translate(x, y);
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = i < 2 ? color : i === 2 ? "#394547" : "#cc975c";
+      const r = size * [1, 1, 0.67, 0.32][i];
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+  for (let i = 26; i < 500; i += 23) {
+    for (const edge of [26, 486]) {
+      motif(i, edge, 5, "#efd096");
+      motif(edge, i, 5, "#efd096");
+    }
+  }
+  for (let x = 96; x <= 416; x += 32) for (let y = 96; y <= 416; y += 32) {
+    motif(x, y, 6, random() < 0.5 ? "#b97249" : "#ce995d");
+  }
+  motif(256, 256, 110, "#2d3b3d");
+  motif(256, 256, 67, "#c18b50");
+  motif(256, 256, 36, "#843629");
+  for (const x of [122, 390]) for (const y of [122, 390]) motif(x, y, 25, "#e5bd77");
+  for (let y = 0; y < 512; y += 3) {
+    ctx.fillStyle = "#26150e26";
+    ctx.fillRect(0, y, 512, 1);
+  }
+};
+
+// A misty view for window panes. Leave the moon to the painting over the mantel.
+const landscape: Paint = (ctx, random) => {
+  const sky = ctx.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0, "#374759");
+  sky.addColorStop(0.59, "#c5d8d6");
+  sky.addColorStop(1, "#677781");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 512, 512);
+  function limb(x: number, y: number, angle: number, length: number, depth: number) {
+    const ex = x + Math.sin(angle) * length;
+    const ey = y - Math.cos(angle) * length;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(ex, ey);
+    ctx.lineWidth = Math.max(0.9, length * 0.13);
+    ctx.stroke();
+    if (!depth) return;
+    for (const sign of [-1, 1]) limb(ex, ey, angle + sign * random() * 0.85, length * (0.54 + random() * 0.35), depth - 1);
+  }
+  for (let i = 0; i < 13; i++) {
+    ctx.strokeStyle = i < 10 ? "#48576378" : "#303e49";
+    limb(random() * 512, 435, random() * 0.4 - 0.2, 35 + random() * 60, 5);
+  }
+  ctx.fillStyle = "#243139";
+  ctx.beginPath();
+  ctx.moveTo(0, 384);
+  ctx.bezierCurveTo(170, 325, 240, 465, 512, 345);
+  ctx.lineTo(512, 512);
+  ctx.lineTo(0, 512);
+  ctx.fill();
+  ctx.strokeStyle = "#16212a";
+  ctx.lineCap = "round";
+  limb(80, 465, 0.12, 167, 7);
+  limb(463, 480, -0.08, 110, 6);
+  const mist = ctx.createLinearGradient(0, 120, 0, 445);
+  mist.addColorStop(0, "#a6b9c500");
+  mist.addColorStop(0.58, "#b4c9d585");
+  mist.addColorStop(1, "#5a7a8d00");
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 65; i++) {
+    ctx.fillStyle = "#d7e1e424";
+    ctx.fillRect(random() * 512, random() * 410, 1 + random() * 3, random() * 100);
+  }
+};
+
+const painting: Paint = (ctx, random) => {
+  landscape(ctx, random);
+  ctx.fillStyle = "#fff7d0";
+  ctx.beginPath();
+  ctx.arc(338, 129, 65, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#1a2026";
+  ctx.beginPath();
+  ctx.moveTo(92, 282);
+  ctx.lineTo(213, 154);
+  ctx.lineTo(366, 191);
+  ctx.lineTo(431, 279);
+  ctx.lineTo(390, 279);
+  ctx.lineTo(390, 401);
+  ctx.lineTo(126, 401);
+  ctx.lineTo(126, 282);
+  ctx.fill();
+  ctx.fillRect(311, 132, 24, 103);
+  ctx.fillRect(308, 128, 30, 8);
+  ctx.fillStyle = "#070c10";
+  ctx.fillRect(143, 291, 152, 89);
+  ctx.fillRect(100, 280, 231, 15);
+  ctx.fillRect(184, 225, 40, 47);
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = i === 3 ? "#ffe096" : "#565656";
+    ctx.fillRect(154 + i * 29, 306, 20, 32);
+  }
+  fadeEdges(ctx);
+};
+
+const concrete: Paint = (ctx, random) => {
+  ctx.fillStyle = "#847967";
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 90; i++) {
+    const x = random() * 512, y = random() * 512;
+    const stain = ctx.createRadialGradient(x, y, 0, x, y, 10 + random() * 60);
+    stain.addColorStop(0, "#24212659");
+    stain.addColorStop(1, "#24212600");
+    ctx.fillStyle = stain;
+    ctx.fillRect(x - 70, y - 70, 140, 140);
+  }
+  for (let i = 0; i < 14; i++) {
+    let x = random() * 512, y = random() * 512;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 20; j++) {
+      x += random() * 9 - (i % 2 ? 8 : 1);
+      y += random() * 14 - 5;
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#21181880";
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+  }
+  fadeEdges(ctx);
+};
+
+function masonry(tile: boolean): Paint {
+  return (ctx, random) => {
+    ctx.fillStyle = tile ? "#806e57" : "#45403d";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let row = 0; row < 8; row++) for (let col = -1; col < 8; col++) {
+      ctx.fillStyle = tile ? ((row + col) % 2 ? "#cec5a8" : "#495456") : ["#85796b", "#776d61", "#80756c"][Math.floor(random() * 3)];
+      ctx.fillRect(tile ? col * 64 : col * 128 + row % 2 * 64, row * 64, tile ? 62 : 125, 61);
+    }
+    if (!tile) fadeEdges(ctx);
+  };
+}
+
+export function interiorPatterns() {
+  return {
+    wallpaper: paint(wallpaper), wood: paint(wood), rug: paint(rug, 36),
+    landscape: paint(landscape, 10), painting: paint(painting, 33), concrete: paint(concrete, 37),
+    tile: paint(masonry(true)), brick: paint(masonry(false), 32),
+    spot: paint(ctx => {
+      const gradient = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+      gradient.addColorStop(0, "#fff");
+      gradient.addColorStop(0.38, "#ffffff61");
+      gradient.addColorStop(1, "#ffffff00");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 512, 512);
+    }, 0),
+  };
+}

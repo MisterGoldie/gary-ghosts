@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { garyStories, type GaryStory } from "@/lib/gary-stories";
+import { AmmonsHouseExperience } from "@/components/AmmonsHouseExperience";
 
 const zoomLevels = [1, 1.5, 2];
 const minimumMapWidth = 640;
@@ -199,6 +200,11 @@ export function GaryStoryMap() {
             {" "}Pins and controls fade when idle. Touch or move the map to show them again.
           </p>
         </figure>
+
+        <AmmonsHouseExperience
+          story={garyStories.find(story => story.id === "ammons-house")!}
+          onReadStory={trigger => openStory(garyStories.find(story => story.id === "ammons-house")!, trigger)}
+        />
 
         <section aria-labelledby="gary-locations-heading" className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">

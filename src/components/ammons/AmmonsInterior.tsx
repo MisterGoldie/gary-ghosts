@@ -1,0 +1,171 @@
+"use client";
+
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MathUtils, PerspectiveCamera, TextureLoader } from "three";
+import { createHouseGhost } from "@/lib/ammons-ghost";
+import type { HouseSceneProps } from "@/lib/ammons-house";
+import { advance, atRoom, currentRoom, floorHeight, viewPitch, type WalkKey } from "@/lib/ammons-interior";
+import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
+
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady }: HouseSceneProps) {
+  const { camera, gl, invalidate, size } = useThree();
+  const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
+  const walker = useRef(atRoom("living"));
+  const room = useRef(currentRoom(walker.current));
+  const keys = useRef(new Set<WalkKey>());
+  const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
+  const reducedMotion = useRef(false);
+
+  useLayoutEffect(() => {
+    const interior = createAmmonsInteriorModel();
+    setModel(interior);
+    return () => interior.dispose();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const { fov, near } = camera;
+    camera.fov = MathUtils.clamp(86 - 13 * size.width / size.height, 57, 79);
+    camera.near = 0.035;
+    camera.updateProjectionMatrix();
+    return () => {
+      camera.fov = fov;
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    };
+  }, [camera, size.width, size.height]);
+
+  useLayoutEffect(() => {
+    model?.setNight(night);
+    invalidate();
+  }, [model, night, invalidate]);
+
+  useEffect(() => {
+    if (!model) return;
+    let disposed = false;
+    let inView = true;
+    let timer: number | undefined;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function schedule() {
+      window.clearInterval(timer);
+      reducedMotion.current = motion.matches;
+      if (ghost.current && inView && !document.hidden && !motion.matches) {
+        // Keep the existing on-demand renderer. Walking can still draw faster.
+        timer = window.setInterval(() => invalidate(), 1000 / 30);
+      }
+      invalidate();
+    }
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      schedule();
+    });
+    observer?.observe(gl.domElement);
+    motion.addEventListener("change", schedule);
+    document.addEventListener("visibilitychange", schedule);
+    const texture = new TextureLoader().load("/ammons-ghost.webp", art => {
+      if (disposed) return;
+      const spirit = createHouseGhost(art);
+      spirit.visit(room.current);
+      ghost.current = spirit;
+      model.group.add(spirit.group);
+      schedule();
+    });
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      window.clearInterval(timer);
+      motion.removeEventListener("change", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+      ghost.current?.group.removeFromParent();
+      ghost.current?.dispose();
+      ghost.current = null;
+      texture.dispose();
+    };
+  }, [model, gl, invalidate]);
+
+  useEffect(() => {
+    if (!model) return;
+    const canvas = gl.domElement;
+    const held = keys.current;
+    let drag: { id: number; x: number; y: number } | null = null;
+    function stop() {
+      held.clear();
+      drag = null;
+    }
+    function startLook(event: PointerEvent) {
+      if (drag || event.button !== 0) return;
+      canvas.closest<HTMLElement>(".ammons-viewer")?.focus({ preventScroll: true });
+      canvas.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+    function look(event: PointerEvent) {
+      if (drag?.id !== event.pointerId) return;
+      const speed = 2.4 / Math.max(320, canvas.clientHeight);
+      const pose = walker.current;
+      pose.yaw -= (event.clientX - drag.x) * speed;
+      pose.pitch = MathUtils.clamp(pose.pitch + (event.clientY - drag.y) * speed, -1.25, 1.25);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      invalidate();
+    }
+    function endLook(event: PointerEvent) {
+      if (drag?.id === event.pointerId) drag = null;
+    }
+    walkRef.current = {
+      visit(destination) {
+        stop();
+        walker.current = atRoom(destination);
+        ghost.current?.visit(destination);
+        invalidate();
+      },
+      press(key) {
+        if (held.has(key)) return;
+        held.add(key);
+        // A single tap should also take a step, even between two rendered frames.
+        advance(walker.current, model.obstacles, held, 0.085);
+        invalidate();
+      },
+      release(key) { held.delete(key); },
+      stop,
+    };
+    canvas.addEventListener("pointerdown", startLook);
+    canvas.addEventListener("pointermove", look);
+    canvas.addEventListener("lostpointercapture", endLook);
+    window.addEventListener("blur", stop);
+    onReady();
+    return () => {
+      stop();
+      walkRef.current = null;
+      canvas.removeEventListener("pointerdown", startLook);
+      canvas.removeEventListener("pointermove", look);
+      canvas.removeEventListener("lostpointercapture", endLook);
+      window.removeEventListener("blur", stop);
+    };
+  }, [model, gl, invalidate, onReady, walkRef]);
+
+  useEffect(() => {
+    if (visible) invalidate();
+    else walkRef.current?.stop();
+  }, [visible, invalidate, walkRef]);
+
+  useFrame((_, delta) => {
+    if (!model) return;
+    const pose = walker.current;
+    const held = keys.current;
+    if (held.size) {
+      advance(pose, model.obstacles, held, Math.min(delta, 0.07));
+      invalidate();
+    }
+    const next = currentRoom(pose);
+    if (room.current !== next) {
+      room.current = next;
+      onRoomChange(next);
+    }
+    camera.position.set(pose.x, floorHeight(pose) + 1.51, pose.z);
+    camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
+    ghost.current?.update(delta, camera.position, reducedMotion.current);
+  });
+
+  return model ? <primitive object={model.group} dispose={null} /> : null;
+}
