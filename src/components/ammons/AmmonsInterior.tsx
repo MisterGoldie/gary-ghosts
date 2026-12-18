@@ -2,7 +2,8 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box3, DoubleSide, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
+import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
+import { createInteriorGesture, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, currentRoom, floorHeight, viewPitch, type WalkKey } from "@/lib/ammons-interior";
@@ -110,29 +111,25 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (!model) return;
     const canvas = gl.domElement;
     const held = keys.current;
-    let drag: { id: number; x: number; y: number } | null = null;
+    const gesture = createInteriorGesture(
+      (x, y) => currentRoom(walker.current) === "living" && hitsLivingRoomBook(camera, model.group, x, y, canvas.getBoundingClientRect()),
+      (dx, dy) => {
+        const speed = 2.4 / Math.max(320, canvas.clientHeight);
+        const pose = walker.current;
+        pose.yaw -= dx * speed;
+        pose.pitch = MathUtils.clamp(pose.pitch + dy * speed, -1.25, 1.25);
+        invalidate();
+      },
+      onBookClick,
+    );
     function stop() {
       held.clear();
-      drag = null;
+      gesture.cancel();
     }
     function startLook(event: PointerEvent) {
-      if (drag || event.button !== 0) return;
+      if (!gesture.start(event)) return;
       canvas.closest<HTMLElement>(".ammons-viewer")?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    }
-    function look(event: PointerEvent) {
-      if (drag?.id !== event.pointerId) return;
-      const speed = 2.4 / Math.max(320, canvas.clientHeight);
-      const pose = walker.current;
-      pose.yaw -= (event.clientX - drag.x) * speed;
-      pose.pitch = MathUtils.clamp(pose.pitch + (event.clientY - drag.y) * speed, -1.25, 1.25);
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      invalidate();
-    }
-    function endLook(event: PointerEvent) {
-      if (drag?.id === event.pointerId) drag = null;
     }
     walkRef.current = {
       visit(destination) {
@@ -151,19 +148,23 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       stop,
     };
     canvas.addEventListener("pointerdown", startLook);
-    canvas.addEventListener("pointermove", look);
-    canvas.addEventListener("lostpointercapture", endLook);
+    canvas.addEventListener("pointermove", gesture.move);
+    canvas.addEventListener("pointerup", gesture.end);
+    canvas.addEventListener("pointercancel", gesture.cancel);
+    canvas.addEventListener("lostpointercapture", gesture.cancel);
     window.addEventListener("blur", stop);
     onReady();
     return () => {
       stop();
       walkRef.current = null;
       canvas.removeEventListener("pointerdown", startLook);
-      canvas.removeEventListener("pointermove", look);
-      canvas.removeEventListener("lostpointercapture", endLook);
+      canvas.removeEventListener("pointermove", gesture.move);
+      canvas.removeEventListener("pointerup", gesture.end);
+      canvas.removeEventListener("pointercancel", gesture.cancel);
+      canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, invalidate, onReady, walkRef]);
+  }, [model, gl, camera, invalidate, onReady, onBookClick, walkRef]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -188,21 +189,5 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 
-  return model ? (
-    <>
-      <primitive object={model.group} dispose={null} />
-      <mesh
-        position={[-1.17, 0.706, 0.77]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        onClick={event => {
-          if (currentRoom(walker.current) !== "living") return;
-          event.stopPropagation();
-          onBookClick();
-        }}
-      >
-        <planeGeometry args={[0.5, 0.37]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
-      </mesh>
-    </>
-  ) : null;
+  return model ? <primitive object={model.group} dispose={null} /> : null;
 }

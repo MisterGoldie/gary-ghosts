@@ -1,0 +1,56 @@
+import { Box3, Mesh, Raycaster, Vector2, Vector3, type Camera, type Object3D } from "three";
+
+// Enclose all three rotated books, including their spines, without covering the table.
+const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));
+
+export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y: number,
+  bounds: { left: number; top: number; width: number; height: number }) {
+  if (bounds.width <= 0 || bounds.height <= 0) return false;
+  const pointer = new Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
+  if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return false;
+  camera.updateMatrixWorld();
+  room.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  ray.setFromCamera(pointer, camera);
+  const hit = ray.ray.intersectBox(bookBounds, new Vector3());
+  if (!hit) return false;
+  const distance = ray.ray.origin.distanceTo(hit);
+  // Walls and furniture block the interaction; decorative light sprites do not.
+  return !ray.intersectObject(room, true).some(intersection => {
+    if (intersection.distance >= distance - 0.001 || !(intersection.object instanceof Mesh)) return false;
+    const materials = Array.isArray(intersection.object.material) ? intersection.object.material : [intersection.object.material];
+    return materials.some(material => material.visible && material.depthWrite);
+  });
+}
+
+type Pointer = { pointerId: number; clientX: number; clientY: number };
+
+export function createInteriorGesture(hitBook: (x: number, y: number) => boolean,
+  turn: (dx: number, dy: number) => void, openBook: () => void) {
+  let drag: { id: number; startX: number; startY: number; x: number; y: number; moved: boolean; book: boolean } | null = null;
+  return {
+    start(event: Pointer & { button: number; isPrimary: boolean }) {
+      if (!event.isPrimary || drag) { drag = null; return false; }
+      if (event.button !== 0) return false;
+      drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY,
+        x: event.clientX, y: event.clientY, moved: false, book: hitBook(event.clientX, event.clientY) };
+      return true;
+    },
+    move(event: Pointer) {
+      if (drag?.id !== event.pointerId) return;
+      // Allow normal finger jitter without rotating the book out from under a tap.
+      if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 8) return;
+      drag.moved = true;
+      turn(event.clientX - drag.x, event.clientY - drag.y);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+    },
+    end(event: Pointer) {
+      if (drag?.id !== event.pointerId) return;
+      const tap = !drag.moved && drag.book && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 8;
+      drag = null;
+      if (tap && hitBook(event.clientX, event.clientY)) openBook();
+    },
+    cancel() { drag = null; },
+  };
+}

@@ -8,6 +8,70 @@ const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
 const { hasAmmonsHouseAccess, houseHotspots } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
+const { createInteriorGesture, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
+
+test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  for (const width of [360, 1080]) {
+    const bounds = { left: 24, top: 180, width, height: 520 };
+    const camera = new THREE.PerspectiveCamera(70, width / bounds.height, 0.035, 70);
+    camera.position.set(0.15, 1.51, 2.63);
+    camera.lookAt(-1.17, 0.65, 0.77);
+    camera.updateMatrixWorld();
+    const hit = target => {
+      const point = new THREE.Vector3(...target).project(camera);
+      return hitsLivingRoomBook(camera, model.group, bounds.left + (point.x + 1) * width / 2,
+        bounds.top + (1 - point.y) * bounds.height / 2, bounds);
+    };
+    assert.equal(hit([-1.17, 0.71, 0.77]), true, "cover is clickable");
+    assert.equal(hit([-0.93, 0.63, 0.94]), true, "spine edge is clickable");
+    assert.equal(hit([-1.14, 0.514, 1.32]), false, "loose paper is not the book");
+    assert.equal(hitsLivingRoomBook(camera, model.group, 0, 0, bounds), false);
+    // View from below the table: the book must not activate through the tabletop.
+    camera.position.set(-1.17, 0.25, 0.77);
+    camera.lookAt(-1.17, 0.65, 0.77);
+    camera.updateMatrixWorld();
+    assert.equal(hit([-1.17, 0.65, 0.77]), false);
+  }
+});
+
+test("book activation tolerates tap jitter but rejects drags, cancelled gestures and secondary touches", () => {
+  let opened = 0;
+  const turns = [];
+  const gesture = createInteriorGesture((x, y) => x >= 90 && x <= 130 && y >= 90 && y <= 130,
+    (dx, dy) => turns.push([dx, dy]), () => opened++);
+  const pointer = (x = 100, y = 100, id = 1) => ({ pointerId: id, clientX: x, clientY: y, button: 0, isPrimary: id === 1 });
+  gesture.start(pointer());
+  gesture.end(pointer());
+  assert.equal(opened, 1);
+  gesture.start(pointer());
+  gesture.move(pointer(104, 103));
+  gesture.end(pointer(104, 103));
+  assert.equal(opened, 2);
+  assert.deepEqual(turns, [], "small tap movement must not rotate the camera");
+  gesture.start(pointer());
+  gesture.move(pointer(120));
+  gesture.move(pointer());
+  gesture.end(pointer());
+  assert.equal(opened, 2, "dragging away and back must not open the note");
+  assert.deepEqual(turns, [[20, 0], [-20, 0]]);
+  gesture.start(pointer());
+  gesture.cancel();
+  gesture.end(pointer());
+  gesture.start(pointer());
+  gesture.start(pointer(100, 100, 2));
+  gesture.end(pointer());
+  gesture.start(pointer(40));
+  gesture.end(pointer());
+  assert.equal(opened, 2);
+  gesture.start(pointer());
+  gesture.end(pointer(120));
+  assert.equal(opened, 2, "release displacement is checked even without a move event");
+  gesture.start(pointer());
+  gesture.end(pointer());
+  assert.equal(opened, 3, "a fresh tap still works after cancellation");
+});
 
 test("the house has finite exterior geometry contained within its street base", () => {
   const model = createAmmonsHouseModel();

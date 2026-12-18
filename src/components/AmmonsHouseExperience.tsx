@@ -97,6 +97,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
   const onReady = useCallback(() => setReady(true), []);
+  const onBookClick = useCallback(() => setBookNoteVisible(true), []);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
   const stopSound = useCallback(() => {
@@ -259,7 +260,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} markerRefs={markerRefs} onReady={onReady} onUnavailable={onUnavailable}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onBookClick={() => setBookNoteVisible(true)} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onBookClick={onBookClick} />
           </SceneBoundary>
         )}
 
