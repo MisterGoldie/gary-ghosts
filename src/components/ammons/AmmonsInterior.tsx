@@ -62,7 +62,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const view = new Frustum(), projection = new Matrix4();
     const bounds = new Box3();
     const trail = new Box3(new Vector3(2.55, stairs.floor, stairs.bottomZ), new Vector3(3, 0, stairs.topZ));
-    const updateFootprints = model.updateFootprints;
+    const kitchen = new Box3(new Vector3(-3.35, 0, -4.2), new Vector3(1.85, 2.65, -2.4));
+    const { updateFootprints, updateKitchenDoors, updateChair } = model;
     // Include the curled hood tip when the ghost turns sideways at the edge of the view.
     const ghostSize = new Vector3(0.96, 2.12, 0.96);
     let lastDraw = false;
@@ -72,12 +73,15 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       const now = performance.now();
       const seconds = (now - previous) / 1000;
       previous = now;
-      const fading = updateFootprints(Math.min(seconds, 0.1));
-      if (!spirit && !fading) return;
+      const step = Math.min(seconds, 0.1);
+      const fading = updateFootprints(step);
+      const doorsMoving = updateKitchenDoors(step, currentRoom(walker.current) === "kitchen");
       // Keep wandering even behind the viewer, but let the room sit idle
       // once the last visible frame has been cleared.
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      updateChair(step, view, camera.position);
       if (fading && view.intersectsBox(trail)) invalidate();
+      if (doorsMoving && view.intersectsBox(kitchen)) invalidate();
       if (!spirit) return;
       spirit.update(seconds, camera.position, false);
       bounds.setFromCenterAndSize(spirit.group.position, ghostSize);

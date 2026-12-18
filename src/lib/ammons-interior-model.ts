@@ -49,13 +49,25 @@ function makeKit() {
     plane: new THREE.PlaneGeometry(),
   };
   const form = new THREE.Object3D();
-  const batches = new Map<string, { shape: keyof typeof shapes; material: THREE.Material; matrices: THREE.Matrix4[]; colors: THREE.Color[] }>();
+  const batches = new Map<string, { parent: THREE.Group; shape: keyof typeof shapes; material: THREE.Material; matrices: THREE.Matrix4[]; colors: THREE.Color[] }>();
+  let parent = group;
+  // Keep moving or disappearing parts together, including their hardware and shadows.
+  function assembly(name: string, position: Point, build: () => void) {
+    const pivot = new THREE.Group();
+    pivot.name = name;
+    pivot.position.set(...position);
+    group.add(pivot);
+    parent = pivot;
+    build();
+    parent = group;
+    return pivot;
+  }
   function part(shape: keyof typeof shapes, finish: Finish, position: Point, size: Point, rotation: Point = [0, 0, 0]) {
     const material = finish === iron ? surfaces.iron : typeof finish === "string" ? surfaces.plain : finish;
-    const key = shape + material.id;
-    if (!batches.has(key)) batches.set(key, { shape, material, matrices: [], colors: [] });
+    const key = parent.id + ":" + shape + material.id;
+    if (!batches.has(key)) batches.set(key, { parent, shape, material, matrices: [], colors: [] });
     const batch = batches.get(key)!;
-    form.position.set(...position);
+    form.position.set(...position).sub(parent.position);
     form.scale.set(...size);
     form.rotation.set(...rotation, "YXZ");
     form.updateMatrix();
@@ -75,7 +87,9 @@ function makeKit() {
     part("plane", finish, [x, y, z], [w, d, 1], [-quarter, 0, 0]);
   }
   function block(x: number, z: number, w: number, d: number, downstairs = false) {
-    obstacles.push({ left: x - w / 2, right: x + w / 2, back: z - d / 2, front: z + d / 2, downstairs });
+    const obstacle = { left: x - w / 2, right: x + w / 2, back: z - d / 2, front: z + d / 2, downstairs };
+    obstacles.push(obstacle);
+    return obstacle;
   }
   function furniture(x: number, z: number, w: number, d: number, downstairs = false) {
     block(x, z, w, d, downstairs);
@@ -109,7 +123,7 @@ function makeKit() {
     return light;
   }
 
-  return { part, box, round, panel, mat, block, furniture, halo, surfaces, group, obstacles, point, overhead, batches, shapes, patterns };
+  return { part, box, round, panel, mat, block, furniture, halo, assembly, surfaces, group, obstacles, point, overhead, batches, shapes, patterns };
 }
 type Kit = ReturnType<typeof makeKit>;
 
@@ -124,8 +138,9 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.iron], 0.78, 0.86);
   shell(kit);
   const bookLift = livingRoom(kit);
-  kitchen(kit);
+  const updateKitchenDoors = kitchen(kit);
   basement(kit);
+  const chair = basementChair(kit);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
   group.add(ambient);
   const lamp = point(-2.74, 1.52, -0.41, "#ffad57", 5.4, 4.2);
@@ -136,20 +151,22 @@ export function createAmmonsInteriorModel() {
   point(2.82, 0.04, -2.99, "#e9a05e", 2.5, 3.5);
   const livingLight = overhead(-0.46, 2.69, 1.08, 6.5);
   const cellarLight = overhead(-0.58, -0.94, 0.28, 8);
-  for (const { shape, material, matrices, colors } of batches.values()) {
+  for (const { parent, shape, material, matrices, colors } of batches.values()) {
     const mesh = new THREE.InstancedMesh(shapes[shape], material, matrices.length);
     matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
     colors.forEach((color, index) => mesh.setColorAt(index, color));
-    mesh.castShadow = shape !== "plane" && material !== surfaces.light && material !== surfaces.shade;
+    // Only static geometry belongs in the room's baked shadow maps.
+    mesh.castShadow = parent === group && shape !== "plane" && material !== surfaces.light && material !== surfaces.shade;
     mesh.receiveShadow = material !== surfaces.shadow;
     mesh.computeBoundingSphere();
-    group.add(mesh);
+    parent.add(mesh);
   }
+  const updateChair = chairVisibility(chair, obstacles);
   let shown = true;
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, bookLift,
+    group, obstacles, bookLift, updateKitchenDoors, updateChair,
     updateFootprints(seconds: number) {
       hold -= seconds;
       if (hold > 0) return false;
@@ -420,21 +437,64 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   return createBookLift(book, cover);
 }
 
-function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {
+function wanderingDoor(pivot: THREE.Group, direction: number) {
+  let time = -(9 + Math.random() * 60);
+  let swing = 0, pause = 0, angle = 0;
+  return (seconds: number, inKitchen: boolean) => {
+    const previous = time;
+    time += seconds;
+    if (time < 0) return false;
+    if (previous < 0) {
+      swing = 3 + Math.random() * 2;
+      pause = 2 + Math.random() * 4;
+      angle = direction * THREE.MathUtils.degToRad(46 + Math.random() * 32);
+    }
+    const close = swing + pause;
+    const end = close + swing;
+    // Hold at full extension until the visitor leaves. Reverse a closing swing on re-entry.
+    if (inKitchen && time > swing) {
+      time = previous > close ? Math.max(close, previous - seconds) : swing;
+    }
+    const before = pivot.rotation.y;
+    pivot.rotation.y = angle * (THREE.MathUtils.smootherstep(time, 0, swing) - THREE.MathUtils.smootherstep(time, close, end));
+    if (time >= end) time = -(55 + Math.random() * 55);
+    return before !== pivot.rotation.y;
+  };
+}
+
+function kitchen({ box, round, part, furniture, halo, assembly: hinge, surfaces }: Kit) {
+  const doors: ReturnType<typeof wanderingDoor>[] = [];
+  function shelving(x: number, y: number, front: number, width: number, height: number, depth: number, color: string) {
+    const z = front - depth / 2;
+    box(x, y, front - depth + 0.02, width, height, 0.04, "#31342c");
+    for (const side of [-1, 1]) {
+      box(x + side * (width / 2 - 0.022), y, z, 0.044, height, depth, color);
+      box(x, y + side * (height / 2 - 0.025), z, width - 0.088, 0.05, depth, color);
+    }
+    box(x, y, z, width - 0.088, 0.034, depth - 0.08, color);
+  }
   // Enamel cabinets and a sink beneath the window.
   furniture(-1.37, -4.13, 3.9, 0.78);
-  box(-1.37, 0.45, -4.13, 3.9, 0.9, 0.72, bottle);
   box(-1.37, 0.92, -4.11, 3.98, 0.07, 0.79, "#c2b9a2");
   for (let i = 0; i < 6; i++) {
     const x = -2.99 + i * 0.65;
-    box(x, 0.49, -3.753, 0.625, 0.75, 0.05, "#728275");
-    box(x, 0.49, -3.72, 0.51, 0.62, 0.02, "#596e64");
-    box(x + 0.22, 0.74, -3.68, 0.066, 0.046, 0.075, brass);
-    if (i < 3) {
-      box(x, 2.09, -4.32, 0.65, 1, 0.44, bottle);
-      box(x, 2.09, -4.08, 0.62, 0.97, 0.05, "#819082");
-      box(x, 2.09, -4.05, 0.53, 0.86, 0.02, "#657465");
-      box(x + 0.22, 1.75, -4.02, 0.06, 0.05, 0.07, brass);
+    for (const upper of i < 3 ? [false, true] : [false]) {
+      const y = upper ? 2.09 : 0.49;
+      const z = upper ? -4.08 : -3.753;
+      const front = () => {
+        box(x, y, z, 0.625, upper ? 0.97 : 0.75, 0.05, upper ? "#819082" : "#728275");
+        box(x, y, z + 0.03, upper ? 0.53 : 0.51, upper ? 0.86 : 0.62, 0.02, upper ? "#657465" : "#596e64");
+        box(x + 0.22, upper ? 1.75 : 0.74, z + 0.073, 0.066, 0.046, 0.075, brass);
+      };
+      if (upper ? i === 0 || i === 2 : i === 1) {
+        shelving(x, y, z - 0.026, 0.65, upper ? 1 : 0.79, upper ? 0.43 : 0.71, bottle);
+        if (!upper) box(x, 0.048, -4.13, 0.65, 0.096, 0.71, bottle);
+        for (let j = 0; j < 3; j++) round(x - 0.075, y + 0.03 + j * 0.026, z - 0.22, 0.27, 0.024, ivory);
+        doors.push(wanderingDoor(hinge(`Cabinet ${upper ? "upper" : "lower"} ${i + 1}`, [x - 0.3125, y, z], front), -1));
+      } else {
+        box(x, upper ? 2.09 : 0.45, upper ? -4.32 : -4.13, 0.65, upper ? 1 : 0.9, upper ? 0.44 : 0.72, bottle);
+        front();
+      }
     }
   }
   box(-0.63, 0.96, -4.07, 0.94, 0.023, 0.5, iron);
@@ -446,13 +506,17 @@ function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {
   round(-2.28, 1.2, -4.26, 0.32, 0.04, iron);
   round(-2.28, 1.24, -4.26, 0.064, 0.045, walnut);
   furniture(1.2, -4.01, 1.04, 0.94);
-  part("soft", "#898873", [1.2, 1.05, -4.07], [1.04, 2.1, 0.89]);
-  for (const [y, h] of [[0.76, 1.39], [1.78, 0.61]]) {
-    part("soft", "#d5ceb0", [1.2, y, -3.6], [1.036, h, 0.18]);
-    box(0.88, y, -3.47, 0.05, 0.4, 0.085, iron);
-  }
-  box(1.29, 1.17, -3.498, 0.21, 0.29, 0.012, ivory, 0, 0.12);
-  part("ball", red, [1.31, 1.3, -3.476], [0.06, 0.06, 0.036]);
+  shelving(1.2, 0.73, -3.695, 1.04, 1.46, 0.82, "#898873");
+  for (const y of [0.37, 1.08]) box(1.2, y, -4.08, 0.95, 0.025, 0.68, "#b5b39b");
+  part("soft", "#898873", [1.2, 1.78, -4.07], [1.04, 0.64, 0.89]);
+  part("soft", "#d5ceb0", [1.2, 1.78, -3.6], [1.036, 0.61, 0.18]);
+  box(0.88, 1.78, -3.47, 0.05, 0.4, 0.085, iron);
+  doors.push(wanderingDoor(hinge("Refrigerator door", [1.718, 0.76, -3.6], () => {
+    part("soft", "#d5ceb0", [1.2, 0.76, -3.6], [1.036, 1.39, 0.18]);
+    box(0.88, 0.76, -3.47, 0.05, 0.4, 0.085, iron);
+    box(1.29, 1.17, -3.498, 0.21, 0.29, 0.012, ivory, 0, 0.12);
+    part("ball", red, [1.31, 1.3, -3.476], [0.06, 0.06, 0.036]);
+  }), 1));
 
   furniture(0.26, -2.1, 1.65, 1.18);
   round(0.27, 0.77, -2.1, 1.17, 0.09, honey);
@@ -472,6 +536,11 @@ function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {
   part("shade", bottle, [-0.58, 2.27, -2.94], [0.6, 0.24, 0.6]);
   part("ball", surfaces.light, [-0.58, 2.14, -2.94], [0.22, 0.19, 0.22]);
   halo(-0.58, 2.09, -2.94, 1.15);
+  return (seconds: number, inKitchen: boolean) => {
+    let changed = false;
+    for (const update of doors) if (update(seconds, inKitchen)) changed = true;
+    return changed;
+  };
 }
 
 function basement({ box, round, panel, part, block, furniture, halo, surfaces }: Kit) {
@@ -541,14 +610,6 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
   round(-0.58, -0.776, 0.28, 0.086, 0.12, brass);
   part("ball", surfaces.light, [-0.58, -0.88, 0.28], [0.13, 0.16, 0.13]);
   halo(-0.58, -0.88, 0.28, 1.15);
-  furniture(-0.56, 0.54, 0.58, 0.54, true);
-  box(-0.56, cellar + 0.49, 0.54, 0.57, 0.08, 0.54, honey);
-  for (const x of [-0.79, -0.33]) {
-    round(x, cellar + 0.24, 0.34, 0.052, 0.48, oak);
-    round(x, cellar + 0.58, 0.76, 0.056, 1.16, oak);
-  }
-  for (let i = 0; i < 5; i++) round(-0.72 + i * 0.08, cellar + 0.79, 0.76, 0.031, 0.56, oak);
-  box(-0.56, cellar + 1.07, 0.76, 0.57, 0.15, 0.072, oak);
   furniture(-2.83, 1.88, 1.03, 1.03, true);
   round(-2.83, cellar + 0.89, 1.88, 1, 1.78, "#667272");
   for (const y of [0.09, 1.18, 1.78]) round(-2.83, cellar + y, 1.88, 1.025, 0.074, iron);
@@ -562,4 +623,44 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
       box(x, y, z - 0.404, 0.76, 0.068, 0.035, honey, 0, 0.61);
     }
   }
+}
+
+function basementChair({ assembly, block, mat, surfaces, box, round }: Kit) {
+  const obstacle = block(-0.56, 0.54, 0.58, 0.54, true);
+  const chair = assembly("Basement chair", [-0.56, cellar, 0.54], () => {
+    mat(-0.56, cellar + 0.018, 0.54, 1.34, 1.27, surfaces.shadow);
+    box(-0.56, cellar + 0.49, 0.54, 0.57, 0.08, 0.54, honey);
+    for (const x of [-0.79, -0.33]) {
+      round(x, cellar + 0.24, 0.34, 0.052, 0.48, oak);
+      round(x, cellar + 0.58, 0.76, 0.056, 1.16, oak);
+    }
+    for (let i = 0; i < 5; i++) round(-0.72 + i * 0.08, cellar + 0.79, 0.76, 0.031, 0.56, oak);
+    box(-0.56, cellar + 1.07, 0.76, 0.57, 0.15, 0.072, oak);
+  });
+  return { chair, obstacle };
+}
+
+function chairVisibility({ chair, obstacle }: ReturnType<typeof basementChair>, obstacles: Obstacle[]) {
+  // Include the contact shadow and keep a margin beyond the edges of the screen.
+  const bounds = new THREE.Box3().setFromObject(chair).expandByScalar(0.1);
+  let wait = 0;
+  let seen = false;
+  return (seconds: number, view: THREE.Frustum, eye: THREE.Vector3) => {
+    const inView = view.intersectsBox(bounds);
+    if (!seen) {
+      if (!inView || eye.y >= 0) return;
+      seen = true;
+      wait = chair.visible ? 7 + Math.random() * 13 : 5 + Math.random() * 9;
+    }
+    wait -= seconds;
+    if (wait > 0 || inView) return;
+    if (chair.visible) {
+      obstacles.splice(obstacles.indexOf(obstacle), 1);
+    } else {
+      if (eye.y < 0 && Math.hypot(eye.x - chair.position.x, eye.z - chair.position.z) < 0.95) return;
+      obstacles.push(obstacle);
+    }
+    chair.visible = !chair.visible;
+    seen = false;
+  };
 }

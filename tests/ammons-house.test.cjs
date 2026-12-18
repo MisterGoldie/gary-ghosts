@@ -309,6 +309,103 @@ test("walk controls follow the stairs in either direction without tilting the ro
   assert.equal(viewPitch(pose), pose.pitch);
 });
 
+test("kitchen doors swing independently, close fully and rest between visits", t => {
+  let seed = 3860;
+  t.mock.method(Math, "random", () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  });
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const doors = model.group.children.filter(o => /^(Cabinet |Refrigerator door)/.test(o.name));
+  assert.equal(doors.length, 4);
+  const openings = doors.map(() => []);
+  const closedAt = doors.map(() => 0);
+  const angles = doors.map(() => 0);
+  for (let tick = 1; tick <= 2100; tick++) {
+    const changed = model.updateKitchenDoors(0.1, false);
+    assert.equal(changed, doors.some((door, i) => door.rotation.y !== angles[i]));
+    doors.forEach((door, i) => {
+      const angle = door.rotation.y;
+      assert.ok(Math.abs(angle - angles[i]) < 0.1, "door must not snap");
+      if (angle && !angles[i]) {
+        if (closedAt[i]) assert.ok(tick - closedAt[i] >= 550);
+        openings[i].push(tick);
+      }
+      if (!angle && angles[i]) closedAt[i] = tick;
+      angles[i] = angle;
+    });
+  }
+  assert.ok(openings.every(times => times.length >= 2));
+  assert.equal(new Set(openings.map(times => times[0])).size, doors.length);
+});
+
+test("kitchen doors hold open during a visit and reverse if the visitor returns mid-close", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const doors = model.group.children.filter(o => /^(Cabinet |Refrigerator door)/.test(o.name));
+  const angles = () => doors.map(door => Math.abs(door.rotation.y));
+  function advanceDoors(ticks, inKitchen) {
+    for (let i = 0; i < ticks; i++) model.updateKitchenDoors(0.1, inKitchen);
+  }
+  advanceDoors(750, true);
+  const open = angles();
+  assert.ok(open.every(angle => angle > 0.7));
+  for (let i = 0; i < 600; i++) assert.equal(model.updateKitchenDoors(0.1, true), false);
+  advanceDoors(1, false);
+  for (let i = 0; i < 65 && angles().every((angle, j) => angle === open[j]); i++) {
+    advanceDoors(1, false);
+  }
+  assert.ok(angles().some((angle, j) => angle < open[j]));
+  advanceDoors(10, false);
+  const closing = angles();
+  advanceDoors(1, true);
+  assert.ok(angles().every((angle, i) => angle >= closing[i] && angle - closing[i] < 0.1));
+  advanceDoors(100, true);
+  assert.deepEqual(angles(), open);
+  advanceDoors(120, false);
+  assert.ok(angles().every(angle => angle === 0));
+});
+
+test("the basement chair only vanishes and returns offscreen, with its collision boundary", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const chair = model.group.getObjectByName("Basement chair");
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.035, 70);
+  const view = new THREE.Frustum();
+  const count = model.obstacles.length;
+  function look(yaw, seconds) {
+    camera.rotation.y = yaw;
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    model.updateChair(seconds, view, camera.position);
+  }
+  camera.position.set(-0.56, stairs.floor + 1.51, 2.7);
+  look(Math.PI, 60);
+  assert.ok(chair.visible, "the first visit starts with a chair");
+  look(0, 60);
+  assert.ok(chair.visible);
+  look(0.61, 60);
+  assert.ok(chair.visible, "the center is offscreen but the edge is still visible");
+  look(Math.PI, 0.03);
+  assert.equal(chair.visible, false);
+  assert.equal(model.obstacles.length, count - 1);
+  const walker = { ...atRoom("basement"), x: -0.56, z: 1.54, yaw: 0 };
+  walk(walker, model.obstacles, 1, 0);
+  assert.ok(Math.abs(walker.z - 0.54) < 0.001);
+  look(0, 60);
+  assert.equal(chair.visible, false, "the empty spot is being watched");
+  camera.position.z = walker.z;
+  camera.rotation.x = 1;
+  look(Math.PI, 60);
+  assert.equal(chair.visible, false, "cannot reappear around a visitor");
+  camera.position.z = 2.7;
+  camera.rotation.x = 0;
+  look(Math.PI, 0.03);
+  assert.ok(chair.visible);
+  assert.equal(model.obstacles.length, count);
+});
+
 test("indoor rendering batches props, changes with daylight and disposes its resources", () => {
   const model = createAmmonsInteriorModel();
   const meshes = model.group.children.filter(item => item.isMesh);
