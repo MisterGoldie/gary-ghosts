@@ -363,19 +363,32 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
     box(-1.17, 0.539 + i * 0.065, 0.78, 0.38, 0.039, 0.29, ivory, 0.12 * i);
   }
   // Keep the top volume separate from the static furniture so it can levitate.
-  const book = new THREE.InstancedMesh(shapes.box, surfaces.plain, 4);
+  const book = new THREE.Group();
   book.name = "Living room book";
   book.position.set(-1.17, 0.669, 0.77);
   book.rotation.y = 0.24;
-  book.receiveShadow = true;
-  for (const index of [0, 1]) {
-    book.setMatrixAt(index, new THREE.Matrix4().makeScale(0.39, 0.01, 0.29).setPosition(0, index ? 0.025 : -0.025, 0));
-    book.setColorAt(index, new THREE.Color(red));
+  // Both halves share a pivot at the spine. Only the upper cover and its pages turn.
+  function bookHalf(side: number) {
+    const half = new THREE.InstancedMesh(shapes.box, surfaces.plain, side > 0 ? 12 : 13);
+    half.position.z = -0.139;
+    half.receiveShadow = true;
+    function piece(index: number, size: Point, center: Point, color: string) {
+      half.setMatrixAt(index, new THREE.Matrix4().makeScale(...size).setPosition(...center));
+      half.setColorAt(index, new THREE.Color(color));
+    }
+    piece(0, [0.39, 0.01, 0.29], [0, side * 0.025, 0.139], red);
+    piece(1, [0.38, 0.02, 0.275], [0, side * 0.01, 0.142], ivory);
+    for (let line = 0; line < 10; line++) {
+      const length = line === 0 ? 0.11 : 0.18 + 0.026 * Math.cos(line * 4 + side);
+      piece(2 + line, [0.005, 0.0005, length], [-0.14 + line * 0.03, -side * 0.0005, 0.14], walnut);
+    }
+    if (side < 0) piece(12, [0.39, 0.04, 0.012], [0, 0, 0], red);
+    book.add(half);
+    return half;
   }
-  book.setMatrixAt(2, new THREE.Matrix4().makeScale(0.38, 0.04, 0.275).setPosition(0, 0, 0.003));
-  book.setColorAt(2, new THREE.Color(ivory));
-  book.setMatrixAt(3, new THREE.Matrix4().makeScale(0.39, 0.04, 0.012).setPosition(0, 0, -0.139));
-  book.setColorAt(3, new THREE.Color(red));
+  bookHalf(-1);
+  const cover = bookHalf(1);
+  cover.name = "Hinged book cover";
   group.add(book);
   box(-1.14, 0.514, 1.32, 0.3, 0.005, 0.42, ivory, 0.35);
   round(-1.35, 0.585, 1.46, 0.135, 0.15, ivory);
@@ -404,7 +417,7 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   }
   box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
   box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
-  return createBookLift(book);
+  return createBookLift(book, cover);
 }
 
 function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {

@@ -1,6 +1,6 @@
 import { Box3, MathUtils, Mesh, Raycaster, Vector2, Vector3, type Camera, type Object3D } from "three";
 
-export function createBookLift(book: Object3D) {
+export function createBookLift(book: Object3D, cover: Object3D) {
   const rest = book.position.clone();
   const rotation = book.rotation.clone();
   let started: number | null = null;
@@ -11,6 +11,7 @@ export function createBookLift(book: Object3D) {
     revealed = false;
     book.position.copy(rest);
     book.rotation.copy(rotation);
+    cover.rotation.x = 0;
   }
 
   return {
@@ -24,6 +25,8 @@ export function createBookLift(book: Object3D) {
       const lift = MathUtils.smootherstep(elapsed, 0, 0.75) * (1 - MathUtils.smootherstep(elapsed, 1.6, 2.3));
       book.position.y = rest.y + lift * (0.42 + 0.015 * Math.sin(elapsed * 6));
       book.rotation.set(-0.12 * lift, rotation.y + 0.36 * lift, 0.06 * lift, "YXZ");
+      const open = MathUtils.smootherstep(elapsed, 0.36, 1.15) * (1 - MathUtils.smootherstep(elapsed, 1.6, 2.17));
+      cover.rotation.x = -2.35 * open;
       if (!revealed && elapsed >= 1.5) {
         revealed = true;
         showNote();
