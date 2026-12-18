@@ -43,6 +43,25 @@ test("repeated siding, window frames, trees and fence boards share a bounded num
   model.dispose();
 });
 
+test("the five front porch windows have translucent panes with blinds behind the glass", () => {
+  const model = createAmmonsHouseModel();
+  const blinds = model.group.children.find(object =>
+    object.isInstancedMesh && object.material.color.getHexString() === "c9b77f");
+  const glass = model.group.children.find(object =>
+    object.isInstancedMesh && object.material.color.getHexString() === "8e8363");
+  assert.ok(blinds);
+  assert.ok(glass);
+  assert.equal(blinds.count, 5 * 18);
+  assert.equal(glass.count, 5);
+  assert.equal(glass.material.transparent, true);
+  for (let index = 0; index < blinds.count; index++) {
+    const matrix = new THREE.Matrix4();
+    blinds.getMatrixAt(index, matrix);
+    assert.ok(matrix.elements[14] < 3.8, "each blind slat must sit inside its porch window pane");
+  }
+  model.dispose();
+});
+
 test("daylight turns off the porch light and exiting releases each geometry and material", () => {
   const model = createAmmonsHouseModel();
   const light = model.group.children.find(object => object.isPointLight);

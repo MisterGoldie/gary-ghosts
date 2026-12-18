@@ -34,7 +34,9 @@ export function createAmmonsHouseModel() {
     stone: material("#969587"),
     foundation: material("#73776d"),
     glass: material("#273632", { roughness: 0.38, metalness: 0.18, emissive: "#d8a05d", emissiveIntensity: 0.3 }),
+    porchGlass: material("#8e8363", { roughness: 0.38, transparent: true, opacity: 0.42, depthWrite: false }),
     curtain: material("#6c7164", { emissive: "#ba8750", emissiveIntensity: 0.12 }),
+    blinds: material("#c9b77f"),
     metal: material("#333d39", { metalness: 0.45, roughness: 0.6 }),
     brass: material("#b09b6e", { metalness: 0.6 }),
     earth: material("#55574b"),
@@ -166,11 +168,17 @@ export function createAmmonsHouseModel() {
   box("Porch front gutter", [0, 3.1, 4], [5.25, 0.12, 0.12], palette.frame);
   for (const x of [-2.43, 2.43]) box("Porch corner trim", [x, 1.97, 3.82], [0.12, 2.27, 0.1], palette.frame);
 
-  function windowPanel(x: number, y: number, z: number, width: number, height: number, angle = 0) {
+  function windowPanel(x: number, y: number, z: number, width: number, height: number, angle = 0, withBlinds = false, glass = palette.glass) {
     const place = (dx: number, dy: number, dz: number, scale: Point, mat: THREE.Material) => {
       box("Window", [x + dx * Math.cos(angle) + dz * Math.sin(angle), y + dy, z - dx * Math.sin(angle) + dz * Math.cos(angle)], scale, mat, [0, angle, 0]);
     };
-    place(0, 0, 0, [width, height, 0.045], palette.glass);
+    place(0, 0, 0, [width, height, 0.045], glass);
+    if (withBlinds) {
+      for (let slat = 0; slat < 18; slat++) {
+        const slatY = -height / 2 + (slat + 0.5) * height / 18;
+        place(0, slatY, -0.01, [width * 0.92, height / 22, 0.012], palette.blinds);
+      }
+    }
     for (const side of [-1, 1]) {
       place(side * (width / 2 + 0.025), 0, 0.035, [0.07, height + 0.13, 0.08], palette.frame);
       place(0, side * (height / 2 + 0.025), 0.035, [width + 0.12, 0.07, 0.08], palette.frame);
@@ -179,7 +187,7 @@ export function createAmmonsHouseModel() {
     place(0, -0.05, 0.065, [width, 0.045, 0.04], palette.trim);
     place(0, -height / 2 - 0.09, 0.06, [width + 0.18, 0.07, 0.16], palette.trim);
   }
-  for (const x of [-1.97, -1.3, 0.38, 1.1, 1.86]) windowPanel(x, 1.97, 3.8, x < 0 ? 0.55 : 0.64, 1.63);
+  for (const x of [-1.97, -1.3, 0.38, 1.1, 1.86]) windowPanel(x, 1.97, 3.8, x < 0 ? 0.55 : 0.64, 1.63, 0, true, palette.porchGlass);
   for (const side of [-1, 1]) {
     windowPanel(side * 2.74, 2, -0.35, 0.84, 1.2, side * Math.PI / 2);
     windowPanel(side * 2.74, 2, -2.12, 0.84, 1.2, side * Math.PI / 2);
