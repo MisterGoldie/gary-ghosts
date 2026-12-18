@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MathUtils, PerspectiveCamera, TextureLoader } from "three";
+import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, currentRoom, floorHeight, viewPitch, type WalkKey } from "@/lib/ammons-interior";
@@ -47,12 +47,34 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     let inView = true;
     let timer: number | undefined;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const view = new Frustum(), projection = new Matrix4();
+    const bounds = new Box3();
+    const ghostSize = new Vector3(0.8, 2.12, 0.8);
+    let lastDraw = false;
+    let previous = 0;
+    function tick() {
+      const spirit = ghost.current;
+      if (!spirit) return;
+      const now = performance.now();
+      spirit.update((now - previous) / 1000, camera.position, false);
+      previous = now;
+      // Keep wandering even behind the viewer, but let the room sit idle
+      // once the last visible frame has been cleared.
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      bounds.setFromCenterAndSize(spirit.group.position, ghostSize);
+      bounds.min.y += 1;
+      bounds.max.y += 1;
+      const draw = spirit.group.visible && view.intersectsBox(bounds);
+      if (draw || lastDraw) invalidate();
+      lastDraw = draw;
+    }
     function schedule() {
+      if (disposed) return;
       window.clearInterval(timer);
       reducedMotion.current = motion.matches;
       if (ghost.current && inView && !document.hidden && !motion.matches) {
-        // Keep the existing on-demand renderer. Walking can still draw faster.
-        timer = window.setInterval(() => invalidate(), 1000 / 30);
+        previous = performance.now();
+        timer = window.setInterval(tick, 1000 / 30);
       }
       invalidate();
     }
@@ -66,7 +88,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const texture = new TextureLoader().load("/ammons-ghost.webp", art => {
       if (disposed) return;
       const spirit = createHouseGhost(art);
-      spirit.visit(room.current);
       ghost.current = spirit;
       model.group.add(spirit.group);
       schedule();
@@ -82,7 +103,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       ghost.current = null;
       texture.dispose();
     };
-  }, [model, gl, invalidate]);
+  }, [model, gl, invalidate, camera]);
 
   useEffect(() => {
     if (!model) return;
@@ -116,7 +137,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       visit(destination) {
         stop();
         walker.current = atRoom(destination);
-        ghost.current?.visit(destination);
         invalidate();
       },
       press(key) {
@@ -164,7 +184,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     }
     camera.position.set(pose.x, floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
-    ghost.current?.update(delta, camera.position, reducedMotion.current);
+    if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 
   return model ? <primitive object={model.group} dispose={null} /> : null;

@@ -4,7 +4,7 @@ const THREE = require("three");
 require("./load-typescript.cjs");
 const { createAmmonsHouseModel } = require("../src/lib/ammons-house-model.ts");
 const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.ts");
-const { circuitDuration, createHouseGhost, patrolPosition } = require("../src/lib/ammons-ghost.ts");
+const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
 const { houseHotspots } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
@@ -175,55 +175,96 @@ test("indoor rendering batches props, changes with daylight and disposes its res
   assert.equal(model.group.children.length, 0);
 });
 
-test("the ghost's full patrol fits through the doorways, along the stairs and around the furniture", t => {
+function wanderingGhost(t, seed) {
+  const texture = new THREE.Texture();
+  const ghost = createHouseGhost(texture, () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  });
+  t.after(() => { ghost.dispose(); texture.dispose(); });
+  return ghost;
+}
+
+test("random glides reach every room through clear passages and follow the stairs in both directions", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
-  const first = patrolPosition("living", 0, new THREE.Vector3());
-  const prev = first.clone(), p = new THREE.Vector3();
-  const visited = new Set();
-  for (let i = 1; i <= 10000; i++) {
-    patrolPosition("living", circuitDuration * i / 10000, p);
-    assert.ok(p.distanceTo(prev) < 0.02, "no teleport between rooms or on the return trip");
-    const pose = { x: p.x, z: p.z, downstairs: p.y === stairs.floor };
-    visited.add(currentRoom(pose));
-    assert.ok(Math.abs(floorHeight(pose) - p.y) < 0.001);
-    for (const o of model.obstacles) {
-      if (o.downstairs !== pose.downstairs) continue;
-      const dx = Math.max(0, o.left - p.x, p.x - o.right);
-      const dz = Math.max(0, o.back - p.z, p.z - o.front);
-      assert.ok(Math.hypot(dx, dz) > 0.33, "leave room for the flared collar");
+  const eye = new THREE.Vector3(0, 1.51, 2);
+  for (const seed of [15, 77, 1566]) {
+    const ghost = wanderingGhost(t, seed);
+    const p = ghost.group.position, prev = p.clone();
+    const visited = new Set();
+    let climbed = false, descended = false;
+    for (let i = 0; i < 12000; i++) {
+      const yaw = ghost.group.rotation.y;
+      ghost.update(0.05, eye, false);
+      assert.ok(Math.abs(ghost.group.rotation.y - yaw) < 0.104, "turn without snapping");
+      assert.ok(p.distanceTo(prev) < 0.094, "no teleport between rooms");
+      const pose = { x: p.x, z: p.z, downstairs: p.y === stairs.floor };
+      visited.add(currentRoom(pose));
+      climbed ||= p.y > prev.y;
+      descended ||= p.y < prev.y;
+      assert.ok(Math.abs(floorHeight(pose) - p.y) < 0.001);
+      for (const o of model.obstacles) {
+        if (o.downstairs !== pose.downstairs) continue;
+        const dx = Math.max(0, o.left - p.x, p.x - o.right);
+        const dz = Math.max(0, o.back - p.z, p.z - o.front);
+        assert.ok(Math.hypot(dx, dz) > 0.33, "leave room for the flared collar");
+      }
+      prev.copy(p);
     }
-    prev.copy(p);
+    assert.ok(climbed && descended);
+    assert.deepEqual(visited, new Set(Object.keys(rooms)));
   }
-  assert.ok(p.distanceTo(first) < 0.001);
-  assert.deepEqual(visited, new Set(Object.keys(rooms)));
 });
 
-test("every shortcut shows the ghost ahead of the viewer and reduced motion stops the patrol", t => {
-  const ghost = createHouseGhost(new THREE.Texture());
-  t.after(() => ghost.dispose());
-  const eye = new THREE.Vector3();
-  for (const name of Object.keys(rooms)) {
-    const pose = atRoom(name);
-    eye.set(pose.x, floorHeight(pose) + 1.51, pose.z);
-    ghost.visit(name);
-    ghost.update(0, eye, true);
-    const p = ghost.group.position.clone();
-    const direction = new THREE.Vector3(p.x - pose.x, 0, p.z - pose.z).normalize();
-    assert.ok(direction.dot(new THREE.Vector3(Math.sin(pose.yaw), 0, -Math.cos(pose.yaw))) > 0.97, name);
-    const cloth = ghost.group.getObjectByName("Tattered robe");
-    const rest = cloth.morphTargetInfluences.slice();
-    for (let i = 0; i < 45; i++) ghost.update(0.1, eye, true);
-    assert.ok(p.equals(ghost.group.position));
-    assert.deepEqual(cloth.morphTargetInfluences, rest);
-    for (let i = 0; i < 45; i++) ghost.update(0.1, eye, false);
-    assert.ok(p.distanceTo(ghost.group.position) > 0.1, name);
-    assert.notDeepEqual(cloth.morphTargetInfluences, rest);
-    eye.copy(ghost.group.position);
-    eye.y += 1.51;
-    ghost.update(0, eye, false);
-    assert.equal(ghost.group.visible, false, "hide before the camera goes inside the mesh");
+test("the ghost chooses its own route and gaze regardless of the visitor's room", t => {
+  const a = wanderingGhost(t, 175), b = wanderingGhost(t, 175), other = wanderingGhost(t, 514);
+  const still = new THREE.Vector3(0, 1.51, 2);
+  const moving = new THREE.Vector3();
+  const shortcuts = Object.keys(rooms).map(atRoom);
+  const headA = a.group.getObjectByName("Recessed hood").parent;
+  const headB = b.group.getObjectByName("Recessed hood").parent;
+  let differentRooms = false, lingered = false;
+  const roomOf = ({ x, y, z }) => currentRoom({ x, z, downstairs: y === stairs.floor });
+  const previous = a.group.position.clone();
+  for (let i = 0; i < 2400; i++) {
+    const pose = shortcuts[Math.floor(i / 37) % shortcuts.length];
+    moving.set(pose.x, floorHeight(pose) + 1.51, pose.z);
+    a.update(1 / 30, still, false);
+    b.update(1 / 30, moving, false);
+    other.update(1 / 30, still, false);
+    assert.ok(a.group.position.equals(b.group.position));
+    assert.equal(a.group.rotation.y, b.group.rotation.y);
+    assert.equal(headA.rotation.y, headB.rotation.y);
+    differentRooms ||= roomOf(a.group.position) !== roomOf(other.group.position);
+    lingered ||= i > 120 && a.group.position.equals(previous);
+    previous.copy(a.group.position);
   }
+  assert.ok(differentRooms, "different random choices should produce different trips");
+  assert.ok(lingered, "pause occasionally after leaving the starting point");
+});
+
+test("reduced motion freezes wandering and the close-up fade still prevents clipping", t => {
+  const ghost = wanderingGhost(t, 25);
+  const eye = new THREE.Vector3(0, 1.51, 2);
+  for (let i = 0; i < 40; i++) ghost.update(0.1, eye, false);
+  const p = ghost.group.position.clone();
+  const yaw = ghost.group.rotation.y;
+  const cloth = ghost.group.getObjectByName("Tattered robe");
+  const rest = cloth.morphTargetInfluences.slice();
+  eye.copy(p);
+  eye.y += 1.51;
+  ghost.update(0, eye, true);
+  assert.equal(ghost.group.visible, false);
+  eye.x += 3;
+  for (let i = 0; i < 45; i++) ghost.update(0.1, eye, true);
+  assert.equal(ghost.group.visible, true);
+  assert.ok(p.equals(ghost.group.position));
+  assert.equal(ghost.group.rotation.y, yaw);
+  assert.deepEqual(cloth.morphTargetInfluences, rest);
+  for (let i = 0; i < 45; i++) ghost.update(0.1, eye, false);
+  assert.ok(p.distanceTo(ghost.group.position) > 0.1);
+  assert.notDeepEqual(cloth.morphTargetInfluences, rest);
 });
 
 test("the textured ghost has depth, bounded geometry and releases its GPU resources", () => {

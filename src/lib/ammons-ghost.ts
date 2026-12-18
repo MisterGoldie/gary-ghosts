@@ -1,92 +1,146 @@
 import * as THREE from "three";
-import { rooms, stairs, type Room } from "./ammons-interior";
+import { stairs, type Room } from "./ammons-interior";
 import { createGhostModel } from "./ammons-ghost-model";
 
-// Each excursion starts in front of the mantel, visits a room, then returns
-// to the same spot. The control points follow the open aisles and doorways.
-type Waypoint = [x: number, z: number, y?: number];
-const mantel: Waypoint = [-0.11, 0.31];
-const kitchen: Waypoint[] = [
-  mantel, [-0.52, 0.08], [-1.12, 0.05], [-1.72, -0.08], [-1.76, -1.13],
-  [-1.66, -2.25], [-1.33, -2.88], [-0.78, -3.06],
-];
-const porch: Waypoint[] = [
-  mantel, [0.52, 0.85], [0.37, 1.72], [-0.58, 2.48], [-0.76, 3.18], [-0.7, 4.02],
-];
-const basement: Waypoint[] = [
-  mantel, [0.82, 0.7], [2.22, 0.52], [2.75, -0.25], [2.75, stairs.topZ],
-  [2.75, stairs.bottomZ, stairs.floor], [2.5, -4.02, stairs.floor],
-  [1.33, -4.03, stairs.floor], [0.33, -3.26, stairs.floor],
-  [-0.06, -1.56, stairs.floor], [0.33, -0.25, stairs.floor],
-];
+const { Vector3, MathUtils } = THREE;
+const destinations: Room[] = ["living", "kitchen", "porch", "basement"];
 
-function route(points: Waypoint[]) {
-  const curve = new THREE.CatmullRomCurve3(points.map(([x, z, y = 0]) => new THREE.Vector3(x, y, z)));
-  return { curve, duration: curve.getLength() * 1.48 };
-}
-
-const routes = [route(kitchen), route(basement), route(porch)];
-const pause = 1.45;
-export const circuitDuration = routes.reduce((total, path) => total + 2 * (pause + path.duration), 0);
-const start: Record<Room, number> = {
-  living: 0,
-  kitchen: pause + routes[0].duration,
-  basement: 2 * (pause + routes[0].duration) + pause + routes[1].duration,
-  porch: circuitDuration - pause - routes[2].duration,
-};
-
-export function patrolPosition(room: Room, seconds: number, target: THREE.Vector3) {
-  let t = (start[room] + seconds) % circuitDuration;
-  for (const { curve, duration } of routes) {
-    const leg = duration + pause;
-    if (t < 2 * leg) {
-      const progress = Math.max(0, (t % leg - pause) / duration);
-      const fraction = 0.5 - 0.5 * Math.cos(progress * Math.PI);
-      curve.getPointAt(t < leg ? fraction : 1 - fraction, target);
-      // Match the treads instead of following the spline through the floor.
-      if (target.x > stairs.wallX && target.z < stairs.topZ) {
-        target.y = stairs.floor * THREE.MathUtils.clamp((target.z - stairs.topZ) / (stairs.bottomZ - stairs.topZ), 0, 1);
-      } else {
-        target.y = target.y < stairs.floor / 2 ? stairs.floor : 0;
-      }
-      return target;
-    }
-    t -= leg * 2;
+// Round each bend locally so a long glide can't swing wide through a wall.
+function glide(points: THREE.Vector3[]) {
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  let start = points[0];
+  for (let i = 1; i < points.length - 1; i++) {
+    const bend = points[i];
+    const trim = (toward: THREE.Vector3) =>
+      bend.clone().lerp(toward, Math.min(0.45, 0.38 / bend.distanceTo(toward)));
+    const entry = trim(points[i - 1]), exit = trim(points[i + 1]);
+    path.add(new THREE.LineCurve3(start, entry));
+    path.add(new THREE.QuadraticBezierCurve3(entry, bend, exit));
+    start = exit;
   }
-  return routes[0].curve.getPointAt(0, target);
+  path.add(new THREE.LineCurve3(start, points[points.length - 1]));
+  return path;
 }
 
-export function createHouseGhost(texture: THREE.Texture) {
+function createWanderer(group: THREE.Group, random: () => number) {
+  const between = (low: number, high: number) => MathUtils.lerp(low, high, random());
+
+  // Each room has an open patch the ghost can cross in any direction.
+  function pickSpot(room: Room) {
+    switch (room) {
+      case "living": return new Vector3(between(-0.22, 2.8), 0, between(0.18, 1.93));
+      case "kitchen": return new Vector3(between(-2.95, -1.18), 0, between(-3.26, -1.97));
+      case "porch": return new Vector3(between(-2.45, 2.48), 0, between(4.04, 4.29));
+      case "basement": return new Vector3(between(0.19, 1.04), stairs.floor, between(-1.38, 2.31));
+    }
+  }
+
+  // Guides run from the open living room through each narrow passage.
+  // A trip between two wings can pass straight through without stopping.
+  function passage(room: Room) {
+    switch (room) {
+      case "living": return [];
+      case "kitchen": {
+        const door = between(-1.88, -1.6);
+        return [
+          new Vector3(-0.29, 0, 0.05), new Vector3(door, 0, 0.05),
+          new Vector3(door, 0, -1.74),
+        ];
+      }
+      case "porch": {
+        const door = between(-0.92, -0.6);
+        return [
+          new Vector3(0, 0, 1.85), new Vector3(door, 0, 2.49),
+          new Vector3(door, 0, 3.96),
+        ];
+      }
+      case "basement": {
+        const lane = between(2.49, 2.91);
+        return [
+          new Vector3(lane, 0, 0.28), new Vector3(lane, 0, stairs.topZ),
+          new Vector3(lane, stairs.floor, stairs.bottomZ), new Vector3(lane, stairs.floor, -4.04),
+          new Vector3(between(0.35, 1.2), stairs.floor, -4.04),
+        ];
+      }
+    }
+  }
+
+  const position = group.position.set(-0.11, 0, 0.31);
+  const ahead = new Vector3();
+  let room: Room = "living";
+  let glance = 0;
+  let heading = between(-0.24, 0.24);
+  let wait = between(1.25, 2.25);
+  let path: THREE.CurvePath<THREE.Vector3> | undefined;
+  let duration = 0, elapsed = 0;
+
+  function depart() {
+    let next = destinations[Math.floor(random() * destinations.length)];
+    let spot = pickSpot(next);
+    if (next === room && spot.distanceTo(position) < 0.9) {
+      const others = destinations.filter(name => name !== room);
+      next = others[Math.floor(random() * others.length)];
+      spot = pickSpot(next);
+    }
+    const via = room === next ? [] : [...passage(room).reverse(), ...passage(next)];
+    path = glide([position.clone(), ...via, spot]);
+    duration = path.getLength() / between(0.58, 0.91);
+    // Start turning a little before lifting off toward the next spot.
+    elapsed = -0.45;
+    room = next;
+  }
+
+  return function wander(step: number) {
+    if (step === 0) return glance;
+    if (!path) {
+      wait -= step;
+      if (wait <= 0) depart();
+    }
+    if (path) {
+      elapsed += step;
+      const progress = MathUtils.smoothstep(elapsed, 0, duration);
+      path.getPoint(progress, position);
+      // Keep the hem above the treads while rounding the two landings.
+      if (position.x > stairs.wallX && position.z < stairs.topZ) {
+        position.y = stairs.floor * Math.min(1, (position.z - stairs.topZ) / (stairs.bottomZ - stairs.topZ));
+      } else {
+        position.y = position.y < stairs.floor / 2 ? stairs.floor : 0;
+      }
+      if (progress < 1) {
+        path.getPoint(Math.min(1, progress + 0.24 / path.getLength()), ahead);
+        heading = Math.atan2(ahead.x - position.x, ahead.z - position.z);
+      } else {
+        path = undefined;
+        wait = between(0.6, 3.4);
+        heading += between(-1.8, 1.8);
+      }
+    }
+
+    // Look into turns before the trailing cloth catches up.
+    const angle = heading - group.rotation.y;
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+    group.rotation.y += MathUtils.clamp(turn * 4, -2.05, 2.05) * step;
+    glance = MathUtils.damp(glance, MathUtils.clamp(turn, -0.43, 0.43), 4, step);
+    return glance;
+  };
+}
+
+export function createHouseGhost(texture: THREE.Texture, random = Math.random) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   const model = createGhostModel(texture);
   const { group } = model;
-  let origin: Room = "living";
+  const wander = createWanderer(group, random);
   let elapsed = 0;
-
-  function visit(room: Room) {
-    // The visitor can jump straight to any room via the shortcuts. Start at
-    // its encounter point so they don't need to wait a full circuit.
-    origin = room;
-    elapsed = 0;
-    patrolPosition(origin, 0, group.position);
-    group.rotation.y = Math.atan2(rooms[room].x - group.position.x, rooms[room].z - group.position.z);
-  }
-  visit(origin);
 
   function update(delta: number, eye: THREE.Vector3, reducedMotion: boolean) {
     const step = reducedMotion ? 0 : Math.min(delta, 0.12);
     elapsed += step;
-    const p = patrolPosition(origin, elapsed, group.position);
-    const onStairs = p.y < 0 && p.y > stairs.floor;
-    const dx = eye.x - p.x, dz = eye.z - p.z;
-    const angle = Math.atan2(dx, dz) - group.rotation.y;
-    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
-    // Lead with the eyes, then allow the heavier folds to catch up.
-    group.rotation.y += reducedMotion ? turn : THREE.MathUtils.clamp(turn, -1.6 * step, 1.6 * step);
-    const glance = reducedMotion ? 0 : THREE.MathUtils.clamp(turn * 0.68, -0.42, 0.42);
-    const distance = Math.hypot(dx, dz, eye.y - p.y - 1.51);
-    model.animate(elapsed, glance, THREE.MathUtils.smoothstep(distance, 0.47, 1.05), onStairs);
+    const glance = wander(step);
+    // The camera only controls the close-up fade to avoid clipping the mesh.
+    const p = group.position;
+    const distance = Math.hypot(eye.x - p.x, eye.z - p.z, eye.y - p.y - 1.51);
+    model.animate(elapsed, glance, MathUtils.smoothstep(distance, 0.47, 1.05), p.y < 0 && p.y > stairs.floor);
   }
-  return { group, update, visit, dispose: model.dispose };
+  return { group, update, dispose: model.dispose };
 }

@@ -164,7 +164,7 @@ export function createGhostModel(art: THREE.Texture) {
   const radial = falloffTexture();
   const fabric = new THREE.MeshLambertMaterial({
     map: art, emissiveMap: art, emissive: "#ffffff", emissiveIntensity: 1.05,
-    side: THREE.DoubleSide, color: "#b8b6c2", toneMapped: false,
+    side: THREE.DoubleSide, color: "#b8b6c2", toneMapped: false, alphaTest: 0.12,
   });
   const lining = fabric.clone();
   lining.emissiveIntensity = 0.64;
@@ -209,7 +209,10 @@ export function createGhostModel(art: THREE.Texture) {
       shadow.opacity = onStairs ? 0 : opacity * (0.64 - 0.08 * bob);
       for (const material of [fabric, lining]) {
         material.opacity = opacity;
-        material.transparent = opacity < 1;
+        if (material.transparent !== (opacity < 1)) {
+          material.transparent = opacity < 1;
+          material.needsUpdate = true;
+        }
       }
       group.visible = opacity > 0;
     },
