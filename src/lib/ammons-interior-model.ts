@@ -26,6 +26,7 @@ function makeKit() {
     painting: new THREE.MeshLambertMaterial({ map: patterns.painting, color: "#dec68f" }),
     concrete: new THREE.MeshLambertMaterial({ map: patterns.concrete }),
     glass: new THREE.MeshBasicMaterial({ map: patterns.landscape }),
+    blinds: new THREE.MeshLambertMaterial({ color: "#c9b77f" }),
     light: new THREE.MeshBasicMaterial({ color: "#fff0ba" }),
     shade: new THREE.MeshBasicMaterial({ color: "#ffb665" }),
     shadow: new THREE.MeshBasicMaterial({ color: "#120d11", map: patterns.spot, transparent: true, opacity: 0.92, depthWrite: false }),
@@ -219,7 +220,7 @@ function shell(kit: Kit) {
   windowFrame(kit, -3.54, 1.69, -2.93, 1.28, 1.45, quarter);
   // The same off-centre door and banks of windows as the street model.
   for (const sign of [-1, 1]) windowFrame(kit, sign * 3.04, 1.62, 3.95, 1.48, 1.62, -sign * quarter);
-  for (const x of [-2.56, -1.81, 0.33, 1.36, 2.39]) windowFrame(kit, x, 1.62, 4.89, x < 0 ? 0.65 : 0.94, 1.62, halfTurn);
+  for (const x of [-2.56, -1.81, 0.33, 1.36, 2.39]) windowFrame(kit, x, 1.62, 4.89, x < 0 ? 0.65 : 0.94, 1.62, halfTurn, true);
   box(-0.76, 1.13, 4.8, 1.14, 2.26, 0.13, oak);
   panel(-0.76, 1.59, 4.72, 0.89, 1.05, surfaces.glass, halfTurn);
   box(-0.76, 0.54, 4.72, 0.89, 0.76, 0.045, walnut);
@@ -236,12 +237,18 @@ function shell(kit: Kit) {
   for (const z of [-0.83, 2.77]) box(0, 2.79, z, 7.12, 0.15, 0.16, oak);
 }
 
-function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: number, width: number, height: number, yaw: number) {
+function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: number, width: number, height: number, yaw: number, withBlinds = false) {
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
-  function trim(dx: number, dy: number, dz: number, w: number, h: number, d: number, color: string) {
+  function trim(dx: number, dy: number, dz: number, w: number, h: number, d: number, color: Finish) {
     box(x + dx * cos + dz * sin, y + dy, z - dx * sin + dz * cos, w, h, d, color, yaw);
   }
   panel(x + sin * 0.06, y, z + cos * 0.06, width, height, surfaces.glass, yaw);
+  if (withBlinds) {
+    for (let slat = 0; slat < 18; slat++) {
+      const slatY = -height / 2 + (slat + 0.5) * height / 18;
+      trim(0, slatY, 0.11, width * 0.92, height / 22, 0.025, surfaces.blinds);
+    }
+  }
   for (const sign of [-1, 1]) {
     trim(sign * width / 2, 0, 0.06, 0.09, height + 0.14, 0.13, oak);
     trim(0, sign * height / 2, 0.06, width + 0.08, 0.095, 0.13, oak);
