@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { stairs, type Obstacle } from "./ammons-interior";
 import { interiorPatterns } from "./ammons-interior-textures";
+import { weatherSurfaces } from "./ammons-weather";
 
 const oak = "#563524", walnut = "#35211c", honey = "#a57642", ivory = "#e0cca2";
 const iron = "#343638", brass = "#c79650", bottle = "#3d554f", red = "#903f2a";
@@ -18,6 +19,7 @@ function makeKit() {
   const patterns = interiorPatterns();
   const surfaces = {
     plain: new THREE.MeshLambertMaterial(),
+    iron: new THREE.MeshLambertMaterial({ color: iron }),
     paper: new THREE.MeshLambertMaterial({ map: patterns.wallpaper }),
     oak: new THREE.MeshLambertMaterial({ map: patterns.wood }),
     rug: new THREE.MeshLambertMaterial({ map: patterns.rug }),
@@ -43,7 +45,7 @@ function makeKit() {
   const form = new THREE.Object3D();
   const batches = new Map<string, { shape: keyof typeof shapes; material: THREE.Material; matrices: THREE.Matrix4[]; colors: THREE.Color[] }>();
   function part(shape: keyof typeof shapes, finish: Finish, position: Point, size: Point, rotation: Point = [0, 0, 0]) {
-    const material = typeof finish === "string" ? surfaces.plain : finish;
+    const material = finish === iron ? surfaces.iron : typeof finish === "string" ? surfaces.plain : finish;
     const key = shape + material.id;
     if (!batches.has(key)) batches.set(key, { shape, material, matrices: [], colors: [] });
     const batch = batches.get(key)!;
@@ -52,7 +54,7 @@ function makeKit() {
     form.rotation.set(...rotation, "YXZ");
     form.updateMatrix();
     batch.matrices.push(form.matrix.clone());
-    if (typeof finish === "string") batch.colors.push(new THREE.Color(finish));
+    if (typeof finish === "string" && finish !== iron) batch.colors.push(new THREE.Color(finish));
   }
   function box(x: number, y: number, z: number, w: number, h: number, d: number, finish: Finish, yaw = 0, tilt = 0) {
     part("box", finish, [x, y, z], [w, h, d], [0, yaw, tilt]);
@@ -108,6 +110,12 @@ type Kit = ReturnType<typeof makeKit>;
 export function createAmmonsInteriorModel() {
   const kit = makeKit();
   const { group, obstacles, surfaces, point, overhead, batches, shapes, patterns } = kit;
+  const weatherTextures = new Set<THREE.Texture>();
+  const weather = weatherSurfaces(weatherTextures, true);
+  weather([surfaces.paper, surfaces.blocks, surfaces.concrete], 1, 0);
+  weather([surfaces.oak, surfaces.tile, surfaces.blinds], 0.85, 0);
+  weather([surfaces.rug, surfaces.plain], 0.58, 0);
+  weather([surfaces.iron], 0.78, 0.86);
   shell(kit);
   livingRoom(kit);
   kitchen(kit);
@@ -160,6 +168,7 @@ export function createAmmonsInteriorModel() {
       Object.values(shapes).forEach(shape => shape.dispose());
       Object.values(surfaces).forEach(surface => surface.dispose());
       Object.values(patterns).forEach(texture => texture?.dispose());
+      weatherTextures.forEach(texture => texture.dispose());
       group.clear();
     },
   };

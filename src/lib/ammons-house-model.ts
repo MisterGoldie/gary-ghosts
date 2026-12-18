@@ -1,60 +1,7 @@
 import * as THREE from "three";
+import { weatherSurfaces } from "./ammons-weather";
 
 type Point = [number, number, number];
-
-// One repeatable noise field keeps rain streaks continuous across instanced boards.
-function weatherExterior(textures: Set<THREE.Texture>) {
-  const pixels = new Uint8Array(256 * 256);
-  let seed = 3860;
-  for (let i = 0; i < pixels.length; i++) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    pixels[i] = seed >>> 24;
-  }
-  const noise = new THREE.DataTexture(pixels, 256, 256, THREE.RedFormat);
-  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
-  noise.generateMipmaps = true;
-  noise.minFilter = THREE.LinearMipmapLinearFilter;
-  noise.magFilter = THREE.LinearFilter;
-  noise.needsUpdate = true;
-  textures.add(noise);
-
-  return (materials: THREE.MeshStandardMaterial[], wear: number, rust: number) => {
-    for (const mat of materials) {
-      mat.onBeforeCompile = shader => {
-        shader.uniforms.weatherNoise = { value: noise };
-        shader.uniforms.weatherWear = { value: new THREE.Vector2(wear, rust) };
-        shader.vertexShader = "varying vec3 weatherPos;\n" + shader.vertexShader.replace(
-          "#include <project_vertex>", `#include <project_vertex>
-          vec4 weatherLocal = vec4(transformed, 1.0);
-          #ifdef USE_INSTANCING
-            weatherLocal = instanceMatrix * weatherLocal;
-          #endif
-          weatherPos = (modelMatrix * weatherLocal).xyz;`);
-        shader.fragmentShader = `
-          varying vec3 weatherPos;
-          uniform sampler2D weatherNoise;
-          uniform vec2 weatherWear;
-          float mottling(vec2 p) { return texture2D(weatherNoise, p / 256.0).r; }
-        ` + shader.fragmentShader.replace("#include <color_fragment>", `
-          #include <color_fragment>
-          vec3 p = weatherPos;
-          vec3 face = abs(cross(dFdx(p), dFdy(p)));
-          vec2 uv = face.y > max(face.x, face.z) ? p.xz : vec2(p.x + p.z, p.y);
-          float grain = mottling(uv * 106.0);
-          float stain = 0.46 * mottling(uv * 2.8) + 0.31 * mottling(uv * 9.0)
-                      + 0.15 * mottling(uv * 31.0) + 0.08 * grain;
-          float runoff = mottling(uv * vec2(42.0, 2.1)) * mottling(uv * vec2(11.0, 1.3));
-          float damp = 1.0 - smoothstep(0.42, 1.48, p.y + 0.55 * (stain - 0.5));
-          float dirt = smoothstep(0.35, 0.86, stain + 0.32 * runoff + 0.22 * damp);
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.27, 0.23, 0.16), dirt * weatherWear.x);
-          float oxide = smoothstep(0.49, 0.68, stain + 0.29 * runoff + 0.12 * (grain - 0.5));
-          vec3 corrosion = mix(vec3(0.085, 0.023, 0.008), vec3(0.48, 0.138, 0.032), grain);
-          diffuseColor.rgb = mix(diffuseColor.rgb, corrosion, oxide * weatherWear.y);
-        `);
-      };
-    }
-  };
-}
 
 /** An exterior interpretation of the reference photograph, not a surveyed replica. */
 export function createAmmonsHouseModel() {
@@ -101,7 +48,7 @@ export function createAmmonsHouseModel() {
     concrete: material("#aaa594"),
   };
 
-  const weather = weatherExterior(textures);
+  const weather = weatherSurfaces(textures);
   weather([palette.siding, palette.sidingLight, palette.sidingDark, palette.wood, palette.fence], 1, 0);
   weather([palette.frame, palette.trim], 0.88, 0.16);
   weather([palette.foundation, palette.stone], 1, 0.06);
