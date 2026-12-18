@@ -412,7 +412,9 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
     const z = topZ - (i + 0.5) * run;
     const y = -(i + 1) * rise;
     box(2.77, y - 0.037, z, 1.56, 0.074, run + 0.035, oak);
-    box(2.77, y + rise / 2, z + run / 2, 1.55, rise, 0.025, walnut);
+    // The first riser tucks under the floor finish instead of sharing its plane.
+    const riserHeight = rise - (i === 0 ? 0.01 : 0);
+    box(2.77, y + riserHeight / 2, z + run / 2, 1.55, riserHeight, 0.025, walnut);
     box(2.77, y, z - run / 2, 1.56, 0.012, 0.023, honey);
     if (i % 4 === 1) box(3.43, y + 0.87, z, 0.26, 0.06, 0.06, iron);
   }
@@ -423,7 +425,9 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
   halo(2.79, 0.02, -4.37, 1);
   function masonry(x: number, z: number, w: number, d: number) {
     block(x, z, w, d, true);
-    box(x, cellar / 2, z, w, -cellar, d, surfaces.blocks);
+    // End beneath the floor slab (-0.205), including below both open doorways.
+    const top = -0.21;
+    box(x, (cellar + top) / 2, z, w, top - cellar, d, surfaces.blocks);
   }
   box(0, cellar - 0.1, -0.8, 7.2, 0.2, 7.7, surfaces.concrete);
   for (const sign of [-1, 1]) masonry(sign * 3.63, -0.8, 0.16, 7.6);

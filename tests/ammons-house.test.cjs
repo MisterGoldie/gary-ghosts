@@ -176,6 +176,22 @@ test("the 3D house requires a connected wallet with a verified OG or V2 balance"
   assert.equal(hasAmmonsHouseAccess(true, [1n, undefined]), true);
 });
 
+test("living-room entrance and stair landing have a single exposed floor surface", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  model.group.updateMatrixWorld(true);
+  const meshes = [];
+  model.group.traverse(object => { if (object.isMesh) meshes.push(object); });
+  for (const [x, z] of [[-0.76, 3.08], [2.71, -1.0], [2.71, -1.045]]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 0.3, z), new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObjects(meshes, false);
+    const exposed = hits.filter(hit => Math.abs(hit.point.y) < 0.001);
+    assert.equal(exposed.length, 1, `floor at ${x}, ${z} must not share its surface with masonry or a stair riser`);
+    assert.equal(exposed[0].object.geometry.type, "PlaneGeometry");
+    assert.ok(hits.every(hit => hit === exposed[0] || hit.point.y <= -0.004), "supporting geometry stays below the floor finish");
+  }
+});
+
 test("room shortcuts land on clear floor and a visitor can walk through both main-floor openings", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
