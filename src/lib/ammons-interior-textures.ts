@@ -176,36 +176,6 @@ const landscape: Paint = (ctx, random) => {
   }
 };
 
-const painting: Paint = (ctx, random) => {
-  landscape(ctx, random);
-  ctx.fillStyle = "#fff7d0";
-  ctx.beginPath();
-  ctx.arc(338, 129, 65, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#1a2026";
-  ctx.beginPath();
-  ctx.moveTo(92, 282);
-  ctx.lineTo(213, 154);
-  ctx.lineTo(366, 191);
-  ctx.lineTo(431, 279);
-  ctx.lineTo(390, 279);
-  ctx.lineTo(390, 401);
-  ctx.lineTo(126, 401);
-  ctx.lineTo(126, 282);
-  ctx.fill();
-  ctx.fillRect(311, 132, 24, 103);
-  ctx.fillRect(308, 128, 30, 8);
-  ctx.fillStyle = "#070c10";
-  ctx.fillRect(143, 291, 152, 89);
-  ctx.fillRect(100, 280, 231, 15);
-  ctx.fillRect(184, 225, 40, 47);
-  for (let i = 0; i < 5; i++) {
-    ctx.fillStyle = i === 3 ? "#ffe096" : "#565656";
-    ctx.fillRect(154 + i * 29, 306, 20, 32);
-  }
-  fadeEdges(ctx);
-};
-
 const concrete: Paint = (ctx, random) => {
   ctx.fillStyle = "#847967";
   ctx.fillRect(0, 0, 512, 512);
@@ -248,7 +218,7 @@ function masonry(tile: boolean): Paint {
 export function interiorPatterns() {
   return {
     wallpaper: paint(wallpaper), wood: paint(wood), rug: paint(rug, 36),
-    landscape: paint(landscape, 10), painting: paint(painting, 33), concrete: paint(concrete, 37),
+    landscape: paint(landscape, 10), concrete: paint(concrete, 37),
     tile: paint(masonry(true)), brick: paint(masonry(false), 32),
     spot: paint(ctx => {
       const gradient = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);

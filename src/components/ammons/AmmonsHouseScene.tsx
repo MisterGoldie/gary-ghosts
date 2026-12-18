@@ -2,6 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { houseHotspots, type HouseSceneProps } from "@/lib/ammons-house";
@@ -142,6 +143,7 @@ function Exterior(props: HouseSceneProps) {
 }
 
 export default function AmmonsHouseScene(props: HouseSceneProps) {
+  preload("/livingroom.webp", { as: "image", crossOrigin: "anonymous" });
   return (
     <Canvas
       shadows

@@ -20,8 +20,19 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();
-    setModel(interior);
-    return () => interior.dispose();
+    let disposed = false;
+    const texture = new TextureLoader().load("/livingroom.webp", art => {
+      if (disposed) return;
+      interior.setPainting(art);
+      setModel(interior);
+    }, undefined, () => {
+      if (!disposed) setModel(interior);
+    });
+    return () => {
+      disposed = true;
+      texture.dispose();
+      interior.dispose();
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -41,20 +52,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     model?.setNight(night);
     invalidate();
   }, [model, night, invalidate]);
-
-  useEffect(() => {
-    if (!model) return;
-    let disposed = false;
-    const texture = new TextureLoader().load("/livingroom.webp", art => {
-      if (disposed) return;
-      model.setPainting(art);
-      invalidate();
-    });
-    return () => {
-      disposed = true;
-      texture.dispose();
-    };
-  }, [model, invalidate]);
 
   useEffect(() => {
     if (!model) return;

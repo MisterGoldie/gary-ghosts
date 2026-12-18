@@ -23,7 +23,7 @@ function makeKit() {
     rug: new THREE.MeshLambertMaterial({ map: patterns.rug }),
     blocks: new THREE.MeshLambertMaterial({ map: patterns.brick }),
     tile: new THREE.MeshLambertMaterial({ map: patterns.tile }),
-    painting: new THREE.MeshLambertMaterial({ map: patterns.painting, color: "#dec68f" }),
+    painting: new THREE.MeshLambertMaterial({ color: walnut }),
     concrete: new THREE.MeshLambertMaterial({ map: patterns.concrete }),
     glass: new THREE.MeshBasicMaterial({ map: patterns.landscape }),
     blinds: new THREE.MeshLambertMaterial({ color: "#c9b77f" }),
