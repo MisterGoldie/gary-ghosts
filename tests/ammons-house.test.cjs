@@ -170,4 +170,88 @@ test("indoor rendering batches props, changes with daylight and disposes its res
   const resources = new Set(meshes.flatMap(mesh => [mesh, mesh.material, mesh.geometry]));
   const disposed = new Set();
   for (const resource of resources) resource.addEventListener("dispose", () => disposed.add(resource));
-  model.dispose()
+  model.dispose();
+  assert.equal(disposed.size, resources.size);
+  assert.equal(model.group.children.length, 0);
+});
+
+test("the ghost's full patrol fits through the doorways, along the stairs and around the furniture", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const first = patrolPosition("living", 0, new THREE.Vector3());
+  const prev = first.clone(), p = new THREE.Vector3();
+  const visited = new Set();
+  for (let i = 1; i <= 10000; i++) {
+    patrolPosition("living", circuitDuration * i / 10000, p);
+    assert.ok(p.distanceTo(prev) < 0.02, "no teleport between rooms or on the return trip");
+    const pose = { x: p.x, z: p.z, downstairs: p.y === stairs.floor };
+    visited.add(currentRoom(pose));
+    assert.ok(Math.abs(floorHeight(pose) - p.y) < 0.001);
+    for (const o of model.obstacles) {
+      if (o.downstairs !== pose.downstairs) continue;
+      const dx = Math.max(0, o.left - p.x, p.x - o.right);
+      const dz = Math.max(0, o.back - p.z, p.z - o.front);
+      assert.ok(Math.hypot(dx, dz) > 0.33, "leave room for the flared collar");
+    }
+    prev.copy(p);
+  }
+  assert.ok(p.distanceTo(first) < 0.001);
+  assert.deepEqual(visited, new Set(Object.keys(rooms)));
+});
+
+test("every shortcut shows the ghost ahead of the viewer and reduced motion stops the patrol", t => {
+  const ghost = createHouseGhost(new THREE.Texture());
+  t.after(() => ghost.dispose());
+  const eye = new THREE.Vector3();
+  for (const name of Object.keys(rooms)) {
+    const pose = atRoom(name);
+    eye.set(pose.x, floorHeight(pose) + 1.51, pose.z);
+    ghost.visit(name);
+    ghost.update(0, eye, true);
+    const p = ghost.group.position.clone();
+    const direction = new THREE.Vector3(p.x - pose.x, 0, p.z - pose.z).normalize();
+    assert.ok(direction.dot(new THREE.Vector3(Math.sin(pose.yaw), 0, -Math.cos(pose.yaw))) > 0.97, name);
+    const cloth = ghost.group.getObjectByName("Tattered robe");
+    const rest = cloth.morphTargetInfluences.slice();
+    for (let i = 0; i < 45; i++) ghost.update(0.1, eye, true);
+    assert.ok(p.equals(ghost.group.position));
+    assert.deepEqual(cloth.morphTargetInfluences, rest);
+    for (let i = 0; i < 45; i++) ghost.update(0.1, eye, false);
+    assert.ok(p.distanceTo(ghost.group.position) > 0.1, name);
+    assert.notDeepEqual(cloth.morphTargetInfluences, rest);
+    eye.copy(ghost.group.position);
+    eye.y += 1.51;
+    ghost.update(0, eye, false);
+    assert.equal(ghost.group.visible, false, "hide before the camera goes inside the mesh");
+  }
+});
+
+test("the textured ghost has depth, bounded geometry and releases its GPU resources", () => {
+  const art = new THREE.Texture();
+  const ghost = createHouseGhost(art);
+  const resources = new Set();
+  let triangles = 0;
+  ghost.group.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    resources.add(mesh.geometry);
+    resources.add(mesh.material);
+    if (mesh.material.map && mesh.material.map !== art) resources.add(mesh.material.map);
+    triangles += mesh.geometry.index.count / 3;
+    for (const attribute of Object.values(mesh.geometry.attributes)) {
+      assert.ok(attribute.array.every(Number.isFinite));
+    }
+  });
+  for (const name of ["Tattered robe", "Pleated collar", "Recessed hood"]) {
+    const part = ghost.group.getObjectByName(name);
+    assert.equal(part.material.map, art);
+    const bounds = new THREE.Box3().setFromObject(part, true);
+    assert.ok(bounds.max.z - bounds.min.z > 0.12, name);
+  }
+  assert.ok(triangles < 35000);
+  const disposed = new Set();
+  for (const resource of resources) resource.addEventListener("dispose", () => disposed.add(resource));
+  ghost.dispose();
+  art.dispose();
+  assert.equal(disposed.size, resources.size);
+  assert.equal(ghost.group.children.length, 0);
+});
