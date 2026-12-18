@@ -130,8 +130,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       (dx, dy) => {
         const speed = 2.4 / Math.max(320, canvas.clientHeight);
         const pose = walker.current;
-        pose.yaw -= dx * speed;
-        pose.pitch = MathUtils.clamp(pose.pitch + dy * speed, -1.25, 1.25);
+        pose.yaw += dx * speed;
+        pose.pitch = MathUtils.clamp(pose.pitch - dy * speed, -1.25, 1.25);
         invalidate();
       },
       onBookClick,
