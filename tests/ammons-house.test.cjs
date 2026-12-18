@@ -31,6 +31,16 @@ test("the house has finite exterior geometry contained within its street base", 
   model.dispose();
 });
 
+test("the roadside sign displays both street names outside the house", () => {
+  const model = createAmmonsHouseModel();
+  for (const name of ["Carolina St street sign", "E 39th Ave street sign"]) {
+    const sign = model.group.getObjectByName(name);
+    assert.ok(sign);
+    assert.ok(sign.position.x > 2.7 && sign.position.z > 3.8);
+  }
+  model.dispose();
+});
+
 test("repeated siding, window frames, trees and fence boards share a bounded number of draw calls", () => {
   const model = createAmmonsHouseModel();
   let drawCalls = 0, instances = 0;

@@ -220,6 +220,40 @@ export function createAmmonsHouseModel() {
     }
   }
 
+  const streetSignPosition: Point = [5.15, 0, 5.45];
+  box("Street sign post", [streetSignPosition[0], 1.38, streetSignPosition[2]], [0.09, 2.45, 0.09], palette.metal);
+  function streetSign(name: string, label: string, y: number, rotation: number) {
+    let map: THREE.CanvasTexture | undefined;
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 96;
+      const context = canvas.getContext("2d");
+      if (context) {
+        context.fillStyle = "#285c49";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.strokeStyle = "#e7e6d3";
+        context.lineWidth = 6;
+        context.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+        context.fillStyle = "#ffffff";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.font = "bold 37px sans-serif";
+        context.fillText(label, canvas.width / 2, canvas.height / 2);
+        map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        textures.add(map);
+      }
+    }
+    const signMaterial = material("#285c49", map ? { map } : {});
+    const sign = mesh(name, new THREE.PlaneGeometry(1.7, 0.32), signMaterial,
+      [streetSignPosition[0], y, streetSignPosition[2]]);
+    sign.rotation.y = rotation;
+    sign.castShadow = false;
+  }
+  streetSign("Carolina St street sign", "CAROLINA ST", 2.12, 0);
+  streetSign("E 39th Ave street sign", "E 39TH AVE", 2.55, Math.PI / 2);
+
   for (const side of [-1, 1]) {
     for (let index = 0; index < 18; index++) {
       const z = -5.8 + index * 0.34;
