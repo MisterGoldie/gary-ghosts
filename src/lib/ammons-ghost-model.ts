@@ -1,20 +1,25 @@
 import * as THREE from "three";
 
-// Model in the drawing's coordinates so the ink follows the cloth. +Z faces
-// the viewer, and the model's local origin is under the longest tatter.
-const width = 1000, height = 2972, hem = 2880, neck = 855;
+// Positions use the original drawing's scale with +Z facing forward.
+// Each band in ammons-ghost.webp unwraps a full turn with its seam at the back.
+const hem = 2880, neck = 855;
 const metresPerPixel = 0.000668;
 const { sin, cos, PI } = Math;
 const { lerp, smoothstep } = THREE.MathUtils;
-type Vertex = [x: number, y: number, z: number, u?: number, v?: number];
+type Vertex = [x: number, y: number, z: number];
 
-function surface(cols: number, rows: number, sample: (u: number, v: number) => Vertex, pivot = hem) {
+function surface(
+  cols: number, rows: number, top: number, bottom: number,
+  sample: (angle: number, v: number) => Vertex, pivot = hem,
+) {
   const positions = [], uv = [], indices = [];
   for (let j = 0; j <= rows; j++) {
     for (let i = 0; i <= cols; i++) {
-      const [x, y, z, s = x, t = y] = sample(i / cols, j / rows);
+      const u = i / cols, v = j / rows;
+      const [x, y, z] = sample((2 * u - 1) * PI, v);
       positions.push(x - 500, pivot - y, z);
-      uv.push(s / width, 1 - t / height);
+      // Leave a gutter around each island for linear filtering and mipmaps.
+      uv.push(lerp(16, 1776, u) / 1792, 1 - lerp(top, bottom, v) / 3072);
       if (j < rows && i < cols) {
         const a = j * (cols + 1) + i, b = a + cols + 1;
         indices.push(a, b, a + 1, b, b + 1, a + 1);
@@ -26,30 +31,41 @@ function surface(cols: number, rows: number, sample: (u: number, v: number) => V
   mesh.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   mesh.setIndex(indices);
   mesh.computeVertexNormals();
+
+  // The two ends of the UV seam share a position and a lighting normal.
+  const normals = mesh.getAttribute("normal");
+  const normal = new THREE.Vector3(), other = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i += cols + 1) {
+    normal.fromBufferAttribute(normals, i).add(other.fromBufferAttribute(normals, i + cols)).normalize();
+    normals.setXYZ(i, normal.x, normal.y, normal.z);
+    normals.setXYZ(i + cols, normal.x, normal.y, normal.z);
+  }
   return mesh;
 }
 
 // Horizontal sections of the cowl, from the crown to the folded chin.
 // Each row is [height in artwork, left edge, opening left/right, right edge, depth].
 const cowl = [
-  [300, 329, 479, 479, 659, 235], [315, 319, 453, 510, 660, 244],
-  [345, 297, 419, 546, 670, 255], [390, 271, 383, 577, 693, 273],
-  [450, 247, 334, 623, 717, 289], [525, 218, 279, 679, 748, 300],
-  [585, 196, 248, 720, 779, 304], [630, 180, 235, 748, 795, 300],
-  [670, 176, 230, 751, 805, 293], [720, 182, 235, 714, 790, 280],
-  [750, 193, 255, 675, 757, 271], [780, 220, 300, 628, 721, 263],
-  [810, 277, 372, 582, 673, 255], [840, 325, 442, 549, 630, 240],
-  [875, 380, 505, 505, 594, 213], [906, 415, 500, 500, 564, 186],
+  [300, 329, 479, 479, 659, 275], [315, 319, 453, 510, 660, 286],
+  [345, 297, 419, 546, 670, 298], [390, 271, 383, 577, 693, 319],
+  [450, 247, 334, 623, 717, 338], [525, 218, 279, 679, 748, 351],
+  [585, 196, 248, 720, 779, 356], [630, 180, 235, 748, 795, 351],
+  [670, 176, 230, 751, 805, 343], [720, 182, 235, 714, 790, 328],
+  [750, 193, 255, 675, 757, 317], [780, 220, 300, 628, 721, 308],
+  [810, 277, 372, 582, 673, 298], [840, 325, 442, 549, 630, 281],
+  [875, 380, 505, 505, 594, 249], [906, 415, 500, 500, 564, 218],
 ];
 
-// Rotating cross-sections carry the peak up, over and down the right side.
+// The tapered tip falls to the right and curls behind the head. Each section
+// gives the two ends of the crossbar in XY, depth radius, Z offset and tilt.
 const hook = [
-  [329, 300, 659, 300, 235], [359, 262, 652, 271, 218],
-  [402, 217, 657, 244, 186], [463, 171, 673, 231, 143],
-  [533, 138, 688, 222, 109], [603, 124, 699, 221, 82],
-  [650, 123, 709, 224, 63], [695, 141, 719, 231, 46],
-  [735, 184, 733, 243, 31], [761, 238, 751, 260, 17],
-  [778, 293, 778, 293, 0],
+  [329, 300, 659, 300, 275, 0, 0], [359, 262, 652, 271, 253, -21, -8],
+  [402, 217, 657, 244, 211, -57, -18], [463, 171, 673, 231, 159, -108, -34],
+  [533, 138, 688, 222, 104, -176, -39], [598, 130, 700, 223, 48, -236, -35],
+  [646, 154, 715, 246, 12, -296, -36], [686, 197, 739, 265, -3, -352, -33],
+  [723, 243, 757, 296, -6, -404, -29], [749, 285, 771, 324, -4, -453, -23],
+  [766, 308, 781, 338, 1, -497, -15], [776, 315, 785, 334, 6, -531, -11],
+  [781, 301, 786, 316, 7, -562, -6], [782, 278, 782, 278, 0, -586, 0],
 ];
 
 function section(profile: number[][], t: number) {
@@ -58,42 +74,45 @@ function section(profile: number[][], t: number) {
   return profile[i].map((value, k) => lerp(value, profile[i + 1][k], row - i));
 }
 
-function hood(front: boolean) {
-  return surface(64, 60, (u, v) => {
-    const [y, left, openLeft, openRight, right, depth] = section(cowl, v);
-    const x = lerp(left, right, u);
-    const round = Math.sqrt(4 * u * (1 - u));
-    // Sample inked fabric for the back, keeping eyes only inside the opening.
-    if (!front) return [x, y, -depth * round, lerp(300, 740, u), 1220 + v * 850];
-    const distance = Math.min(x - openLeft, openRight - x);
-    const opening = smoothstep(openRight - openLeft, 0, 240);
-    const rim = lerp(round, Math.pow(round, 0.48), opening);
-    const recess = smoothstep(distance, -6, 33) * opening;
-    const eye = Math.min(Math.hypot(x - 382, y - 579), Math.hypot(x - 573, y - 574));
-    const face = 122 + 38 * round + 22 * (1 - smoothstep(eye, 2, 51));
-    const fold = 8 * sin(18 * u + v * 3) * opening * round;
-    return [x, y, lerp(depth * rim + fold, face, recess)];
-  }, neck);
+function hoodPoint(a: number, v: number): Vertex {
+  const [y, left, openLeft, openRight, right, radius] = section(cowl, v);
+  const x = lerp(left, right, (sin(a) + 1) / 2);
+  const round = cos(a);
+  const folds = 8 * sin(9 * a + v * 3) * sin(PI * v);
+  if (round <= 0) return [x, y, (radius + folds) * round];
+
+  // Wrap the opening around the cheek. The lip stands proud of the dark
+  // interior so it still frames one eye when viewed from either side.
+  const half = (openRight - openLeft) / 2;
+  const distance = Math.abs(x - (openRight + openLeft) / 2);
+  const edgeX = x < (openRight + openLeft) / 2 ? openLeft : openRight;
+  const edgeCos = Math.sqrt(1 - ((2 * edgeX - left - right) / (right - left)) ** 2);
+  const sideDepth = radius * (1 - 0.6 * smoothstep(half, 40, 220));
+  const lip = sideDepth * edgeCos;
+  const outside = (sideDepth + folds) * round;
+  const curve = lerp(radius, lip, Math.pow(Math.min(1, distance / Math.max(1, half)), 1.55));
+  // Keep the fabric around the eyes at a steady slope as the opening widens.
+  const dx = Math.abs(x - 478);
+  const cheek = 256 - 0.74 * (dx - 96) + 46 * (1 - smoothstep(dx, 0, 73));
+  const weight = (1 - smoothstep(Math.abs(y - 575), 51, 121)) * smoothstep(half - distance, 8, 85);
+  const inside = lerp(curve, cheek, weight);
+  const z = lerp(outside, inside - 14, smoothstep(half - distance, -3, 13));
+  return [x, y, lerp(radius * round, z, smoothstep(half, 0, 115))];
 }
 
-function hoodTip(front: boolean) {
-  return surface(64, 20, (u, v) => {
-    const [left, ly, right, ry, depth] = section(hook, 1 - v);
-    return [lerp(left, right, u), lerp(ly, ry, u), (front ? 1 : -1) * depth * Math.sqrt(4 * u * (1 - u))];
-  }, neck);
+function tipPoint(a: number, v: number): Vertex {
+  const [left, ly, right, ry, depth, offset, tilt] = section(hook, 1 - v);
+  const u = (sin(a) + 1) / 2;
+  return [lerp(left, right, u), lerp(ly, ry, u) + tilt * cos(a), offset + depth * cos(a)];
 }
 
-function ruff() {
-  return surface(120, 12, (u, v) => {
-    const angle = (u * 2 - 1) * PI;
-    const pleat = cos(11 * angle) + 0.33 * cos(17 * angle + 0.6);
-    const ridge = sin(v * PI);
-    const radius = lerp(227, 438, v * v) + 42 * ridge + v * 12 * pleat;
-    const x = 491 + radius * sin(angle);
-    const y = lerp(766, 929, v) + 108 * Math.max(0, cos(angle)) + v * (27 * pleat + 17 * cos(6 * angle));
-    const z = (246 + 123 * v + 29 * ridge + v * 23 * pleat) * cos(angle);
-    return [x, y, z];
-  });
+function collarPoint(a: number, v: number): Vertex {
+  const pleat = cos(11 * a) + 0.33 * cos(17 * a + 0.6);
+  const ridge = sin(v * PI);
+  const radius = lerp(162, 431, v * v) + 86 * ridge + v * 15 * pleat;
+  const y = lerp(705, 945, v) + 106 * Math.max(0, cos(a)) + v * (26 * pleat + 16 * cos(6 * a));
+  const depth = lerp(180, 399, v) + 51 * ridge + v * 22 * pleat;
+  return [491 + radius * sin(a), y, depth * cos(a)];
 }
 
 const tatters = [
@@ -103,26 +122,26 @@ const tatters = [
   [0.86, 2464], [0.912, 2516], [1, 2601],
 ];
 
+function robePoint(a: number, v: number): Vertex {
+  const side = (sin(a) + 1) / 2;
+  const i = tatters.findIndex(([t]) => t >= side);
+  const [start, y0] = tatters[Math.max(0, i - 1)];
+  const [end, y1] = tatters[i];
+  const cut = end === start ? y1 : lerp(y0, y1, (side - start) / (end - start));
+  const rear = 2450 + 122 * sin(9 * a) + 97 * cos(5 * a);
+  const edge = lerp(rear, cut, smoothstep(cos(a), -0.38, 0.33));
+  const y = lerp(838, 2130, Math.min(1, v * 1.5)) + Math.max(0, v * 3 - 2) * (edge - 2130);
+  const pleat = 18 * sin(9 * a + 0.72 * v) + 9 * cos(15 * a - v);
+  const flare = smoothstep(y, 1380, 2700);
+  const shoulder = smoothstep(y, 838, 1000);
+  const radius = (228 + 48 * flare + 17 * (1 - v) + pleat) * lerp(0.48, 1, shoulder);
+  const x = 520 + 16 * flare + radius * sin(a);
+  const z = (radius * 1.19 + pleat * 0.38) * cos(a);
+  return [x, y, z];
+}
+
 function robe() {
-  const cloth = surface(152, 24, (u, v) => {
-    const a = (2 * u - 1) * PI;
-    const side = (sin(a) + 1) / 2;
-    const i = tatters.findIndex(([t]) => t >= side);
-    const [start, y0] = tatters[Math.max(0, i - 1)];
-    const [end, y1] = tatters[i];
-    const cut = end === start ? y1 : lerp(y0, y1, (side - start) / (end - start));
-    const back = cos(a) < 0;
-    const edge = back ? 2450 + 122 * sin(9 * a) + 97 * cos(5 * a) : cut;
-    const y = lerp(924, 2130, Math.min(1, v * 1.5)) + Math.max(0, v * 3 - 2) * (edge - 2130);
-    const pleat = 18 * sin(9 * a + 0.72 * v) + 9 * cos(15 * a - v);
-    const flare = smoothstep(y, 1380, 2700);
-    const radius = 228 + 48 * flare + 17 * (1 - v) + pleat;
-    const x = 520 + 16 * flare + radius * sin(a);
-    const z = (radius * 0.84 + pleat * 0.38) * cos(a);
-    const uvLeft = lerp(284, 250, flare);
-    const uvRight = lerp(755, 835, flare);
-    return [x, y, z, lerp(uvLeft, uvRight, side), back ? lerp(1140, 2180, v) : y];
-  });
+  const cloth = surface(152, 30, 1392, 3056, robePoint);
 
   // A travelling wave, pinned at the shoulders. Morph targets keep the motion
   // on the GPU without allocating or uploading fresh vertices every frame.
@@ -131,7 +150,7 @@ function robe() {
   cloth.morphAttributes.position = [0, PI / 2].map(phase => {
     const offsets = [];
     for (let i = 0; i < rest.count; i++) {
-      const t = 1 - rest.getY(i) / 1956;
+      const t = 1 - rest.getY(i) / (hem - 838);
       const wave = phase + t * 4 + rest.getX(i) * 0.004;
       offsets.push(85 * t * t * sin(wave), 24 * t * t * cos(wave), 93 * t * t * cos(wave));
     }
@@ -164,27 +183,28 @@ export function createGhostModel(art: THREE.Texture) {
   const radial = falloffTexture();
   const fabric = new THREE.MeshLambertMaterial({
     map: art, emissiveMap: art, emissive: "#ffffff", emissiveIntensity: 1.05,
-    side: THREE.DoubleSide, color: "#b8b6c2", toneMapped: false, alphaTest: 0.12,
+    side: THREE.DoubleSide, color: "#b8b6c2", toneMapped: false,
   });
-  const lining = fabric.clone();
-  lining.emissiveIntensity = 0.64;
   const cloth = new THREE.Mesh(robe(), fabric);
   cloth.name = "Tattered robe";
-  const collar = new THREE.Mesh(ruff(), fabric);
+  const collar = new THREE.Mesh(surface(120, 16, 1072, 1360, collarPoint), fabric);
   collar.name = "Pleated collar";
   body.add(cloth, collar);
-  const face = new THREE.Mesh(hood(true), fabric);
+  const face = new THREE.Mesh(surface(128, 60, 400, 1040, hoodPoint, neck), fabric);
   face.name = "Recessed hood";
-  head.add(face, new THREE.Mesh(hood(false), lining), new THREE.Mesh(hoodTip(true), fabric), new THREE.Mesh(hoodTip(false), lining));
+  const tip = new THREE.Mesh(surface(128, 20, 16, 368, tipPoint, neck), fabric);
+  tip.name = "Curled hood tip";
+  head.add(face, tip);
 
   const glow = new THREE.MeshBasicMaterial({
     map: radial, color: "#ff1610", transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, toneMapped: false,
   });
-  const halo = new THREE.PlaneGeometry(201, 211);
+  const halo = new THREE.PlaneGeometry(190, 181);
   for (const [x, y] of [[382, 579], [573, 574]]) {
     const eye = new THREE.Mesh(halo, glow);
-    eye.position.set(x - 500, neck - y, 189);
+    eye.position.set(x - 500, neck - y, 248);
+    eye.rotation.y = x < 500 ? -0.64 : 0.64;
     head.add(eye);
   }
   const shadow = new THREE.MeshBasicMaterial({ map: radial, color: "#100c12", transparent: true, depthWrite: false });
@@ -207,18 +227,16 @@ export function createGhostModel(art: THREE.Texture) {
       cloth.morphTargetInfluences![1] = sin(time * 2.24);
       glow.opacity = opacity * (0.46 + 0.13 * sin(time * 2.15));
       shadow.opacity = onStairs ? 0 : opacity * (0.64 - 0.08 * bob);
-      for (const material of [fabric, lining]) {
-        material.opacity = opacity;
-        if (material.transparent !== (opacity < 1)) {
-          material.transparent = opacity < 1;
-          material.needsUpdate = true;
-        }
+      fabric.opacity = opacity;
+      if (fabric.transparent !== (opacity < 1)) {
+        fabric.transparent = opacity < 1;
+        fabric.needsUpdate = true;
       }
       group.visible = opacity > 0;
     },
     dispose() {
       geometries.forEach(geometry => geometry.dispose());
-      for (const material of [fabric, lining, shadow, glow]) material.dispose();
+      for (const material of [fabric, shadow, glow]) material.dispose();
       radial.dispose();
       group.clear();
     },

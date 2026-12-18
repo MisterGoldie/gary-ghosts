@@ -49,7 +49,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const view = new Frustum(), projection = new Matrix4();
     const bounds = new Box3();
-    const ghostSize = new Vector3(0.8, 2.12, 0.8);
+    // Include the curled hood tip when the ghost turns sideways at the edge of the view.
+    const ghostSize = new Vector3(0.96, 2.12, 0.96);
     let lastDraw = false;
     let previous = 0;
     function tick() {
@@ -85,7 +86,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     observer?.observe(gl.domElement);
     motion.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", schedule);
-    const texture = new TextureLoader().load("/ammons-ghost.webp", art => {
+    const texture = new TextureLoader().load("/ammons-ghost.webp?v=2", art => {
       if (disposed) return;
       const spirit = createHouseGhost(art);
       ghost.current = spirit;
