@@ -557,7 +557,42 @@ function kitchen({ box, round, part, furniture, halo, assembly: hinge, surfaces 
   };
 }
 
-function basement({ box, round, panel, part, block, furniture, halo, surfaces }: Kit) {
+function stairHandrail({ part, round }: Kit) {
+  const { topZ, bottomZ } = stairs;
+  const x = 3.34, height = 0.89, diameter = 0.073;
+  const run = topZ - bottomZ;
+  const slope = Math.atan2(run, -cellar);
+  const length = Math.hypot(cellar, run);
+  part("cylinder", honey, [x, height + cellar / 2, (topZ + bottomZ) / 2],
+    [diameter, length, diameter], [slope, 0, 0]);
+
+  // Rounded returns meet the door casing at the top and the brick at the foot.
+  for (const end of [0, 1]) {
+    const y = height + cellar * end, z = topZ - run * end;
+    const wall = end ? 3.55 : 3.4825;
+    part("ball", honey, [x, y, z], [diameter, diameter, diameter]);
+    round((x + wall) / 2, y, z, diameter, wall - x, honey, quarter);
+    round(wall - 0.009, y, z, 0.115, 0.026, iron, quarter);
+  }
+
+  // Offset each saddle along the rail's downward normal so the mounting arm
+  // stays entirely below the grip, even on this steep flight.
+  for (const fraction of [0.16, 0.5, 0.84]) {
+    const y = height + cellar * fraction, z = topZ - run * fraction;
+    const dy = -Math.sin(slope), dz = Math.cos(slope);
+    const armY = y + dy * 0.13, armZ = z + dz * 0.13;
+    round(3.54, armY, armZ, 0.135, 0.03, iron, quarter);
+    round(3.44, armY, armZ, 0.032, 0.2, iron, quarter);
+    part("ball", iron, [x, armY, armZ], [0.034, 0.034, 0.034]);
+    part("cylinder", iron, [x, y + dy * 0.088, z + dz * 0.088],
+      [0.032, 0.084, 0.032], [slope - quarter, 0, 0]);
+    part("box", iron, [x, y + dy * 0.041, z + dz * 0.041],
+      [0.053, 0.105, 0.018], [slope, 0, 0]);
+  }
+}
+
+function basement(kit: Kit) {
+  const { box, round, panel, part, block, furniture, halo, surfaces } = kit;
   const { wallX, topZ, bottomZ, steps } = stairs;
   // The basement floor is the landing after the last riser.
   const treads = steps - 1;
@@ -569,10 +604,6 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
     // Tuck each riser under the finish above so their top faces never overlap.
     const riserHeight = rise - 0.01;
     box(2.77, y + riserHeight / 2, riserZ, 1.55, riserHeight, 0.025, walnut);
-    if (i % 4 === 1) {
-      const bracketZ = topZ - (i + 0.5) * (topZ - bottomZ) / steps;
-      box(3.43, y + 0.87, bracketZ, 0.26, 0.06, 0.06, iron);
-    }
     if (i === treads) break;
     const z = riserZ - run / 2;
     box(2.77, y - 0.037, z, 1.56, 0.074, run + 0.035, oak);
@@ -582,15 +613,22 @@ function basement({ box, round, panel, part, block, furniture, halo, surfaces }:
       [2.77 + side * 0.095 + 0.045 * Math.sin(i), y + 0.002, z + 0.003],
       [0.098, run - 0.035, 1], [-quarter, -side * 0.12, 0]);
   }
-  part("cylinder", honey, [3.34, cellar / 2 + 0.78, (topZ + bottomZ) / 2],
-    [0.083, Math.hypot(cellar, topZ - bottomZ), 0.083], [Math.atan2(topZ - bottomZ, -cellar), 0, 0]);
+  stairHandrail(kit);
+  // The upstairs slab stops at the stairwell. Close its exposed depth on all
+  // three sides, including the header over the basement entrance.
+  const backZ = -4.6;
+  const midZ = (topZ + backZ) / 2;
+  for (const x of [wallX, 3.63]) {
+    box(x, -0.104, midZ, 0.186, 0.214, topZ - backZ, surfaces.oak);
+  }
+  box(2.77, -0.104, backZ - 0.08, 1.56, 0.214, 0.186, surfaces.oak);
   box(2.79, 0.02, -4.55, 0.33, 0.42, 0.09, iron);
   box(2.79, 0.02, -4.48, 0.21, 0.31, 0.09, surfaces.shade);
   halo(2.79, 0.02, -4.37, 1);
   function masonry(x: number, z: number, w: number, d: number) {
     block(x, z, w, d, true);
-    // End beneath the floor slab (-0.205), including below both open doorways.
-    const top = -0.21;
+    // Overlap the underside of the slab (-0.205) without reaching its finish.
+    const top = -0.204;
     box(x, (cellar + top) / 2, z, w, top - cellar, d, surfaces.blocks);
   }
   box(0, cellar - 0.1, -0.8, 7.2, 0.2, 7.7, surfaces.concrete);

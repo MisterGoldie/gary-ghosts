@@ -327,6 +327,21 @@ test("living-room entrance and stair landing have a single exposed floor surface
   }
 });
 
+test("the stairwell has continuous walls between the masonry and upper floor", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  model.group.updateMatrixWorld(true);
+  const walls = model.group.children.filter(item => item.geometry?.type === "BoxGeometry");
+  for (const y of [-0.22, -0.2, -0.1, -0.005, 0.01]) {
+    // Sightlines from the landing and partway up the flight.
+    for (const [x, z, dx, dz] of [[2.5, -4, 0, -1], [2.7, -4, 1, 0],
+      [2.7, -2.5, -1, 0], [2.7, -2.5, 1, 0], [2.7, -1.7, 1, 0]]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), 0, 0.9);
+      assert.ok(ray.intersectObjects(walls, false).length, `open seam at ${x}, ${y}, ${z} toward ${dx}, ${dz}`);
+    }
+  }
+});
+
 test("room shortcuts land on clear floor and a visitor can walk through both main-floor openings", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
