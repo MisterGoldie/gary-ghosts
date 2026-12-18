@@ -104,12 +104,12 @@ test("all three accessible story points use the existing sourced Ammons story ch
   }
 });
 
-test("the 3D house requires a connected wallet with a verified OG balance", () => {
-  assert.equal(hasAmmonsHouseAccess(false, 1n, false), false);
-  assert.equal(hasAmmonsHouseAccess(true, undefined, false), false);
-  assert.equal(hasAmmonsHouseAccess(true, 0n, false), false);
-  assert.equal(hasAmmonsHouseAccess(true, 1n, true), false);
-  assert.equal(hasAmmonsHouseAccess(true, 1n, false), true);
+test("the 3D house requires a connected wallet with a verified OG or V2 balance", () => {
+  assert.equal(hasAmmonsHouseAccess(false, [1n, undefined]), false);
+  assert.equal(hasAmmonsHouseAccess(true, [undefined, undefined]), false);
+  assert.equal(hasAmmonsHouseAccess(true, [0n, 0n]), false);
+  assert.equal(hasAmmonsHouseAccess(true, [0n, 1n]), true);
+  assert.equal(hasAmmonsHouseAccess(true, [1n, undefined]), true);
 });
 
 test("room shortcuts land on clear floor and a visitor can walk through both main-floor openings", t => {

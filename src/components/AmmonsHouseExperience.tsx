@@ -6,6 +6,7 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import { zeroAddress } from "viem";
 import { useConnection, useReadContract } from "wagmi";
 import { mainnet } from "wagmi/chains";
+import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
 import { hasAmmonsHouseAccess, houseHotspots, type HouseHotspotId, type HouseViewControls } from "@/lib/ammons-house";
@@ -13,7 +14,6 @@ import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-inter
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
 import { useHydrated } from "@/lib/useHydrated";
-import { WalletButton } from "./WalletButton";
 
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
   ssr: false,
@@ -49,8 +49,28 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       refetchOnWindowFocus: true,
     },
   });
-  const canAccess = hasAmmonsHouseAccess(Boolean(connectedWallet), ownership.data, ownership.isError);
-  const checkingOwnership = Boolean(connectedWallet && ownership.data === undefined && !ownership.isError);
+  const v2Ownership = useReadContract({
+    address: gen2Contract,
+    abi: ogGalleryAbi,
+    functionName: "balanceOf",
+    args: [connectedWallet ?? zeroAddress],
+    chainId: mainnet.id,
+    query: {
+      enabled: Boolean(connectedWallet) && gen2MintConfigured,
+      staleTime: 15_000,
+      refetchInterval: 15_000,
+      retry: 1,
+      refetchOnWindowFocus: true,
+    },
+  });
+  const ownershipChecks = [
+    { enabled: Boolean(connectedWallet), balance: ownership.data, error: ownership.isError },
+    { enabled: Boolean(connectedWallet) && gen2MintConfigured, balance: v2Ownership.data, error: v2Ownership.isError },
+  ];
+  const canAccess = hasAmmonsHouseAccess(Boolean(connectedWallet), ownershipChecks.map(check => check.balance));
+  const checkingOwnership = Boolean(connectedWallet && !canAccess && ownershipChecks.some(check => check.enabled && check.balance === undefined && !check.error));
+  const verificationError = Boolean(connectedWallet && !canAccess && !checkingOwnership && ownershipChecks.some(check => check.enabled && check.error));
+  const collectionLabel = gen2MintConfigured ? "OG or V2" : "OG";
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -252,24 +272,23 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                   <button type="button" className="ammons-enter" onClick={startScene}><HouseIcon />Explore in 3D</button>
                 </>
               ) : !connectedWallet ? (
-                <>
-                  <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. A connected wallet must own at least one OG Gary Ghost to explore in 3D.</p>
-                  <WalletButton className="ammons-enter" />
-                </>
+                <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. It must own at least one Gary Ghost from the {collectionLabel} collection to explore in 3D.</p>
               ) : checkingOwnership ? (
-                <p className="max-w-sm text-center text-sm" role="status">Checking OG Gary Ghost ownership on Ethereum mainnet…</p>
-              ) : ownership.isError ? (
+                <p className="max-w-sm text-center text-sm" role="status">
+                  Checking {gen2MintConfigured ? "OG and V2 Gary Ghost" : "OG Gary Ghost"} ownership on Ethereum mainnet…
+                </p>
+              ) : verificationError ? (
                 <>
-                  <p className="max-w-sm text-center text-sm" role="alert">Ownership could not be verified. Retry the check to access the 3D house.</p>
-                  <button type="button" className="ammons-enter" disabled={ownership.isFetching} onClick={() => void ownership.refetch()}>
-                    {ownership.isFetching ? "Checking…" : "Retry ownership check"}
+                  <p className="max-w-sm text-center text-sm" role="alert">Collection ownership could not be verified. Retry the check to access the 3D house.</p>
+                  <button type="button" className="ammons-enter" disabled={ownership.isFetching || v2Ownership.isFetching} onClick={() => {
+                    void ownership.refetch();
+                    if (gen2MintConfigured) void v2Ownership.refetch();
+                  }}>
+                    {ownership.isFetching || v2Ownership.isFetching ? "Checking…" : "Retry ownership check"}
                   </button>
                 </>
               ) : (
-                <>
-                  <p className="max-w-sm text-center text-sm" role="status">This wallet does not own an OG Gary Ghost. Connect a wallet that owns at least one to explore in 3D.</p>
-                  <WalletButton className="ammons-enter" />
-                </>
+                <p className="max-w-sm text-center text-sm" role="status">This wallet does not own a Gary Ghost from the {collectionLabel} collection. Connect a wallet that owns at least one to explore in 3D.</p>
               )}
             </div>
           </div>

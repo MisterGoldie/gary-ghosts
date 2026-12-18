@@ -596,7 +596,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: end;
+    justify-content: center;
     gap: 1.1rem;
     padding: 2rem 1.25rem;
     text-align: center;

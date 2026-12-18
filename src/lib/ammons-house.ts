@@ -7,8 +7,8 @@ export const houseHotspots = [
   { id: "legacy", number: "03", label: "What remains", section: 2, position: [3.35, 0.48, 3.6], normal: [0, 0, 1] },
 ] as const;
 
-export function hasAmmonsHouseAccess(walletConnected: boolean, balance: bigint | undefined, verificationFailed: boolean) {
-  return walletConnected && !verificationFailed && balance !== undefined && balance > 0n;
+export function hasAmmonsHouseAccess(walletConnected: boolean, balances: readonly (bigint | undefined)[]) {
+  return walletConnected && balances.some(balance => balance !== undefined && balance > 0n);
 }
 
 export type HouseHotspotId = (typeof houseHotspots)[number]["id"];
