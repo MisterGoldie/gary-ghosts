@@ -580,21 +580,33 @@ function wanderingGhost(t, seed) {
 test("random glides reach every room through clear passages and follow the stairs in both directions", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
-  const eye = new THREE.Vector3(0, 1.51, 2);
+  const eye = new THREE.Vector3(10, 1.51, 10); // Isolate hauntings from the close-up fade.
   for (const seed of [15, 77, 1566]) {
     const ghost = wanderingGhost(t, seed);
     const p = ghost.group.position, prev = p.clone();
     const visited = new Set();
     let climbed = false, descended = false;
+    const cloth = ghost.group.getObjectByName("Tattered robe");
+    let hidden = 0, returns = 0;
+    const roomAt = p => currentRoom({ x: p.x, z: p.z, downstairs: p.y === stairs.floor });
     for (let i = 0; i < 12000; i++) {
       const yaw = ghost.group.rotation.y;
+      const opacity = cloth.material.opacity;
       ghost.update(0.05, eye, false);
       assert.ok(Math.abs(ghost.group.rotation.y - yaw) < 0.104, "turn without snapping");
-      assert.ok(p.distanceTo(prev) < 0.094, "no teleport between rooms");
+      assert.ok(Math.abs(cloth.material.opacity - opacity) < 0.09, "fade without popping");
+      if (p.distanceTo(prev) >= 0.094) {
+        assert.ok(!ghost.group.visible && opacity === 0, "only relocate while fully hidden");
+        assert.ok(hidden >= 6 && hidden <= 17.1);
+        assert.notEqual(roomAt(p), roomAt(prev));
+        returns++;
+      } else {
+        climbed ||= p.y > prev.y;
+        descended ||= p.y < prev.y;
+      }
+      hidden = ghost.group.visible ? 0 : hidden + 0.05;
       const pose = { x: p.x, z: p.z, downstairs: p.y === stairs.floor };
-      visited.add(currentRoom(pose));
-      climbed ||= p.y > prev.y;
-      descended ||= p.y < prev.y;
+      if (ghost.group.visible) visited.add(currentRoom(pose));
       assert.ok(Math.abs(floorHeight(pose) - p.y) < 0.001);
       for (const o of model.obstacles) {
         if (o.downstairs !== pose.downstairs) continue;
@@ -604,6 +616,7 @@ test("random glides reach every room through clear passages and follow the stair
       }
       prev.copy(p);
     }
+    assert.ok(returns > 5);
     assert.ok(climbed && descended);
     assert.deepEqual(visited, new Set(Object.keys(rooms)));
   }

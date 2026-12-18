@@ -32,7 +32,7 @@ export function atRoom(room: Room): Walker {
 // Just over the threshold, facing the inner doorway rather than across the porch.
 export const frontDoorArrival: Walker = { x: -0.76, z: 4.22, yaw: 0, pitch: -0.1, downstairs: false };
 
-export function currentRoom({ x, z, downstairs }: Walker): Room {
+export function currentRoom({ x, z, downstairs }: Pick<Walker, "x" | "z" | "downstairs">): Room {
   if (downstairs || (x > stairs.wallX && z < stairs.topZ)) return "basement";
   if (z > 3) return "porch";
   return z < stairs.topZ ? "kitchen" : "living";

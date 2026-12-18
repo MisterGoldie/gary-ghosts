@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { stairs, type Room } from "./ammons-interior";
+import { currentRoom, stairs, type Room } from "./ammons-interior";
 import { createGhostModel } from "./ammons-ghost-model";
 
 const { Vector3, MathUtils } = THREE;
@@ -73,6 +73,23 @@ function createWanderer(group: THREE.Group, random: () => number) {
   let wait = between(1.25, 2.25);
   let path: THREE.CurvePath<THREE.Vector3> | undefined;
   let duration = 0, elapsed = 0;
+  let pace = 1, targetPace = 1, changePaceIn = 0;
+  let visibleFor = between(14, 32), hiddenFor = 0;
+  let fadeIn = 2, fadeOut = between(1.2, 2.4);
+
+  function relocate() {
+    // room is the destination, so use the actual position at disappearance.
+    const here = currentRoom({ x: position.x, z: position.z, downstairs: position.y === stairs.floor });
+    const choices = destinations.filter(name => name !== here);
+    room = choices[Math.floor(random() * choices.length)];
+    position.copy(pickSpot(room));
+    path = undefined;
+    wait = between(2, 4);
+    heading = between(-Math.PI, Math.PI);
+    visibleFor = between(22, 46);
+    fadeOut = between(1.2, 2.4);
+    fadeIn = 0;
+  }
 
   function depart() {
     let next = destinations[Math.floor(random() * destinations.length)];
@@ -84,20 +101,26 @@ function createWanderer(group: THREE.Group, random: () => number) {
     }
     const via = room === next ? [] : [...passage(room).reverse(), ...passage(next)];
     path = glide([position.clone(), ...via, spot]);
-    duration = path.getLength() / between(0.58, 0.91);
+    duration = path.getLength() / between(0.55, 0.96);
     // Start turning a little before lifting off toward the next spot.
     elapsed = -0.45;
     room = next;
   }
 
-  return function wander(step: number) {
+  function wander(step: number) {
     if (step === 0) return glance;
     if (!path) {
       wait -= step;
       if (wait <= 0) depart();
     }
     if (path) {
-      elapsed += step;
+      changePaceIn -= step;
+      if (changePaceIn <= 0) {
+        targetPace = random() < 0.18 ? 0.08 : between(0.62, 1.19);
+        changePaceIn = between(1.1, 3.8);
+      }
+      pace = MathUtils.damp(pace, targetPace, 3, step);
+      elapsed += step * pace;
       const progress = MathUtils.smoothstep(elapsed, 0, duration);
       path.getPoint(progress, position);
       // Keep the hem above the treads while rounding the two landings.
@@ -111,7 +134,7 @@ function createWanderer(group: THREE.Group, random: () => number) {
         heading = Math.atan2(ahead.x - position.x, ahead.z - position.z);
       } else {
         path = undefined;
-        wait = between(0.6, 3.4);
+        wait = between(0.3, 5);
         heading += between(-1.8, 1.8);
       }
     }
@@ -122,6 +145,19 @@ function createWanderer(group: THREE.Group, random: () => number) {
     group.rotation.y += MathUtils.clamp(turn * 4, -2.05, 2.05) * step;
     glance = MathUtils.damp(glance, MathUtils.clamp(turn, -0.43, 0.43), 4, step);
     return glance;
+  }
+
+  return function update(step: number) {
+    if (hiddenFor > 0) {
+      hiddenFor -= step;
+      if (hiddenFor <= 0) relocate();
+      return { glance, opacity: 0 };
+    }
+    visibleFor -= step;
+    fadeIn += step;
+    if (visibleFor <= 0) hiddenFor = between(6, 17);
+    const opacity = MathUtils.smootherstep(fadeIn, 0, 1.8) * MathUtils.smootherstep(visibleFor, 0, fadeOut);
+    return { glance: wander(step), opacity };
   };
 }
 
@@ -136,11 +172,11 @@ export function createHouseGhost(texture: THREE.Texture, random = Math.random) {
   function update(delta: number, eye: THREE.Vector3, reducedMotion: boolean) {
     const step = reducedMotion ? 0 : Math.min(delta, 0.12);
     elapsed += step;
-    const glance = wander(step);
+    const { glance, opacity } = wander(step);
     // The camera only controls the close-up fade to avoid clipping the mesh.
     const p = group.position;
     const distance = Math.hypot(eye.x - p.x, eye.z - p.z, eye.y - p.y - 1.51);
-    model.animate(elapsed, glance, MathUtils.smoothstep(distance, 0.47, 1.05), p.y < 0 && p.y > stairs.floor);
+    model.animate(elapsed, glance, opacity * MathUtils.smoothstep(distance, 0.47, 1.05), p.y < 0 && p.y > stairs.floor);
   }
   return { group, update, dispose: model.dispose };
 }
