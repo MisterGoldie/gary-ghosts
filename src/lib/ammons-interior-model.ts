@@ -17,7 +17,12 @@ function makeKit() {
   group.name = "Inside Carolina Street";
   const obstacles: Obstacle[] = [];
   const patterns = interiorPatterns();
+  const print = (map: THREE.Texture | null) => new THREE.MeshBasicMaterial({
+    map, color: "#100907", transparent: true, depthWrite: false, opacity: 0.92,
+  });
   const surfaces = {
+    leftFoot: print(patterns.leftFoot),
+    rightFoot: print(patterns.rightFoot),
     plain: new THREE.MeshLambertMaterial(),
     iron: new THREE.MeshLambertMaterial({ color: iron }),
     paper: new THREE.MeshLambertMaterial({ map: patterns.wallpaper }),
@@ -139,8 +144,28 @@ export function createAmmonsInteriorModel() {
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
+  let shown = true;
+  let hold = 4 + Math.random() * 6;
+  let fade = 0;
   return {
     group, obstacles,
+    updateFootprints(seconds: number) {
+      hold -= seconds;
+      if (hold > 0) return false;
+      fade = Math.min(1, fade + seconds / 1.3);
+      const eased = fade * fade * (3 - 2 * fade);
+      const opacity = 0.92 * (shown ? 1 - eased : eased);
+      for (const foot of [surfaces.leftFoot, surfaces.rightFoot]) {
+        foot.opacity = opacity;
+        foot.visible = opacity > 0;
+      }
+      if (fade === 1) {
+        shown = !shown;
+        hold = shown ? 4 + Math.random() * 6 : 2 + Math.random() * 4;
+        fade = 0;
+      }
+      return true;
+    },
     setPainting(texture: THREE.Texture) {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
@@ -421,18 +446,28 @@ function kitchen({ box, round, part, furniture, halo, surfaces }: Kit) {
 
 function basement({ box, round, panel, part, block, furniture, halo, surfaces }: Kit) {
   const { wallX, topZ, bottomZ, steps } = stairs;
-  const run = (topZ - bottomZ) / steps;
+  // The basement floor is the landing after the last riser.
+  const treads = steps - 1;
+  const run = (topZ - bottomZ) / treads;
   const rise = -cellar / steps;
-  // Stairwell is open to the kitchen level at one end and the cellar at the other.
   for (let i = 0; i < steps; i++) {
-    const z = topZ - (i + 0.5) * run;
+    const riserZ = topZ - i * run;
     const y = -(i + 1) * rise;
+    // Tuck each riser under the finish above so their top faces never overlap.
+    const riserHeight = rise - 0.01;
+    box(2.77, y + riserHeight / 2, riserZ, 1.55, riserHeight, 0.025, walnut);
+    if (i % 4 === 1) {
+      const bracketZ = topZ - (i + 0.5) * (topZ - bottomZ) / steps;
+      box(3.43, y + 0.87, bracketZ, 0.26, 0.06, 0.06, iron);
+    }
+    if (i === treads) break;
+    const z = riserZ - run / 2;
     box(2.77, y - 0.037, z, 1.56, 0.074, run + 0.035, oak);
-    // The first riser tucks under the floor finish instead of sharing its plane.
-    const riserHeight = rise - (i === 0 ? 0.01 : 0);
-    box(2.77, y + riserHeight / 2, z + run / 2, 1.55, riserHeight, 0.025, walnut);
-    box(2.77, y, z - run / 2, 1.56, 0.012, 0.023, honey);
-    if (i % 4 === 1) box(3.43, y + 0.87, z, 0.26, 0.06, 0.06, iron);
+    box(2.77, y, riserZ - run, 1.56, 0.012, 0.023, honey);
+    const side = i % 2 ? 1 : -1;
+    part("plane", side > 0 ? surfaces.rightFoot : surfaces.leftFoot,
+      [2.77 + side * 0.095 + 0.045 * Math.sin(i), y + 0.002, z + 0.003],
+      [0.098, run - 0.035, 1], [-quarter, -side * 0.12, 0]);
   }
   part("cylinder", honey, [3.34, cellar / 2 + 0.78, (topZ + bottomZ) / 2],
     [0.083, Math.hypot(cellar, topZ - bottomZ), 0.083], [Math.atan2(topZ - bottomZ, -cellar), 0, 0]);

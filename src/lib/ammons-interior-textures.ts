@@ -215,8 +215,31 @@ function masonry(tile: boolean): Paint {
   };
 }
 
+function footprint(mirror: boolean) {
+  return paint((ctx, random) => {
+    if (mirror) { ctx.translate(512, 0); ctx.scale(-1, 1); }
+    ctx.fillStyle = "#fff";
+    function pad(x: number, y: number, w: number, h: number, angle = 0) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, w, h, angle, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    pad(262, 408, 116, 78);
+    pad(158, 285, 57, 122, -0.35);
+    pad(230, 173, 169, 70, -0.16);
+    pad(362, 55, 55, 40);
+    for (let i = 0; i < 4; i++) pad(267 - 68 * i, 50 + i * 14, 34 - i * 3, 29 - i * 3);
+    ctx.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 3200; i++) {
+      ctx.globalAlpha = random() * 0.85;
+      pad(random() * 512, random() * 512, 1 + random() * 8, 1 + random() * 4);
+    }
+  }, 0);
+}
+
 export function interiorPatterns() {
   return {
+    leftFoot: footprint(false), rightFoot: footprint(true),
     wallpaper: paint(wallpaper), wood: paint(wood), rug: paint(rug, 36),
     landscape: paint(landscape, 10), concrete: paint(concrete, 37),
     tile: paint(masonry(true)), brick: paint(masonry(false), 32),

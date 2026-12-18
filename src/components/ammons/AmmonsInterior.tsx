@@ -6,7 +6,7 @@ import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Ve
 import { createInteriorGesture, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
-import { advance, atRoom, currentRoom, floorHeight, viewPitch, type WalkKey } from "@/lib/ammons-interior";
+import { advance, atRoom, currentRoom, floorHeight, stairs, viewPitch, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 
 export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onBookClick }: HouseSceneProps) {
@@ -61,19 +61,25 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const view = new Frustum(), projection = new Matrix4();
     const bounds = new Box3();
+    const trail = new Box3(new Vector3(2.55, stairs.floor, stairs.bottomZ), new Vector3(3, 0, stairs.topZ));
+    const updateFootprints = model.updateFootprints;
     // Include the curled hood tip when the ghost turns sideways at the edge of the view.
     const ghostSize = new Vector3(0.96, 2.12, 0.96);
     let lastDraw = false;
     let previous = 0;
     function tick() {
       const spirit = ghost.current;
-      if (!spirit) return;
       const now = performance.now();
-      spirit.update((now - previous) / 1000, camera.position, false);
+      const seconds = (now - previous) / 1000;
       previous = now;
+      const fading = updateFootprints(Math.min(seconds, 0.1));
+      if (!spirit && !fading) return;
       // Keep wandering even behind the viewer, but let the room sit idle
       // once the last visible frame has been cleared.
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      if (fading && view.intersectsBox(trail)) invalidate();
+      if (!spirit) return;
+      spirit.update(seconds, camera.position, false);
       bounds.setFromCenterAndSize(spirit.group.position, ghostSize);
       bounds.min.y += 1;
       bounds.max.y += 1;
@@ -85,7 +91,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       if (disposed) return;
       window.clearInterval(timer);
       reducedMotion.current = motion.matches;
-      if (ghost.current && inView && !document.hidden && !motion.matches) {
+      if (inView && !document.hidden && !motion.matches) {
         previous = performance.now();
         timer = window.setInterval(tick, 1000 / 30);
       }
@@ -98,6 +104,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     observer?.observe(gl.domElement);
     motion.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", schedule);
+    schedule();
     const texture = new TextureLoader().load("/ammons-ghost.webp?v=2", art => {
       if (disposed) return;
       const spirit = createHouseGhost(art);
