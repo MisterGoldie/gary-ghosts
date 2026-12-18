@@ -778,6 +778,23 @@ html[data-wallet-transition]::view-transition-new(root) {
   .ammons-hotspots { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
   .ammons-hotspots.is-ready { opacity: 1; }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .ammons-viewer :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-hotspots) {
+      transition: opacity 500ms ease;
+    }
+  }
+
+  .ammons-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .ammons-walk button:active))
+    :is(.ammons-scene-label, .ammons-door, .ammons-walk, .ammons-hotspots) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .ammons-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .ammons-walk button:active))
+    .ammons-hotspot {
+    pointer-events: none;
+  }
+
   .ammons-hotspot {
     position: absolute;
     visibility: hidden;

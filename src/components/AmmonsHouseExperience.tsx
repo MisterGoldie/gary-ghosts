@@ -96,6 +96,29 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const chapter = story.sections[active.section];
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const section = sectionRef.current;
+    if (!viewer || !section || !sceneActive || !sceneVisible || !ready) return;
+
+    let timer: number;
+    const reveal = () => {
+      viewer.dataset.controlsVisible = "true";
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        viewer.dataset.controlsVisible = "false";
+      }, 3000);
+    };
+    const events = ["pointermove", "pointerdown", "pointerup", "pointercancel",
+      "lostpointercapture", "wheel", "focusin", "keydown", "keyup"];
+    for (const event of events) section.addEventListener(event, reveal, true);
+    reveal();
+    return () => {
+      window.clearTimeout(timer);
+      for (const event of events) section.removeEventListener(event, reveal, true);
+      delete viewer.dataset.controlsVisible;
+    };
+  }, [sceneActive, sceneVisible, ready, inside, room]);
   const onReady = useCallback(() => setReady(true), []);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
@@ -378,6 +401,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (inside
           ? "Drag to look around. Hold the arrows to walk, use WASD or the arrow keys, or choose a room. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
+        {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>
       {soundError && <p role="status" className="mt-2 text-sm text-muted">{soundError}</p>}
