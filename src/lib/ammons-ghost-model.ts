@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 // Positions use the original drawing's scale with +Z facing forward.
 // Each band in ammons-ghost.webp unwraps a full turn with its seam at the back.
-const hem = 2880, neck = 855;
+const hem = 2880, neck = 855, faceDepth = 240;
 const metresPerPixel = 0.000668;
 const { sin, cos, PI } = Math;
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -81,23 +81,14 @@ function hoodPoint(a: number, v: number): Vertex {
   const folds = 8 * sin(9 * a + v * 3) * sin(PI * v);
   if (round <= 0) return [x, y, (radius + folds) * round];
 
-  // Wrap the opening around the cheek. The lip stands proud of the dark
-  // interior so it still frames one eye when viewed from either side.
-  const half = (openRight - openLeft) / 2;
-  const distance = Math.abs(x - (openRight + openLeft) / 2);
-  const edgeX = x < (openRight + openLeft) / 2 ? openLeft : openRight;
-  const edgeCos = Math.sqrt(1 - ((2 * edgeX - left - right) / (right - left)) ** 2);
-  const sideDepth = radius * (1 - 0.6 * smoothstep(half, 40, 220));
-  const lip = sideDepth * edgeCos;
-  const outside = (sideDepth + folds) * round;
-  const curve = lerp(radius, lip, Math.pow(Math.min(1, distance / Math.max(1, half)), 1.55));
-  // Keep the fabric around the eyes at a steady slope as the opening widens.
-  const dx = Math.abs(x - 478);
-  const cheek = 256 - 0.74 * (dx - 96) + 46 * (1 - smoothstep(dx, 0, 73));
-  const weight = (1 - smoothstep(Math.abs(y - 575), 51, 121)) * smoothstep(half - distance, 8, 85);
-  const inside = lerp(curve, cheek, weight);
-  const z = lerp(outside, inside - 14, smoothstep(half - distance, -3, 13));
-  return [x, y, lerp(radius * round, z, smoothstep(half, 0, 115))];
+  // Keep the entire opening on one plane. Only the cloth rolls forward
+  // around its rim and curves away toward the sides of the hood.
+  const outside = Math.max(0, openLeft - x, x - openRight);
+  const span = x < openLeft ? openLeft - left : right - openRight;
+  const side = outside / span;
+  const rim = (faceDepth + 35 + folds) * Math.sqrt(Math.max(0, 1 - side * side));
+  const z = lerp(faceDepth, rim, smoothstep(outside, 0, 18));
+  return [x, y, lerp(radius * round, z, smoothstep(openRight - openLeft, 0, 36))];
 }
 
 function tipPoint(a: number, v: number): Vertex {
@@ -203,8 +194,7 @@ export function createGhostModel(art: THREE.Texture) {
   const halo = new THREE.PlaneGeometry(190, 181);
   for (const [x, y] of [[382, 579], [573, 574]]) {
     const eye = new THREE.Mesh(halo, glow);
-    eye.position.set(x - 500, neck - y, 248);
-    eye.rotation.y = x < 500 ? -0.64 : 0.64;
+    eye.position.set(x - 500, neck - y, faceDepth + 1);
     head.add(eye);
   }
   const shadow = new THREE.MeshBasicMaterial({ map: radial, color: "#100c12", transparent: true, depthWrite: false });
