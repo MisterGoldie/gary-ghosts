@@ -4,6 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mesh, Object3D, PerspectiveCamera, Texture, TextureLoader, Vector3 } from "three";
 import { USDLoader } from "three/addons/loaders/USDLoader.js";
+import { weatherShoe } from "@/lib/ammons-weather";
 import { LoadingManager } from "three";
 import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
@@ -40,6 +41,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
   useEffect(() => {
     let disposed = false;
     let pair: Group | null = null;
+    let wear: Texture | undefined;
     const manager = new LoadingManager();
     manager.onLoad = () => { if (!disposed) invalidate(); };
     const loader = new USDLoader(manager);
@@ -67,7 +69,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
         -shoeBounds.min.y,
         -(shoeBounds.min.z + shoeBounds.max.z) / 2,
       );
-      source.updateMatrixWorld(true);
+      wear = weatherShoe(source);
       source.traverse(object => {
         if (object instanceof Mesh) {
           object.castShadow = true;
@@ -94,6 +96,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
     return () => {
       disposed = true;
       if (pair) {
+        wear?.dispose();
         pair.removeFromParent();
         disposeModel(pair);
       }
