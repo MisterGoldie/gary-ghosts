@@ -13,6 +13,22 @@ const { hasAmmonsHouseAccess, houseChapters } = require("../src/lib/ammons-house
 const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
+test("daylight hides the basement note and cancels a pending reveal", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const note = model.group.getObjectByName("Basement note");
+  const rest = note.position.clone();
+  model.setNight(true);
+  model.noteLift.start(0);
+  model.noteLift.update(900, assert.fail);
+  model.setNight(false);
+  assert.equal(note.visible, false);
+  assert.ok(note.position.equals(rest));
+  model.setNight(true);
+  assert.equal(note.visible, true);
+  assert.equal(model.noteLift.update(1600, assert.fail), false);
+});
+
 test("the basement note is reachable beside the heater, unfolds and reveals once", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());

@@ -436,7 +436,10 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       {sceneActive && (
         <div className="ammons-tools" aria-label="3D house controls" role="group">
           <div className="ammons-tool-group">
-            <button type="button" className="ammons-tool" aria-pressed={!night} onClick={() => setNight(false)}>Day</button>
+            <button type="button" className="ammons-tool" aria-pressed={!night} onClick={() => {
+              setNight(false);
+              if (room === "basement" || noteText === "3:03 AM") setNoteText(null);
+            }}>Day</button>
             <button type="button" className="ammons-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
           </div>
           {!inside && <div className="ammons-tool-group">

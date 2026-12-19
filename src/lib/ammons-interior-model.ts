@@ -222,6 +222,8 @@ export function createAmmonsInteriorModel() {
       surfaces.painting.needsUpdate = true;
     },
     setNight(night: boolean) {
+      note.visible = night;
+      if (!night) noteLift.reset();
       ambient.intensity = night ? 0.86 : 2.26;
       ambient.color.set(night ? "#b4d1f9" : "#ffebc6");
       surfaces.glass.color.set(night ? "#759bd1" : "#fffbe3");

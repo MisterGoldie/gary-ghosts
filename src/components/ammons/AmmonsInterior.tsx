@@ -262,9 +262,9 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
           if (pair && hitsPorchShoes(camera, model.group, pair, x, y, bounds, touch)) return "shoes";
         }
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
-        if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
+        if (room === "basement") return night && hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
-        if (hitsClue(camera, model.group, x, y, bounds, clockBounds)) return "clock";
+        if (night && hitsClue(camera, model.group, x, y, bounds, clockBounds)) return "clock";
         if (hitsClue(camera, model.group, x, y, bounds, model.recordBounds)) return "records";
         const book = model.bookcase.books.find(item => hitsClue(camera, model.group, x, y, bounds, item.bounds));
         if (book) return book;
@@ -397,7 +397,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, walkRef, leaving]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, walkRef, leaving, night]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -438,7 +438,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       onRoomChange(next);
     }
     if (next === "living" && model.bookcase.update(performance.now(), camera, onReadBook)) invalidate();
-    if (next === "basement" || next === "living") {
+    if ((night && next === "basement") || next === "living") {
       const lift = next === "basement" ? model.noteLift : model.bookLift;
       if (lift.update(performance.now(), () => onReadNote(noteMessages[next]))) invalidate();
     }
