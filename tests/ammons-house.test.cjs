@@ -121,6 +121,32 @@ test("the top book floats before a single reveal, settles and cancels on reset",
   assert.deepEqual(book.position, rest);
 });
 
+test("shoe taps get touch padding without capturing drags or going through walls", () => {
+  const { hitsPorchShoes } = require("../src/lib/ammons-book.ts");
+  const camera = new THREE.PerspectiveCamera(70, 360 / 480, 0.035, 70);
+  const room = new THREE.Group(), pair = new THREE.Group();
+  room.add(pair);
+  pair.userData.bounds = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(0, 0, -3), new THREE.Vector3(.4, .3, .4));
+  const hit = (x, y, touch) => hitsPorchShoes(camera, room, pair, x, y,
+    { left: 0, top: 0, width: 360, height: 480 }, touch);
+  assert.equal(hit(220, 240, false), false);
+  assert.equal(hit(220, 240, true), true);
+  let taps = 0;
+  const gesture = createInteriorGesture(hit, () => {}, () => taps++, () => 14);
+  const start = { pointerId: 1, pointerType: "touch", clientX: 220, clientY: 240, button: 0, isPrimary: true };
+  for (const dx of [12, 24]) {
+    gesture.start(start);
+    const end = { ...start, clientX: 220 - dx };
+    gesture.move(end);
+    gesture.end(end);
+  }
+  assert.equal(taps, 1);
+  const wall = new THREE.Mesh(new THREE.BoxGeometry());
+  wall.position.z = -1;
+  room.add(wall);
+  assert.equal(hit(220, 240, true), false);
+});
+
 test("book activation tolerates tap jitter but rejects drags, cancelled gestures and secondary touches", () => {
   let opened = 0;
   const turns = [];

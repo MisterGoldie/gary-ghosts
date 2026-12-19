@@ -54,7 +54,7 @@ export default function ShoeViewer({ shoe, onClose }: { shoe: Object3D; onClose:
 
   return (
     <dialog ref={dialog} onCancel={onClose} aria-label="Scary Gary Chuck" className="m-auto w-[min(92vw,48rem)] rounded-2xl bg-[#e8decd] text-[#271d18] backdrop:bg-black/75">
-      <button type="button" aria-label="Close shoe viewer" className="absolute top-1 right-1 size-12 cursor-pointer text-2xl" onClick={onClose}>×</button>
+      <button type="button" aria-label="Close shoe viewer" className="absolute top-1 right-1 size-12 cursor-pointer appearance-none border-0 bg-transparent text-2xl shadow-none focus-visible:outline-none focus-visible:text-[#782820]" onClick={onClose}>×</button>
       <canvas ref={canvas} className="block h-[min(62dvh,32rem)] w-full touch-none" aria-label="Drag to rotate. Pinch or scroll to zoom." />
       <p className="text-center text-lg">these look pretty cool</p>
       <div className="flex items-center justify-center gap-4 pb-3 text-xl">
