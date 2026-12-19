@@ -329,17 +329,21 @@ function windowFrame({ box, panel, surfaces }: Kit, x: number, y: number, z: num
     }
   }
   for (const sign of [-1, 1]) {
-    trim(sign * width / 2, 0, 0.06, 0.09, height + 0.14, 0.13, oak);
-    trim(0, sign * height / 2, 0.06, width + 0.08, 0.095, 0.13, oak);
+    // Fit the uprights between the rails so their front faces never overlap.
+    trim(sign * width / 2, 0, 0.06, 0.09, height - 0.095, 0.13, oak);
+    trim(0, sign * height / 2, 0.06, width + 0.09, 0.095, 0.13, oak);
     trim(sign * width / 6, 0, 0.08, 0.024, height, 0.035, walnut);
     if (width > 1.4) {
       for (let i = 0; i < 6; i++) {
-        trim(sign * (width / 2 + 0.12 - i * 0.069), -0.17, i % 2 ? 0.15 : 0.19, 0.085, height + 0.67, 0.06, i % 2 ? "#73503d" : "#b68e60");
+        // End the staggered wood panels on top of the sill.
+        trim(sign * (width / 2 + 0.12 - i * 0.069), 0.04, i % 2 ? 0.16 : 0.19,
+          0.068, height + 0.175, 0.06, i % 2 ? "#73503d" : "#b68e60");
       }
     }
   }
   trim(0, 0, 0.09, width, 0.045, 0.05, oak);
-  trim(0, -height / 2 - 0.08, 0.11, width + 0.14, 0.065, 0.22, honey);
+  const sillWidth = width + (withBlinds ? 0.09 : width > 1.4 ? 0.34 : 0.14);
+  trim(0, -height / 2 - 0.08, 0.115, sillWidth, 0.065, 0.23, honey);
 }
 
 function coffeeCup({ assembly, part }: Kit) {
