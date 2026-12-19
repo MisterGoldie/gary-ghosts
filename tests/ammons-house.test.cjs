@@ -58,6 +58,15 @@ test("the living-room record player sits on the mantel beneath the picture", t =
   assert.ok(bounds.min.x > -0.67 && bounds.max.x < 1.43, "the player fits on the mantel");
   assert.ok(bounds.min.z > -0.92 && bounds.max.z < -0.34, "the player fits within the mantel depth");
   assert.ok(player.children.some(child => child instanceof THREE.InstancedMesh), "the turntable has visible geometry");
+  for (const width of [360, 1024]) {
+    const camera = new THREE.PerspectiveCamera(68, width / 480, 0.035, 70);
+    camera.position.set(0.15, 1.51, 2.63);
+    camera.lookAt(0.38, 1.42, -0.4);
+    const viewport = { left: 0, top: 0, width, height: 480 };
+    assert.ok(hitsClue(camera, model.group, width / 2, 240, viewport, model.recordBounds));
+    camera.lookAt(0.38, 2, -0.8);
+    assert.equal(hitsClue(camera, model.group, width / 2, 240, viewport, model.recordBounds), false);
+  }
 });
 
 test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {

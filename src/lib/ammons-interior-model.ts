@@ -143,7 +143,7 @@ export function createAmmonsInteriorModel() {
   weather([surfaces.rug, surfaces.plain], 0.58, 0);
   weather([surfaces.iron], 0.78, 0.86);
   const frontDoor = shell(kit);
-  const { bookLift, books } = livingRoom(kit);
+  const { bookLift, books, recordPlayer } = livingRoom(kit);
   const coffee = coffeeCup(kit);
   const { updateKitchenDoors, refrigerator, groceryBounds } = kitchen(kit);
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
@@ -173,12 +173,14 @@ export function createAmmonsInteriorModel() {
     parent.add(mesh);
   }
   const updateChair = chairVisibility(chair, obstacles);
+  const recordBounds = new THREE.Box3().setFromObject(recordPlayer);
+  recordBounds.expandByVector(new THREE.Vector3(0.045, 0.085, 0.04));
   let poster: THREE.MeshLambertMaterial | undefined;
   let shown = true;
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, frontDoor, bookLift, bookcase, coffee, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, bookcase, coffee, recordBounds, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies,
     noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
@@ -438,7 +440,7 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   box(0.38, 2, -0.83, 0.94, 0.94, 0.05, brass);
   panel(0.38, 2, -0.801, 0.85, 0.85, surfaces.painting);
 
-  assembly("Record player", [0.38, 1.36, -0.63], () => {
+  const recordPlayer = assembly("Record player", [0.38, 1.36, -0.63], () => {
     box(0.38, 1.405, -0.63, 0.76, 0.09, 0.46, walnut);
     box(0.38, 1.454, -0.63, 0.72, 0.008, 0.42, oak);
     round(0.38, 1.464, -0.63, 0.34, 0.012, iron);
@@ -557,7 +559,7 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   }
   box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
   box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
-  return { bookLift: createBookLift(book, cover), books };
+  return { bookLift: createBookLift(book, cover), books, recordPlayer };
 }
 
 type ShelfVolume = { story: GaryStory; spine: THREE.Group; bounds: THREE.Box3 };

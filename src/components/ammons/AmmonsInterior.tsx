@@ -263,6 +263,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
+        if (hitsClue(camera, model.group, x, y, bounds, model.recordBounds)) return "records";
         const book = model.bookcase.books.find(item => hitsClue(camera, model.group, x, y, bounds, item.bounds));
         if (book) return book;
         if (standing.current && hitsClue(camera, model.group, x, y, bounds, model.coffee.bounds)) return "coffee";
@@ -277,6 +278,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (target === "records") {
+          stop();
+          document.querySelector<HTMLDialogElement>("#ammons-records")?.showModal();
+          return;
+        }
         if (target === "shoes") {
           const shoe = model.group.getObjectByName("Scary Gary porch shoes")?.children[0];
           if (shoe) {
@@ -315,7 +321,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         (room === "basement" ? model.noteLift : model.bookLift).start(performance.now());
         invalidate();
       },
-      target => target === "shoes" ? 14 : 8,
+      target => target === "shoes" || target === "records" ? 14 : 8,
     );
     function stop() {
       held.clear();
