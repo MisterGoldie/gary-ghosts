@@ -62,7 +62,8 @@ export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y:
 }
 
 export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
-  bounds: { left: number; top: number; width: number; height: number }, target: Box3, parent?: Object3D) {
+  bounds: { left: number; top: number; width: number; height: number }, target: Box3, parent?: Object3D,
+  targetRoot?: Object3D) {
   if (bounds.width <= 0 || bounds.height <= 0) return false;
   const pointer = new Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
   if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return false;
@@ -77,7 +78,8 @@ export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
   room.updateMatrixWorld(true);
   const distance = ray.ray.origin.distanceTo(hit);
   // Walls and furniture block the interaction; decorative light sprites do not.
-  return !ray.intersectObject(room, true).some(intersection => {
+  const blockers = targetRoot ? room.children.filter(child => child !== targetRoot) : room.children;
+  return !ray.intersectObjects(blockers, true).some(intersection => {
     if (intersection.distance >= distance - 0.001 || !(intersection.object instanceof Mesh)) return false;
     const materials = Array.isArray(intersection.object.material) ? intersection.object.material : [intersection.object.material];
     return materials.some(material => material.visible && material.depthWrite);

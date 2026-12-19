@@ -17,6 +17,7 @@ import { ShelfBook } from "./ammons/ShelfBook";
 import { handwriting } from "./ammons/book-handwriting";
 import { useHydrated } from "@/lib/useHydrated";
 
+const ShoeViewer = dynamic(() => import("./ammons/ShoeViewer"), { ssr: false });
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
   ssr: false,
   loading: () => <p className="ammons-loading" role="status">Opening Carolina Street…</p>,
@@ -95,6 +96,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const controlsRef = useRef<HouseViewControls | null>(null);
   const walkRef = useRef<WalkControls | null>(null);
   const [volume, setVolume] = useState<GaryStory | null>(null);
+  const [shoe, setShoe] = useState<import("three").Object3D | null>(null);
   const readShelfBook = useCallback((volume: GaryStory) => {
     walkRef.current?.stop();
     setVolume(volume);
@@ -173,6 +175,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   useEffect(() => {
     setNoteText(null);
     setVolume(null);
+    setShoe(null);
     if (!inside) setSeated(false);
   }, [inside, room]);
 
@@ -306,7 +309,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               passage={passage} entryShade={entryShade} onThreshold={setInside}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />
           </SceneBoundary>
         )}
 
@@ -456,6 +459,12 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       </p>
       {soundError && <p role="status" className="mt-2 text-sm text-muted">{soundError}</p>}
 
+      {sceneActive && inside && shoe && (
+        <ShoeViewer shoe={shoe} onClose={() => {
+          setShoe(null);
+          viewerRef.current?.focus({ preventScroll: true });
+        }} />
+      )}
       {sceneActive && inside && volume && (
         <ShelfBook story={volume} onClose={() => {
           setVolume(null);

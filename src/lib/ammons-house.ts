@@ -31,6 +31,7 @@ export type HouseSceneProps = {
   controlsRef: MutableRefObject<HouseViewControls | null>;
   onReadNote: (text: string) => void;
   onReadBook: (story: GaryStory) => void;
+  onInspectShoe: (shoe: import("three").Object3D) => void;
   onReady: () => void;
   onUnavailable: () => void;
 };

@@ -2,7 +2,9 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box3, Frustum, MathUtils, Matrix4, PerspectiveCamera, TextureLoader, Vector3 } from "three";
+import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mesh, Object3D, PerspectiveCamera, Texture, TextureLoader, Vector3 } from "three";
+import { USDLoader } from "three/addons/loaders/USDLoader.js";
+import { LoadingManager } from "three";
 import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
@@ -15,7 +17,93 @@ import { handwriting } from "./book-handwriting";
 const noteMessages = { living: "boo", basement: "JH39NC4" };
 const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook,
+function disposeModel(root: Object3D) {
+  const geometries = new Set<BufferGeometry>();
+  const materials = new Set<Material>();
+  const textures = new Set<Texture>();
+  root.traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    geometries.add(object.geometry);
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      materials.add(material);
+      for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value);
+    }
+  });
+  textures.forEach(texture => texture.dispose());
+  materials.forEach(material => material.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+}
+
+function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorModel> }) {
+  const { invalidate } = useThree();
+
+  useEffect(() => {
+    let disposed = false;
+    let pair: Group | null = null;
+    const manager = new LoadingManager();
+    manager.onLoad = () => { if (!disposed) invalidate(); };
+    const loader = new USDLoader(manager);
+    loader.load("/Scary%20Gary%20Chuck%20-%203D%20-%20Black%20Canvas.usdz", source => {
+      if (disposed) {
+        disposeModel(source);
+        return;
+      }
+
+      const sourceBounds = new Box3().setFromObject(source, true);
+      const sourceSize = sourceBounds.getSize(new Vector3());
+      const length = Math.max(sourceSize.x, sourceSize.z);
+      if (!Number.isFinite(length) || length <= 0) {
+        console.error("The porch shoe USDZ contains no usable geometry.");
+        disposeModel(source);
+        return;
+      }
+
+      source.rotation.y = sourceSize.x > sourceSize.z ? Math.PI / 2 : 0;
+      source.scale.setScalar(0.34 / length);
+      source.updateMatrixWorld(true);
+      const shoeBounds = new Box3().setFromObject(source, true);
+      source.position.set(
+        -(shoeBounds.min.x + shoeBounds.max.x) / 2,
+        -shoeBounds.min.y,
+        -(shoeBounds.min.z + shoeBounds.max.z) / 2,
+      );
+      source.updateMatrixWorld(true);
+      source.traverse(object => {
+        if (object instanceof Mesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+
+      pair = new Group();
+      pair.name = "Scary Gary porch shoes";
+      pair.position.set(0.48, 0, 4.58);
+      const left = source.clone(true);
+      const right = source.clone(true);
+      left.position.x -= 0.09;
+      right.position.x += 0.09;
+      right.rotation.y += 0.06;
+      pair.add(left, right);
+      model.group.add(pair);
+      pair.userData.bounds = new Box3().setFromObject(pair, true).expandByScalar(0.055);
+      invalidate();
+    }, undefined, error => {
+      if (!disposed) console.error("Unable to load the Scary Gary porch shoes.", error);
+    });
+
+    return () => {
+      disposed = true;
+      if (pair) {
+        pair.removeFromParent();
+        disposeModel(pair);
+      }
+    };
+  }, [model, invalidate]);
+
+  return null;
+}
+
+export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
   passage, entryShade, onThreshold, onSeatChange }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
@@ -159,6 +247,10 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       (x, y) => {
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
+        if (room === "porch" || room === "living") {
+          const pair = model.group.getObjectByName("Scary Gary porch shoes");
+          if (pair && hitsClue(camera, model.group, x, y, bounds, pair.userData.bounds, undefined, pair)) return "shoes";
+        }
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
@@ -176,6 +268,14 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (target === "shoes") {
+          const shoe = model.group.getObjectByName("Scary Gary porch shoes")?.children[0];
+          if (shoe) {
+            stop();
+            onInspectShoe(shoe);
+          }
+          return;
+        }
         if (target === "groceries") {
           onReadNote("groceries");
           return;
@@ -275,7 +375,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onSeatChange, walkRef, leaving]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, walkRef, leaving]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -338,5 +438,10 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 
-  return model ? <primitive object={model.group} dispose={null} /> : null;
+  return model ? (
+    <>
+      <primitive object={model.group} dispose={null} />
+      <PorchShoes model={model} />
+    </>
+  ) : null;
 }
