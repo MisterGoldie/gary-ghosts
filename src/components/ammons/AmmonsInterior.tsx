@@ -159,6 +159,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       (x, y) => {
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
+        if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
         const book = model.bookcase.books.find(item => hitsClue(camera, model.group, x, y, bounds, item.bounds));
@@ -175,6 +176,10 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (target === "groceries") {
+          onReadNote("groceries");
+          return;
+        }
         if (typeof target === "object") {
           model.bookLift.reset();
           if (reducedMotion.current) onReadBook(target.story);

@@ -14,6 +14,7 @@ import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-inter
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
 import { ShelfBook } from "./ammons/ShelfBook";
+import { handwriting } from "./ammons/book-handwriting";
 import { useHydrated } from "@/lib/useHydrated";
 
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
@@ -318,7 +319,17 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && noteText && (
           <div className="ammons-book-note" role="status" aria-live="polite">
             <button type="button" aria-label="Close note" onClick={() => setNoteText(null)}>×</button>
-            <p className="font-display">{noteText}</p>
+            {noteText === "groceries" ? (
+              <div className={handwriting.className}>
+                <p className="underline">Groceries</p>
+                <ul className="list-disc pl-6 text-2xl leading-tight">
+                  <li>Eggs</li>
+                  <li>Milk</li>
+                  <li>Bread</li>
+                  <li>Cereal</li>
+                </ul>
+              </div>
+            ) : <p className="font-display">{noteText}</p>}
           </div>
         )}
 

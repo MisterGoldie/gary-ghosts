@@ -47,6 +47,19 @@ test("the basement note is reachable beside the heater, unfolds and reveals once
   assert.ok(flap.rotation.x > 3);
 });
 
+test("the living-room record player sits on the mantel beneath the picture", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const player = model.group.getObjectByName("Record player");
+  assert.ok(player);
+  const bounds = new THREE.Box3().setFromObject(player);
+  assert.ok(bounds.min.y >= 1.36 && bounds.min.y < 1.37, "the player rests on the mantel");
+  assert.ok(bounds.max.y < 1.51);
+  assert.ok(bounds.min.x > -0.67 && bounds.max.x < 1.43, "the player fits on the mantel");
+  assert.ok(bounds.min.z > -0.92 && bounds.max.z < -0.34, "the player fits within the mantel depth");
+  assert.ok(player.children.some(child => child instanceof THREE.InstancedMesh), "the turntable has visible geometry");
+});
+
 test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
@@ -531,6 +544,22 @@ test("kitchen flies wait for a visitor, move, disperse and rest before returning
   assert.equal(mesh.visible, false);
   for (let i = 0; i < 31 && !mesh.visible; i++) advanceSwarm(1, true);
   assert.equal(mesh.visible, true);
+});
+
+test("grocery note follows the door and ignores taps on the bare door", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const { refrigerator, groceryBounds } = model;
+  const camera = new THREE.PerspectiveCamera(68, 0.75, 0.035, 70);
+  camera.position.set(1.59, 1.51, -1.75);
+  for (const angle of [0, 0.55, 1.18]) {
+    refrigerator.rotation.y = angle;
+    for (const y of [0.41, -0.1]) {
+      camera.lookAt(refrigerator.localToWorld(new THREE.Vector3(-0.428, y, 0.102)));
+      assert.equal(hitsClue(camera, model.group, 180, 240,
+        { left: 0, top: 0, width: 360, height: 480 }, groceryBounds, refrigerator), y > 0);
+    }
+  }
 });
 
 test("the refrigerator liner stays inside the shell without overlapping the rear side edges", t => {

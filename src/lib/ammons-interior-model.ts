@@ -145,7 +145,7 @@ export function createAmmonsInteriorModel() {
   const frontDoor = shell(kit);
   const { bookLift, books } = livingRoom(kit);
   const coffee = coffeeCup(kit);
-  const updateKitchenDoors = kitchen(kit);
+  const { updateKitchenDoors, refrigerator, groceryBounds } = kitchen(kit);
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
   group.add(flies.mesh);
   basement(kit);
@@ -177,7 +177,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, frontDoor, bookLift, bookcase, coffee, updateKitchenDoors, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, bookcase, coffee, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies,
     noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
@@ -413,6 +413,22 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
   box(0.38, 2, -0.88, 1.01, 1.01, 0.08, walnut);
   box(0.38, 2, -0.83, 0.94, 0.94, 0.05, brass);
   panel(0.38, 2, -0.801, 0.85, 0.85, surfaces.painting);
+
+  assembly("Record player", [0.38, 1.36, -0.63], () => {
+    box(0.38, 1.405, -0.63, 0.76, 0.09, 0.46, walnut);
+    box(0.38, 1.454, -0.63, 0.72, 0.008, 0.42, oak);
+    round(0.38, 1.464, -0.63, 0.34, 0.012, iron);
+    round(0.38, 1.474, -0.63, 0.29, 0.006, "#171819");
+    round(0.38, 1.478, -0.63, 0.09, 0.004, red);
+    round(0.38, 1.485, -0.63, 0.018, 0.014, brass);
+    part("cylinder", brass, [0.68, 1.465, -0.77], [0.052, 0.014, 0.052], [quarter, 0, 0]);
+    box(0.635, 1.469, -0.665, 0.014, 0.012, 0.2, brass, -0.42);
+    box(0.548, 1.463, -0.582, 0.055, 0.018, 0.045, iron, -0.42);
+    for (const x of [0.12, 0.64]) {
+      part("cylinder", brass, [x, 1.405, -0.397], [0.046, 0.046, 0.022], [quarter, 0, 0]);
+    }
+    box(0.38, 1.405, -0.389, 0.12, 0.022, 0.018, iron);
+  });
 
   mat(-0.32, 0.01, 1.12, 3.96, 2.54, surfaces.rug);
   for (const side of [-1, 1]) {
@@ -682,12 +698,17 @@ function kitchen({ box, round, part, furniture, halo, assembly: hinge, surfaces 
   part("soft", "#898873", [1.2, 1.78, -4.07], [1.04, 0.64, 0.89]);
   part("soft", "#d5ceb0", [1.2, 1.78, -3.6], [1.036, 0.61, 0.18]);
   box(0.88, 1.78, -3.47, 0.05, 0.4, 0.085, iron);
-  doors.push(wanderingDoor(hinge("Refrigerator door", [1.718, 0.76, -3.6], () => {
+  const refrigerator = hinge("Refrigerator door", [1.718, 0.76, -3.6], () => {
     part("soft", "#d5ceb0", [1.2, 0.76, -3.6], [1.036, 1.39, 0.18]);
     box(0.88, 0.76, -3.47, 0.05, 0.4, 0.085, iron);
-    box(1.29, 1.17, -3.498, 0.21, 0.29, 0.012, ivory, 0, 0.12);
+    box(1.29, 1.17, -3.498, 0.21, 0.29, 0.012, "#ffffff", 0, 0.12);
     part("ball", red, [1.31, 1.3, -3.476], [0.06, 0.06, 0.036]);
-  }), 1));
+  });
+  doors.push(wanderingDoor(refrigerator, 1));
+  // Local to the swinging door, including the red magnet and a small tap margin.
+  const groceryBounds = new THREE.Box3().setFromCenterAndSize(
+    new THREE.Vector3(1.29, 1.17, -3.482).sub(refrigerator.position),
+    new THREE.Vector3(0.26, 0.34, 0.05));
 
   furniture(0.26, -2.1, 1.65, 1.18);
   round(0.27, 0.77, -2.1, 1.17, 0.09, honey);
@@ -707,11 +728,12 @@ function kitchen({ box, round, part, furniture, halo, assembly: hinge, surfaces 
   part("shade", bottle, [-0.58, 2.27, -2.94], [0.6, 0.24, 0.6]);
   part("ball", surfaces.light, [-0.58, 2.14, -2.94], [0.22, 0.19, 0.22]);
   halo(-0.58, 2.09, -2.94, 1.15);
-  return (seconds: number, inKitchen: boolean) => {
+  const updateKitchenDoors = (seconds: number, inKitchen: boolean) => {
     let changed = false;
     for (const update of doors) if (update(seconds, inKitchen)) changed = true;
     return changed;
   };
+  return { updateKitchenDoors, refrigerator, groceryBounds };
 }
 
 function stairHandrail({ part, round }: Kit) {

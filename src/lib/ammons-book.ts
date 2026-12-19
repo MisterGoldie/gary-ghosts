@@ -62,15 +62,18 @@ export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y:
 }
 
 export function hitsClue(camera: Camera, room: Object3D, x: number, y: number,
-  bounds: { left: number; top: number; width: number; height: number }, target: Box3) {
+  bounds: { left: number; top: number; width: number; height: number }, target: Box3, parent?: Object3D) {
   if (bounds.width <= 0 || bounds.height <= 0) return false;
   const pointer = new Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
   if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return false;
   camera.updateMatrixWorld();
   const ray = new Raycaster();
   ray.setFromCamera(pointer, camera);
-  const hit = ray.ray.intersectBox(target, new Vector3());
+  parent?.updateWorldMatrix(true, false);
+  const localRay = parent ? ray.ray.clone().applyMatrix4(parent.matrixWorld.clone().invert()) : ray.ray;
+  const hit = localRay.intersectBox(target, new Vector3());
   if (!hit) return false;
+  if (parent) hit.applyMatrix4(parent.matrixWorld);
   room.updateMatrixWorld(true);
   const distance = ray.ray.origin.distanceTo(hit);
   // Walls and furniture block the interaction; decorative light sprites do not.
