@@ -16,6 +16,7 @@ import { createSeatMotion } from "@/lib/ammons-seat";
 import { handwriting } from "./book-handwriting";
 
 const noteMessages = { living: "boo", basement: "JH39NC4" };
+const clockBounds = new Box3().setFromCenterAndSize(new Vector3(0.74, 1.82, 2.81), new Vector3(0.72, 0.72, 0.18));
 const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
 
 function disposeModel(root: Object3D) {
@@ -263,6 +264,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
+        if (hitsClue(camera, model.group, x, y, bounds, clockBounds)) return "clock";
         if (hitsClue(camera, model.group, x, y, bounds, model.recordBounds)) return "records";
         const book = model.bookcase.books.find(item => hitsClue(camera, model.group, x, y, bounds, item.bounds));
         if (book) return book;
@@ -278,6 +280,10 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         invalidate();
       },
       target => {
+        if (target === "clock") {
+          onReadNote("3:03 AM");
+          return;
+        }
         if (target === "records") {
           stop();
           document.querySelector<HTMLDialogElement>("#ammons-records")?.showModal();

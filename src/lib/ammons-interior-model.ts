@@ -557,8 +557,13 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
     const angle = i * Math.PI / 6;
     box(0.74 - Math.sin(angle) * 0.23, 1.82 + Math.cos(angle) * 0.23, 2.765, 0.013, 0.04, 0.01, walnut, 0, angle);
   }
-  box(0.74, 1.92, 2.75, 0.015, 0.2, 0.01, walnut);
-  box(0.676, 1.82, 2.75, 0.13, 0.025, 0.01, walnut);
+  // The clock faces -Z, so clockwise moves toward -X from twelve.
+  function hand(angle: number, length: number, width: number, z: number) {
+    box(0.74 - Math.sin(angle) * length / 2, 1.82 + Math.cos(angle) * length / 2,
+      z, width, length, 0.009, walnut, 0, angle);
+  }
+  hand((3 + 3 / 60) * Math.PI / 6, 0.13, 0.025, 2.755);
+  hand(3 * Math.PI / 30, 0.2, 0.015, 2.745);
   return { bookLift: createBookLift(book, cover), books, recordPlayer };
 }
 
