@@ -161,6 +161,13 @@ export const garyStories: GaryStory[] = [
       height: 445,
       caption: "Lake Michigan beach in Miller, Indiana.",
     },
+    bookImage: {
+      src: "/bookdiana.WEBP",
+      alt: "Archival black-and-white photograph of beachgoers and children among the dunes beside Lake Michigan.",
+      width: 2048,
+      height: 1342,
+      caption: "Beachgoers along Lake Michigan.",
+    },
     preview:
       "A woman who left city life for the dunes became a lakeshore legend. Some say she never really left the beach.",
     introduction:

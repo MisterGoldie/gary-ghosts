@@ -97,6 +97,12 @@ test("the City Methodist clickable book uses its dedicated book image", () => {
   assert.equal(story.image.src, "/citymethod.WEBP", "the map and story artwork remain unchanged");
 });
 
+test("the Diana of the Dunes clickable book uses its dedicated book image", () => {
+  const story = garyStories.find(item => item.id === "diana-of-the-dunes");
+  assert.equal(story.bookImage.src, "/bookdiana.WEBP");
+  assert.equal(story.image.src, "/beach.webp", "the map and story artwork remain unchanged");
+});
+
 test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
