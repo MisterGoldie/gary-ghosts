@@ -124,6 +124,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();
     let disposed = false;
+    const poster = new TextureLoader().load("/ammonposter.webp", art => {
+      if (disposed) return;
+      interior.setPoster(art);
+      invalidate();
+    });
     const texture = new TextureLoader().load("/livingroom.webp", art => {
       if (disposed) return;
       interior.setPainting(art);
@@ -133,10 +138,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     });
     return () => {
       disposed = true;
+      poster.dispose();
       texture.dispose();
       interior.dispose();
     };
-  }, []);
+  }, [invalidate]);
 
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;

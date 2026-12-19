@@ -260,6 +260,26 @@ function footprint(mirror: boolean) {
   }, 0);
 }
 
+export function tornPaperMask() {
+  return paint((ctx, random) => {
+    // Frayed edges, two missing corners and narrow tears through the stock.
+    const edge = [[5, 36], [49, 5], [354, 6], [359, 30], [364, 6], [506, 5],
+      [507, 182], [468, 198], [506, 191], [505, 449], [432, 499],
+      [337, 506], [349, 461], [330, 503], [126, 504], [57, 492],
+      [6, 504], [5, 326], [65, 312], [7, 315], [5, 36]];
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    for (let i = 1; i < edge.length; i++) {
+      const [x, y] = edge[i - 1], [u, v] = edge[i];
+      const steps = Math.ceil(Math.hypot(u - x, v - y) / 2);
+      for (let j = 0; j < steps; j++) {
+        ctx.lineTo(x + (u - x) * j / steps + random() * 5, y + (v - y) * j / steps + random() * 5);
+      }
+    }
+    ctx.fill();
+  }, 0);
+}
+
 export function interiorPatterns() {
   return {
     leftFoot: footprint(false), rightFoot: footprint(true),

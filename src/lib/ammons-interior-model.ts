@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { stairs, type Obstacle } from "./ammons-interior";
-import { bookPage, interiorPatterns } from "./ammons-interior-textures";
+import { bookPage, interiorPatterns, tornPaperMask } from "./ammons-interior-textures";
 import { weatherSurfaces } from "./ammons-weather";
 import { createBookLift, createNoteLift } from "./ammons-book";
 import { createKitchenFlies } from "./ammons-flies";
@@ -173,6 +173,7 @@ export function createAmmonsInteriorModel() {
     parent.add(mesh);
   }
   const updateChair = chairVisibility(chair, obstacles);
+  let poster: THREE.MeshLambertMaterial | undefined;
   let shown = true;
   let hold = 4 + Math.random() * 6;
   let fade = 0;
@@ -196,6 +197,21 @@ export function createAmmonsInteriorModel() {
       }
       return true;
     },
+    setPoster(texture: THREE.Texture) {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+      poster = new THREE.MeshLambertMaterial({
+        map: texture, alphaMap: tornPaperMask(), alphaTest: 0.48, color: "#e5cfa6",
+        emissive: "#584839", emissiveMap: texture,
+      });
+      weather([poster], 0.86, 0);
+      const sheet = new THREE.Mesh(shapes.plane, poster);
+      sheet.name = "Torn basement poster";
+      sheet.position.set(3.542, -1.27, 0.31);
+      sheet.rotation.set(0, -quarter, -0.035, "YXZ");
+      sheet.scale.set(1.32 * 597 / 800, 1.32, 1);
+      group.add(sheet);
+    },
     setPainting(texture: THREE.Texture) {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
@@ -218,6 +234,8 @@ export function createAmmonsInteriorModel() {
     },
     dispose() {
       bookcase.reset();
+      poster?.alphaMap?.dispose();
+      poster?.dispose();
       group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
       livingLight.dispose();
       cellarLight.dispose();
