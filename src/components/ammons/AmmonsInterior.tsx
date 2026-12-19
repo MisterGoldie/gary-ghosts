@@ -6,7 +6,7 @@ import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mes
 import { USDLoader } from "three/addons/loaders/USDLoader.js";
 import { weatherShoe } from "@/lib/ammons-weather";
 import { LoadingManager } from "three";
-import { createInteriorGesture, hitsClue, hitsLivingRoomBook } from "@/lib/ammons-book";
+import { createInteriorGesture, hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, type Walker, type WalkKey } from "@/lib/ammons-interior";
@@ -253,12 +253,12 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const canvas = gl.domElement;
     const held = keys.current;
     const gesture = createInteriorGesture(
-      (x, y) => {
+      (x, y, touch) => {
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
         if (room === "porch" || room === "living") {
           const pair = model.group.getObjectByName("Scary Gary porch shoes");
-          if (pair && hitsClue(camera, model.group, x, y, bounds, pair.userData.bounds, undefined, pair)) return "shoes";
+          if (pair && hitsPorchShoes(camera, model.group, pair, x, y, bounds, touch)) return "shoes";
         }
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
         if (room === "basement") return hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
@@ -315,6 +315,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         (room === "basement" ? model.noteLift : model.bookLift).start(performance.now());
         invalidate();
       },
+      target => target === "shoes" ? 14 : 8,
     );
     function stop() {
       held.clear();
