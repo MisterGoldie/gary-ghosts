@@ -13,9 +13,10 @@ export function ShelfBook({ story, onClose }: { story: GaryStory; onClose: () =>
     { heading: "Sources", paragraphs: [] },
   ];
   const last = pages.length - 1;
-  const photo = story.image && (
-    <Image src={story.image.src} alt={story.image.alt} width={story.image.width}
-      height={story.image.height} sizes="420px" loading="eager" />
+  const bookImage = story.bookImage ?? story.image;
+  const photo = bookImage && (
+    <Image src={bookImage.src} alt={bookImage.alt} width={bookImage.width}
+      height={bookImage.height} sizes="420px" loading="eager" />
   );
 
   useEffect(() => {

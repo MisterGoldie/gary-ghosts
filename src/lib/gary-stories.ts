@@ -16,6 +16,13 @@ export type GaryStory = {
     height: number;
     caption?: string;
   };
+  bookImage?: {
+    src: string;
+    alt: string;
+    width: number;
+    height: number;
+    caption?: string;
+  };
   preview: string;
   introduction: string;
   sections: { heading: string; paragraphs: string[] }[];
@@ -91,6 +98,13 @@ export const garyStories: GaryStory[] = [
       alt: "Black-and-white view of City Methodist Church's Gothic stone exterior, with tall arched windows and ivy growing along the walls.",
       width: 1500,
       height: 1220,
+      caption: "City Methodist Church in Gary, Indiana.",
+    },
+    bookImage: {
+      src: "/bookcitymed.WEBP",
+      alt: "Black-and-white view of City Methodist Church beneath a dramatic sky.",
+      width: 1500,
+      height: 1177,
       caption: "City Methodist Church in Gary, Indiana.",
     },
     preview:
@@ -252,7 +266,7 @@ export const garyStories: GaryStory[] = [
     nickname: "Gary Works",
     category: "Millworker folklore",
     dates: "Industrial folklore",
-    address: "Gary Works / Lake Michigan industrial shoreline",
+    address: "Gary Works workers",
     position: { x: 27, y: 33 },
     image: {
       src: "/steelmill.webp",
@@ -260,6 +274,13 @@ export const garyStories: GaryStory[] = [
       width: 2015,
       height: 1360,
       caption: "U.S. Steel's Gary Works in Gary, Indiana.",
+    },
+    bookImage: {
+      src: "/worksbook.webp",
+      alt: "Steelworkers cutting and handling steel at Gary Works.",
+      width: 1382,
+      height: 1138,
+      caption: "Steelworkers at Gary Works in Gary, Indiana.",
     },
     preview:
       "In stories passed among steelworkers, a familiar voice or the smell of a cigar could recall a coworker who never came home.",

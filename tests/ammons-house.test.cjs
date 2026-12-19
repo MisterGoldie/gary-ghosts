@@ -85,6 +85,18 @@ test("the living-room record player sits on the mantel beneath the picture", t =
   }
 });
 
+test("the Gary Works clickable book uses its dedicated book image", () => {
+  const story = garyStories.find(item => item.id === "gary-works-ghosts");
+  assert.equal(story.bookImage.src, "/worksbook.webp");
+  assert.equal(story.image.src, "/steelmill.webp", "the map and story artwork remain unchanged");
+});
+
+test("the City Methodist clickable book uses its dedicated book image", () => {
+  const story = garyStories.find(item => item.id === "city-methodist-church");
+  assert.equal(story.bookImage.src, "/bookcitymed.WEBP");
+  assert.equal(story.image.src, "/citymethod.WEBP", "the map and story artwork remain unchanged");
+});
+
 test("book taps hit the cover and spines at desktop and mobile sizes, but cannot pass through furniture", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
