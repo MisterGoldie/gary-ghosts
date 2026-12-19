@@ -395,15 +395,16 @@ function coffeeCup({ assembly, part }: Kit) {
 function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, shapes, group, assembly }: Kit) {
   // Carved mantel, firebox and a gilt frame.
   furniture(0.38, -0.67, 2.12, 0.65);
-  box(0.38, 0.64, -0.78, 1.83, 1.28, 0.35, surfaces.blocks);
+  box(0.38, 0.7, -0.7875, 1.83, 1.16, 0.365, surfaces.blocks);
   box(0.38, 0.54, -0.58, 1.13, 0.96, 0.06, "#151212");
-  box(0.38, 0.06, -0.62, 2.14, 0.12, 0.66, "#5f574d");
+  box(0.38, 0.06, -0.63, 2.14, 0.12, 0.68, "#5f574d");
   for (let i = 0; i < 3; i++) round(0.38, 0.19 + i * 0.09, -0.49, 0.12, 0.83, i % 2 ? oak : walnut, quarter + i * 0.09);
   for (const sign of [-1, 1]) {
     const x = 0.38 + sign * 0.78;
-    box(x, 0.7, -0.54, 0.29, 1.16, 0.2, oak);
-    for (let i = -1; i <= 1; i++) box(x + i * 0.067, 0.66, -0.43, 0.033, 0.83, 0.04, honey);
-    for (const y of [0.2, 1.12]) box(x, y, -0.53, 0.36, 0.15, 0.25, walnut);
+    box(x, 0.66, -0.54, 0.29, 0.77, 0.2, oak);
+    for (let i = -1; i <= 1; i++) box(x + i * 0.067, 0.66, -0.43, 0.033, 0.77, 0.04, honey);
+    box(x, 0.1975, -0.53, 0.36, 0.155, 0.25, walnut);
+    box(x, 1.1475, -0.53, 0.36, 0.205, 0.25, walnut);
     round(x, 1.39, -0.59, 0.16, 0.05, brass);
     round(x, 1.51, -0.59, 0.045, 0.24, brass);
     round(x, 1.62, -0.59, 0.108, 0.045, brass);
@@ -411,9 +412,10 @@ function livingRoom({ part, box, panel, round, mat, furniture, halo, surfaces, s
     part("ball", surfaces.light, [x, 1.891, -0.59], [0.03, 0.08, 0.03]);
     halo(x, 1.89, -0.55, 0.56);
   }
-  box(0.38, 1.17, -0.55, 1.92, 0.16, 0.28, oak);
-  box(0.38, 1.26, -0.6, 2, 0.06, 0.47, honey);
-  box(0.38, 1.32, -0.63, 2.1, 0.08, 0.58, walnut);
+  // Fit the beam between the caps so the end faces never compete with the walnut.
+  box(0.38, 1.17, -0.55, 1.2, 0.16, 0.28, oak);
+  box(0.38, 1.265, -0.6, 2, 0.03, 0.47, honey);
+  box(0.38, 1.32, -0.655, 2.1, 0.08, 0.63, walnut);
   box(0.38, 2, -0.88, 1.01, 1.01, 0.08, walnut);
   box(0.38, 2, -0.83, 0.94, 0.94, 0.05, brass);
   panel(0.38, 2, -0.801, 0.85, 0.85, surfaces.painting);
