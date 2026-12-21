@@ -4,7 +4,7 @@ import type { GaryStory } from "@/lib/gary-stories";
 import { handwriting } from "./book-handwriting";
 import styles from "./ShelfBook.module.css";
 
-export function ShelfBook({ story, onClose }: { story: GaryStory; onClose: () => void }) {
+export function ShelfBook({ story, onClose, onTurnPage }: { story: GaryStory; onClose: () => void; onTurnPage: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState(0);
   const pages = [
@@ -31,7 +31,10 @@ export function ShelfBook({ story, onClose }: { story: GaryStory; onClose: () =>
   }, []);
 
   function turn(step: number) {
-    setPage(index => Math.max(0, Math.min(last, index + step)));
+    const next = page + step;
+    if (next < 0 || next > last) return;
+    setPage(next);
+    onTurnPage();
   }
 
   return (

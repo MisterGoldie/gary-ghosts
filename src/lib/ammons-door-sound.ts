@@ -12,7 +12,7 @@ export function createDoorEffects(context: AudioContext) {
     samples[index] = (heel + (Math.random() * 2 - 1) * decay * 0.6) * Math.min(1, t / 0.005, (0.14 - t) / 0.012);
   }
   const clips = new Map<string, AudioBuffer>();
-  const ready = Promise.all(["coffeesound", "dooropen", "doorclose"].map(async name => {
+  const ready = Promise.all(["coffeesound", "dooropen", "doorclose", "turnpage"].map(async name => {
     const response = await fetch("/" + name + ".mp3", { signal: controller.signal });
     if (!response.ok) throw new Error("House sound could not load: " + name);
     const buffer = await context.decodeAudioData(await response.arrayBuffer());
@@ -67,6 +67,7 @@ export function createDoorEffects(context: AudioContext) {
     playDoorPassage,
     step,
     sip,
+    turnPage() { playClip("turnpage", 0, Infinity, 0.3); },
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -591,7 +591,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         }} />
       )}
       {sceneActive && inside && volume && (
-        <ShelfBook story={volume} onClose={() => {
+        <ShelfBook story={volume} onTurnPage={() => doorEffectsRef.current?.turnPage()} onClose={() => {
           setVolume(null);
           viewerRef.current?.focus({ preventScroll: true });
         }} />
