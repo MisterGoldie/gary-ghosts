@@ -18,7 +18,7 @@
     "test:wallet": "node scripts/project-node.cjs --test --test-isolation=none tests/wallet-hydration.test.cjs",
     "test:allowlist": "node scripts/project-node.cjs --test --test-isolation=none tests/v2-allowlist.test.cjs",
     "test:audio": "node scripts/project-node.cjs --test --test-isolation=none tests/music-player.test.cjs",
-    "test:house": "node scripts/project-node.cjs --test --test-isolation=none tests/ammons-house.test.cjs",
+    "test:house": "node scripts/project-node.cjs --test --test-isolation=none tests/ammons-house.test.cjs tests/ammons-door-sound.test.cjs",
     "test:images": "node scripts/project-node.cjs --test --test-isolation=none tests/webp-images.test.cjs tests/ghost-types-loading.test.cjs",
     "test:gallery": "node scripts/project-node.cjs --test --test-isolation=none tests/og-gallery.test.cjs tests/og-gallery-loading.test.cjs tests/og-gallery-artwork.test.cjs"
   },

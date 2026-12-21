@@ -11,6 +11,24 @@ export function createDoorEffects() {
     const decay = Math.pow(1 - index / samples.length, 3);
     samples[index] = (Math.random() * 2 - 1) * decay;
   }
+  let sipBufferPromise: Promise<AudioBuffer | null> | null = null;
+
+  function loadSipBuffer() {
+    if (!sipBufferPromise) {
+      sipBufferPromise = fetch("/coffeesound.mp3")
+        .then(response => {
+          if (!response.ok) throw new Error(`Coffee sound request failed (${response.status}).`);
+          return response.arrayBuffer();
+        })
+        .then(data => context.decodeAudioData(data))
+        .catch(error => {
+          console.error("Unable to load the coffee drinking sound.", error);
+          return null;
+        });
+    }
+    return sipBufferPromise;
+  }
+  void loadSipBuffer();
 
   function creak() {
     if (disposed) return;
@@ -72,27 +90,16 @@ export function createDoorEffects() {
 
   function sip() {
     if (disposed) return;
-    const duration = 0.42;
-    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * duration), context.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let index = 0; index < data.length; index++) {
-      const time = index / context.sampleRate;
-      const pulse = Math.max(0, Math.sin(time * 2 * Math.PI * 8));
-      const envelope = Math.sin(Math.PI * time / duration);
-      data[index] = (Math.random() * 2 - 1) * pulse * envelope;
-    }
-    const source = context.createBufferSource();
-    const filter = context.createBiquadFilter();
-    const gain = context.createGain();
-    source.buffer = buffer;
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1050, context.currentTime);
-    filter.frequency.linearRampToValueAtTime(620, context.currentTime + duration);
-    filter.Q.value = 1.1;
-    gain.gain.value = 0.12;
-    source.connect(filter).connect(gain).connect(context.destination);
-    source.start();
-    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    void loadSipBuffer().then(buffer => {
+      if (disposed || !buffer) return;
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = buffer;
+      gain.gain.value = 0.12;
+      source.connect(gain).connect(context.destination);
+      source.start();
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+    });
   }
 
   return {
