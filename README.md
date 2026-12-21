@@ -34,9 +34,13 @@ Environment variables are optional. OG minting defaults to the existing Gary Gho
 | `NEXT_PUBLIC_GEN2_MINT_DATE` | V2 countdown timestamp. Defaults to `2026-12-22T14:00:00.000Z` (8:00 AM CST). |
 | `OPENSEA_API_KEY` | Optional server-only OpenSea key for faster OG gallery lookups. Set in `.env.local` for development and in Vercel environment variables for deployment. Never use a `NEXT_PUBLIC_` prefix. |
 | `API_TRUSTED_IP_HEADER` | Self-hosted deployments only: name of a client-IP header that your reverse proxy always overwrites. Leave unset for local development and Vercel. Never trust an arbitrary header forwarded unchanged from the browser. |
+| `UPSTASH_REDIS_REST_URL` | Server-only Upstash HTTPS REST endpoint. Set in ignored `.env` locally and in Vercel environment variables for deployment. |
+| `UPSTASH_REDIS_REST_TOKEN` | Server-only Upstash REST token. Never prefix with `NEXT_PUBLIC_` or commit it. Required with the URL when calling `getRedis()` from `src/lib/redis.ts`. |
 | `NEXT_PUBLIC_LINK_X` / `_DISCORD` / `_OPENSEA` / `_ETHERSCAN` | Social + explorer links. |
 
 ## Placeholders to replace before launch
+
+The Redis client is prepared for shared authentication storage. The configured local database passed connection, write, expiration, and atomic single-use consumption checks. Deployment credentials must also be configured in Vercel and verified after redeployment. Wallet authentication, protected asset delivery, and distributed rate limiting are not implemented by adding this client alone.
 
 - **Copy + stats** — collection metadata lives in [`src/lib/collections.ts`](src/lib/collections.ts).
 - **OG mint** uses `GhostMint()` with no arguments: one ghost per transaction at `GHOST_PRICE` plus gas. `tokenCount()` is the minted count; `MAX_TOKENS` is the cap. The site simulates each mint before wallet approval, waits for an Ethereum receipt, then refreshes the count and balance.

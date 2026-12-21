@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zeroAddress } from "viem";
-import { useConnection, useReadContract } from "wagmi";
+import { useConnection, useReadContract, useSignMessage } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
@@ -37,6 +37,7 @@ function HouseIcon() {
 export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory; onReadStory: (trigger: HTMLButtonElement) => void }) {
   const hydrated = useHydrated();
   const { address, isConnected } = useConnection();
+  const { mutateAsync: signMessageAsync } = useSignMessage();
   const connectedWallet = hydrated && isConnected ? address : undefined;
   const ownership = useReadContract({
     address: OG_MAINNET_ADDRESS,
@@ -70,9 +71,13 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     { enabled: Boolean(connectedWallet), balance: ownership.data, error: ownership.isError },
     { enabled: Boolean(connectedWallet) && gen2MintConfigured, balance: v2Ownership.data, error: v2Ownership.isError },
   ];
-  const canAccess = hasAmmonsHouseAccess(Boolean(connectedWallet), ownershipChecks.map(check => check.balance));
-  const checkingOwnership = Boolean(connectedWallet && !canAccess && ownershipChecks.some(check => check.enabled && check.balance === undefined && !check.error));
-  const verificationError = Boolean(connectedWallet && !canAccess && !checkingOwnership && ownershipChecks.some(check => check.enabled && check.error));
+  const ownsLocally = hasAmmonsHouseAccess(Boolean(connectedWallet), ownershipChecks.map(check => check.balance));
+  const checkingOwnership = Boolean(connectedWallet && !ownsLocally && ownershipChecks.some(check => check.enabled && check.balance === undefined && !check.error));
+  const verificationError = Boolean(connectedWallet && !ownsLocally && !checkingOwnership && ownershipChecks.some(check => check.enabled && check.error));
+  const [serverAccess, setServerAccess] = useState<boolean | null>(null);
+  const [authChecking, setAuthChecking] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const canAccess = Boolean(connectedWallet && ownsLocally && serverAccess === true);
   const collectionLabel = gen2MintConfigured ? "OG or V2" : "OG";
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
@@ -97,6 +102,52 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const walkRef = useRef<WalkControls | null>(null);
   const [volume, setVolume] = useState<GaryStory | null>(null);
   const [shoe, setShoe] = useState<import("three").Object3D | null>(null);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const controller = new AbortController();
+    setAuthError("");
+    setServerAccess(null);
+    if (!connectedWallet) {
+      void fetch("/api/auth/logout", { method: "POST", cache: "no-store" }).catch(() => undefined);
+      setAuthChecking(false);
+      return () => controller.abort();
+    }
+    setAuthChecking(true);
+    fetch("/api/auth/session", { cache: "no-store", signal: controller.signal })
+      .then(async response => response.json() as Promise<{ authenticated?: boolean; canAccessHouse?: boolean; address?: string }>)
+      .then(result => setServerAccess(result.authenticated === true && result.canAccessHouse === true && result.address?.toLowerCase() === connectedWallet.toLowerCase()))
+      .catch(error => { if (error?.name !== "AbortError") setServerAccess(false); })
+      .finally(() => { if (!controller.signal.aborted) setAuthChecking(false); });
+    return () => controller.abort();
+  }, [connectedWallet, hydrated]);
+
+  const authenticateWallet = useCallback(async () => {
+    if (!connectedWallet || !ownsLocally) return;
+    setAuthChecking(true);
+    setAuthError("");
+    try {
+      const challengeResponse = await fetch("/api/auth/challenge", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ address: connectedWallet }),
+      });
+      if (!challengeResponse.ok) throw new Error("challenge");
+      const challenge = await challengeResponse.json() as { nonce?: string; message?: string };
+      if (!challenge.nonce || !challenge.message) throw new Error("challenge");
+      const signature = await signMessageAsync({ message: challenge.message });
+      const verifyResponse = await fetch("/api/auth/verify", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ address: connectedWallet, nonce: challenge.nonce, message: challenge.message, signature }),
+      });
+      if (!verifyResponse.ok) throw new Error("verification");
+      setServerAccess(true);
+    } catch {
+      setServerAccess(false);
+      setAuthError("Wallet verification was not completed. No transaction was sent.");
+    } finally {
+      setAuthChecking(false);
+    }
+  }, [connectedWallet, ownsLocally, signMessageAsync]);
   const readShelfBook = useCallback((volume: GaryStory) => {
     walkRef.current?.stop();
     setVolume(volume);
@@ -367,8 +418,19 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                     {ownership.isFetching || v2Ownership.isFetching ? "Checking…" : "Retry ownership check"}
                   </button>
                 </>
-              ) : (
+              ) : !ownsLocally ? (
                 <p className="max-w-sm text-center text-sm" role="status">This wallet does not own a Gary Ghost from the {collectionLabel} collection. Connect a wallet that owns at least one to explore in 3D.</p>
+              ) : authChecking || serverAccess === null ? (
+                <p className="max-w-sm text-center text-sm" role="status">Verifying your wallet session securelyâ€¦</p>
+              ) : (
+                <>
+                  <p className="max-w-sm text-center text-sm" role={authError ? "alert" : "status"}>
+                    {authError || "Sign a free message to verify ownership and open the 3D house. No transaction is sent."}
+                  </p>
+                  <button type="button" className="ammons-enter" onClick={() => void authenticateWallet()} disabled={authChecking}>
+                    Verify wallet
+                  </button>
+                </>
               )}
             </div>
           </div>
