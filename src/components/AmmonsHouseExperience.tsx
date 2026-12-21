@@ -427,7 +427,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
               ) : !ownsLocally ? (
                 <p className="max-w-sm text-center text-sm" role="status">This wallet does not own a Gary Ghost from the {collectionLabel} collection. Connect a wallet that owns at least one to explore in 3D.</p>
               ) : authChecking || serverAccess === null ? (
-                <p className="max-w-sm text-center text-sm" role="status">Verifying your wallet session securelyâ€¦</p>
+                <p className="max-w-sm text-center text-sm" role="status">Verifying your wallet session securely</p>
               ) : (
                 <>
                   <p className="max-w-sm text-center text-sm" role={authError ? "alert" : "status"}>
