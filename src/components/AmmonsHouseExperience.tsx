@@ -170,6 +170,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.creak(); }, []);
   const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
+  const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
   const onThreshold = useCallback((entered: boolean) => {
     if (entered) {
       doorEffectsRef.current?.close();
@@ -396,7 +397,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
-              passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep}
+              passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />
           </SceneBoundary>
         )}

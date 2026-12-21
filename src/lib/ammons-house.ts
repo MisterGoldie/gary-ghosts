@@ -29,6 +29,7 @@ export type HouseSceneProps = {
   onThreshold: (inside: boolean) => void;
   onDoorOpen: () => void;
   onStep: () => void;
+  onCoffeeSip: () => void;
   walkRef: MutableRefObject<WalkControls | null>;
   onRoomChange: (room: Room) => void;
   onSeatChange: (seated: boolean) => void;

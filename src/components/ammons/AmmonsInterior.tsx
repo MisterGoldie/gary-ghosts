@@ -109,7 +109,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
 }
 
 export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
-  passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen }: HouseSceneProps) {
+  passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
@@ -120,6 +120,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
   const stepDistance = useRef(0.3);
+  const coffeeSipAt = useRef<number | null>(null);
   const room = useRef(currentRoom(walker.current));
   const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -318,7 +319,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
           return;
         }
         if (target === "coffee" && standing.current) {
-          model.coffee.start(performance.now());
+          const now = performance.now();
+          if (model.coffee.start(now)) coffeeSipAt.current = now + 950;
           invalidate();
           return;
         }
@@ -355,6 +357,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const from = walker.current;
         if (standing.current) {
           model.coffee.reset();
+          coffeeSipAt.current = null;
           walker.current = standing.current;
           standing.current = null;
         } else {
@@ -367,6 +370,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       },
       visit(destination) {
         stop();
+        coffeeSipAt.current = null;
         stepDistance.current = 0.3;
         model.coffee.reset();
         seatMotion.current = null;
@@ -411,7 +415,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, onStep, walkRef, leaving, night]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, onStep, onCoffeeSip, walkRef, leaving, night]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -419,6 +423,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       model?.bookLift.reset();
       model?.bookcase.reset();
       model?.coffee.reset();
+      coffeeSipAt.current = null;
       model?.noteLift.reset();
       walkRef.current?.stop();
     }
@@ -478,7 +483,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     seatMotion.current = null;
     camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
-    if (model.coffee.update(performance.now(), camera, reducedMotion.current)) invalidate();
+    const now = performance.now();
+    const coffeeAnimating = model.coffee.update(now, camera, reducedMotion.current);
+    if (coffeeAnimating) invalidate();
+    if (coffeeSipAt.current !== null && now >= coffeeSipAt.current) {
+      coffeeSipAt.current = null;
+      if (coffeeAnimating) onCoffeeSip();
+    }
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 

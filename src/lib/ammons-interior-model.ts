@@ -389,7 +389,9 @@ function coffeeCup({ assembly, part }: Kit) {
     bounds: new THREE.Box3(new THREE.Vector3(-1.44, 0.51, 1.37), new THREE.Vector3(-1.26, 0.685, 1.595)),
     reset,
     start(now: number) {
-      if (started === null) started = now;
+      if (started !== null) return false;
+      started = now;
+      return true;
     },
     update(now: number, camera: THREE.Camera, reduced: boolean) {
       if (started === null) return false;

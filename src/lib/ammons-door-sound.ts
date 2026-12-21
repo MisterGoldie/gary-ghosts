@@ -1,4 +1,4 @@
-/** Small procedural door effects, unlocked by the Enter house click. */
+/** Procedural house effects, unlocked by the Animation sound button. */
 export function createDoorEffects() {
   const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return null;
@@ -70,11 +70,37 @@ export function createDoorEffects() {
     source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
   }
 
+  function sip() {
+    if (disposed) return;
+    const duration = 0.42;
+    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * duration), context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let index = 0; index < data.length; index++) {
+      const time = index / context.sampleRate;
+      const pulse = Math.max(0, Math.sin(time * 2 * Math.PI * 8));
+      const envelope = Math.sin(Math.PI * time / duration);
+      data[index] = (Math.random() * 2 - 1) * pulse * envelope;
+    }
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1050, context.currentTime);
+    filter.frequency.linearRampToValueAtTime(620, context.currentTime + duration);
+    filter.Q.value = 1.1;
+    gain.gain.value = 0.12;
+    source.connect(filter).connect(gain).connect(context.destination);
+    source.start();
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+  }
+
   return {
     unlock,
     creak,
     close,
     step,
+    sip,
     dispose() {
       if (disposed) return;
       disposed = true;
