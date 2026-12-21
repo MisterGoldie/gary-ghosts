@@ -43,7 +43,7 @@ export function createDoorEffects(context: AudioContext) {
   }
 
   function close() {
-    const start = doorOpenEndsAt ? Math.max(context.currentTime, doorOpenEndsAt + 1) : context.currentTime;
+    const start = doorOpenEndsAt ? Math.max(context.currentTime, doorOpenEndsAt + 0.2) : context.currentTime;
     playClip("doorclose", 0, 0.48, 0.32, start);
     doorOpenEndsAt = 0;
   }

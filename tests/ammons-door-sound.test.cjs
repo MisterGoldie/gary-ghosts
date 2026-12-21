@@ -48,7 +48,7 @@ test("ready waits for the slowest recording and each action starts its own sound
   assert.deepEqual(played[1].slice(1), [0, 0.56, 0.49]);
   const [, openStart, , openDuration] = played[0];
   assert.equal(openDuration, played[0][0].duration);
-  assert.equal(played[2][1], openStart + openDuration + 1);
+  assert.equal(played[2][1], openStart + openDuration + 0.2);
   assert.equal(played.length, 4);
   effects.dispose();
   effects.step();
