@@ -6,20 +6,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConnection } from "wagmi";
 import type { Address } from "viem";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
+import { gen2Contract } from "@/lib/config";
 import { ogGalleryQueryKey, type OwnedOgToken } from "@/lib/og-gallery";
-import { fetchOwnedOgGhosts, fetchOgMetadata, ghostImageProps, ghostImageSources, OG_GALLERY_PAGE_SIZE } from "@/lib/og-gallery-client";
+import { fetchOwnedOgGhosts, fetchOwnedV2Ghosts, fetchOgMetadata, fetchV2Metadata, ghostImageProps, ghostImageSources, OG_GALLERY_PAGE_SIZE } from "@/lib/og-gallery-client";
 import { useHydrated } from "@/lib/useHydrated";
 import { WalletButton } from "./WalletButton";
 
 const PAGE_SIZE = OG_GALLERY_PAGE_SIZE;
 type LoadedGhostArtwork = { source: string; src: string };
+type Collection = "OG" | "V2";
+const contractFor = (collection: Collection) => collection === "OG" ? OG_MAINNET_ADDRESS : gen2Contract;
 
-function useGhostMetadata(token: OwnedOgToken, active = true, includeTraits = false) {
+function useGhostMetadata(token: OwnedOgToken, collection: Collection, active = true, includeTraits = false) {
   return useQuery({
-    queryKey: ["og-ghost-metadata", 4, OG_MAINNET_ADDRESS, token.tokenId, token.tokenURI],
+    queryKey: ["ghost-metadata", 5, contractFor(collection), token.tokenId, token.tokenURI],
     enabled: active && (!token.metadata || (includeTraits && token.metadata.attributes.length === 0)),
     initialData: token.metadata,
-    queryFn: ({ signal }) => fetchOgMetadata(token.tokenId, signal),
+    queryFn: ({ signal }) => collection === "OG" ? fetchOgMetadata(token.tokenId, signal) : fetchV2Metadata(token.tokenId, signal),
     staleTime: includeTraits && token.metadata?.attributes.length === 0 ? 0 : 600_000,
     gcTime: 120_000,
     refetchOnWindowFocus: false,
@@ -97,13 +100,14 @@ function GhostArtwork({ token, metadata, expanded = false, allowRetry = false, p
   );
 }
 
-function GhostCard({ token, onSelect }: {
+function GhostCard({ token, collection, onSelect }: {
   token: OwnedOgToken;
+  collection: Collection;
   onSelect: (button: HTMLButtonElement, preview?: LoadedGhostArtwork) => void;
 }) {
   const loadedArtwork = useRef<LoadedGhostArtwork | undefined>(undefined);
-  const metadata = useGhostMetadata(token);
-  const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
+  const metadata = useGhostMetadata(token, collection);
+  const name = metadata.data?.name || "Gary Ghosts " + collection + " #" + token.tokenId;
   return (
     <article className="panel overflow-hidden">
       <button
@@ -122,17 +126,17 @@ function GhostCard({ token, onSelect }: {
         />
         <span className="block p-4 text-center">
           <span className="block font-display text-xl font-semibold">{name}</span>
-          <span className="mt-1 block text-xs text-muted">OG Collection / #{token.tokenId}</span>
+          <span className="mt-1 block text-xs text-muted">{collection} Collection / #{token.tokenId}</span>
         </span>
       </button>
     </article>
   );
 }
 
-function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; preview?: LoadedGhostArtwork; onClose: () => void }) {
+function GhostDetails({ token, collection, preview, onClose }: { token: OwnedOgToken; collection: Collection; preview?: LoadedGhostArtwork; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const metadata = useGhostMetadata(token, true, true);
-  const name = metadata.data?.name || "Gary Ghosts #" + token.tokenId;
+  const metadata = useGhostMetadata(token, collection, true, true);
+  const name = metadata.data?.name || "Gary Ghosts " + collection + " #" + token.tokenId;
   const attributes = metadata.data?.attributes ?? [];
 
   useEffect(() => {
@@ -166,7 +170,7 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
       <div className="grid items-start gap-6 p-5 sm:grid-cols-2 sm:p-6">
         <GhostArtwork token={token} metadata={metadata} preview={preview} expanded allowRetry />
         <div>
-          <p className="text-xs uppercase tracking-[0.16em] text-muted">OG Collection / #{token.tokenId}</p>
+          <p className="text-xs uppercase tracking-[0.16em] text-muted">{collection} Collection / #{token.tokenId}</p>
           <h3 className="mt-3 font-display text-2xl font-semibold">Traits</h3>
           {(metadata.isPending && Boolean(token.tokenURI)) || (metadata.isFetching && attributes.length === 0) ? (
             <p className="mt-4 text-sm text-muted" role="status">Loading traits...</p>
@@ -187,7 +191,7 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
               ))}
             </dl>
           )}
-          <a href={"https://opensea.io/assets/ethereum/" + OG_MAINNET_ADDRESS + "/" + token.tokenId} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-wisp underline underline-offset-2">
+          <a href={"https://opensea.io/assets/ethereum/" + contractFor(collection) + "/" + token.tokenId} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm text-wisp underline underline-offset-2">
             <Image src="/opensea-mark.webp" width={20} height={20} priority fetchPriority="high" alt="" aria-hidden="true" />
             View on OpenSea
           </a>
@@ -197,15 +201,15 @@ function GhostDetails({ token, preview, onClose }: { token: OwnedOgToken; previe
   );
 }
 
-function ConnectedGallery({ address }: { address: Address }) {
+function ConnectedGallery({ address, collection }: { address: Address; collection: Collection }) {
   const queryClient = useQueryClient();
   const [artworkVersion, setArtworkVersion] = useState(0);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<{ tokenId: number; preview?: LoadedGhostArtwork } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const ownership = useQuery({
-    queryKey: ogGalleryQueryKey(address),
-    queryFn: ({ signal }) => fetchOwnedOgGhosts(address, signal),
+    queryKey: collection === "OG" ? ogGalleryQueryKey(address) : ["v2-ghosts", gen2Contract, address.toLowerCase()],
+    queryFn: ({ signal }) => collection === "OG" ? fetchOwnedOgGhosts(address, signal) : fetchOwnedV2Ghosts(address, signal),
     staleTime: 60_000,
     gcTime: 120_000,
     refetchOnWindowFocus: false,
@@ -214,7 +218,7 @@ function ConnectedGallery({ address }: { address: Address }) {
   });
   const refresh = () => {
     setArtworkVersion(version => version + 1);
-    void queryClient.invalidateQueries({ queryKey: ["og-ghost-metadata", 4, OG_MAINNET_ADDRESS] });
+    void queryClient.invalidateQueries({ queryKey: ["ghost-metadata", 5, contractFor(collection)] });
     void ownership.refetch();
   };
   const tokens = ownership.data?.tokens ?? [];
@@ -238,15 +242,15 @@ function ConnectedGallery({ address }: { address: Address }) {
           {ownership.isError
             ? "Ownership could not be checked."
             : ownership.data
-              ? "You own " + ownership.data.balance + (ownership.data.balance === 1 ? " OG Ghost." : " OG Ghosts.")
-              : "Checking your OG Ghosts..."}
+              ? "You own " + ownership.data.balance + (ownership.data.balance === 1 ? ` ${collection} Ghost.` : ` ${collection} Ghosts.`)
+              : `Checking your ${collection} Ghosts...`}
         </p>
         <button type="button" onClick={refresh} disabled={ownership.isFetching} className="btn btn-outline !px-4 !py-2">
           {ownership.isFetching ? "Refreshing..." : "Refresh"}
         </button>
       </div>
       {ownership.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading your OG Ghosts" aria-busy="true">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label={`Loading your ${collection} Ghosts`} aria-busy="true">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="panel overflow-hidden" aria-hidden="true">
               <div className="aspect-square animate-pulse bg-black/5 motion-reduce:animate-none" />
@@ -260,12 +264,12 @@ function ConnectedGallery({ address }: { address: Address }) {
           <p className="mt-2 text-sm text-muted">Please check your connection and try Refresh again.</p>
         </div>
       ) : tokens.length === 0 ? (
-        <div className="panel p-6 text-center"><p>No OG Ghosts found in this wallet.</p></div>
+        <div className="panel p-6 text-center"><p>No {collection} Ghosts found in this wallet.</p></div>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visible.map(token => (
-              <GhostCard key={token.tokenId + ":" + token.tokenURI + ":" + artworkVersion} token={token} onSelect={(button, preview) => { trigger.current = button; setSelection({ tokenId: token.tokenId, preview }); }} />
+              <GhostCard key={token.tokenId + ":" + token.tokenURI + ":" + artworkVersion} token={token} collection={collection} onSelect={(button, preview) => { trigger.current = button; setSelection({ tokenId: token.tokenId, preview }); }} />
             ))}
           </div>
           {pageCount > 1 && (
@@ -277,7 +281,7 @@ function ConnectedGallery({ address }: { address: Address }) {
           )}
         </>
       )}
-      {selected && <GhostDetails key={selected.tokenId} token={selected} preview={selection?.preview} onClose={closeDetails} />}
+      {selected && <GhostDetails key={selected.tokenId} token={selected} collection={collection} preview={selection?.preview} onClose={closeDetails} />}
     </div>
   );
 }
@@ -285,17 +289,32 @@ function ConnectedGallery({ address }: { address: Address }) {
 export function OwnedOgGallery() {
   const { address, isConnected } = useConnection();
   const hydrated = useHydrated();
+  const [collection, setCollection] = useState<Collection>("OG");
   return (
     <section className="mt-8" aria-labelledby="owned-og-heading">
       <h1 id="owned-og-heading" className="text-center font-display text-4xl font-bold sm:text-5xl">My Ghosts</h1>
-      <p className="mt-3 text-center text-sm text-muted">Your Gary Ghosts from the OG collection.</p>
+      <p className="mt-3 text-center text-sm text-muted">Your Gary Ghosts, grouped by collection.</p>
       {!hydrated ? (
         <p className="mt-6 text-center text-sm text-muted">Loading wallet...</p>
       ) : isConnected && address ? (
-        <ConnectedGallery key={address.toLowerCase()} address={address} />
+        <div className="mt-8">
+          <div role="group" aria-label="Ghost collection" className="mx-auto grid max-w-md grid-cols-2 gap-2 rounded-xl border border-hairline p-1.5">
+            {(["OG", "V2"] as const).map(option => (
+              <button key={option} type="button" aria-pressed={collection === option} aria-controls="ghost-collection-panel"
+                onClick={() => setCollection(option)}
+                className={`rounded-lg border px-4 py-3 text-center font-display text-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wisp ${collection === option ? "border-wisp bg-panel text-bone" : "border-transparent text-muted hover:text-bone"}`}>
+                {option} Ghosts
+              </button>
+            ))}
+          </div>
+          <section key={collection} id="ghost-collection-panel" aria-label={`${collection} Collection`} className="mt-7">
+            <h2 className="border-b border-hairline pb-3 font-display text-3xl font-semibold">{collection} Collection</h2>
+            <ConnectedGallery key={address.toLowerCase() + ":" + collection} address={address} collection={collection} />
+          </section>
+        </div>
       ) : (
         <div className="panel mt-6 p-6 text-center">
-          <p>Connect your wallet to see your OG Ghosts.</p>
+          <p>Connect your wallet to see your OG and V2 Ghosts.</p>
           <div className="mt-4 flex justify-center"><WalletButton /></div>
         </div>
       )}

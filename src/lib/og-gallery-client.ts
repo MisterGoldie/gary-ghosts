@@ -77,9 +77,32 @@ export async function fetchOwnedOgGhosts(wallet: Address, signal?: AbortSignal) 
   return { tokens, balance: raw.balance as number };
 }
 
+export async function fetchOwnedV2Ghosts(wallet: Address, signal?: AbortSignal) {
+  const raw = await fetchJson("/api/v2-ghosts/owned?address=" + encodeURIComponent(wallet), signal);
+  if (!raw || !Number.isInteger(raw.balance) || raw.balance < 0 || raw.balance > 750 || !Array.isArray(raw.tokens) || raw.tokens.length !== raw.balance) {
+    throw new Error("Could not verify the full V2 collection.");
+  }
+  const tokens = raw.tokens as OwnedOgToken[];
+  const ids = new Set(tokens.map(token => token.tokenId));
+  if (ids.size !== tokens.length || tokens.some(token => !Number.isInteger(token.tokenId) || token.tokenId < 0 || token.tokenId > 750)) {
+    throw new Error("Invalid V2 collection response.");
+  }
+  return { tokens, balance: raw.balance as number };
+}
+
 export function fetchOgMetadata(tokenId: number, signal?: AbortSignal): Promise<GhostMetadata> {
   return limitMetadata(async () => {
     const raw = await fetchJson("/api/og-ghosts/metadata?tokenId=" + tokenId, signal);
+    if (!raw || !Array.isArray(raw.images) || !raw.images.length || !Array.isArray(raw.attributes)) {
+      throw new Error("Artwork metadata is temporarily unavailable.");
+    }
+    return raw as GhostMetadata;
+  }, signal);
+}
+
+export function fetchV2Metadata(tokenId: number, signal?: AbortSignal): Promise<GhostMetadata> {
+  return limitMetadata(async () => {
+    const raw = await fetchJson("/api/v2-ghosts/metadata?tokenId=" + tokenId, signal);
     if (!raw || !Array.isArray(raw.images) || !raw.images.length || !Array.isArray(raw.attributes)) {
       throw new Error("Artwork metadata is temporarily unavailable.");
     }

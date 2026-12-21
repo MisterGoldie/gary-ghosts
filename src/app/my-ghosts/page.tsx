@@ -4,7 +4,7 @@ import { OwnedOgGallery } from "@/components/OwnedOgGallery";
 
 export const metadata: Metadata = {
   title: "My Ghosts",
-  description: "View the Gary Ghosts from the OG collection held by your connected wallet.",
+  description: "View your OG and V2 Gary Ghosts held by your connected wallet.",
 };
 
 export default function MyGhostsPage() {
