@@ -39,21 +39,24 @@ test("ready waits for the slowest recording and each action starts its own sound
   assert.equal(ready, false);
   release();
   await effects.ready;
-  effects.creak();
+  effects.playDoorPassage();
   effects.sip();
-  effects.close();
   effects.step();
   assert.deepEqual(played.slice(0, 3).map(([buffer]) => buffer.path),
-    ["/dooropen.mp3", "/coffeesound.mp3", "/doorclose.mp3"]);
-  assert.deepEqual(played[1].slice(1), [0, 0.56, 0.49]);
+    ["/dooropen.mp3", "/doorclose.mp3", "/coffeesound.mp3"]);
+  assert.deepEqual(played[2].slice(1), [0, 0.56, 0.49]);
   const [, openStart, , openDuration] = played[0];
   assert.equal(openDuration, played[0][0].duration);
-  assert.equal(played[2][1], openStart + openDuration + 0.2);
+  assert.equal(played[1][1], openStart + openDuration + 0.2);
   assert.equal(played.length, 4);
+  context.currentTime = 10;
+  effects.playDoorPassage();
+  assert.deepEqual(played.slice(4).map(([buffer, start]) => [buffer.path, start]),
+    [["/dooropen.mp3", 10], ["/doorclose.mp3", 10 + openDuration + 0.2]]);
   effects.dispose();
   effects.step();
   effects.sip();
-  assert.equal(played.length, 4);
+  assert.equal(played.length, 6);
 });
 
 test("a missing recording rejects startup and a fresh attempt can succeed", async t => {

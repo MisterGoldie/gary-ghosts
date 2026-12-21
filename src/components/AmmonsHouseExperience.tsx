@@ -168,12 +168,11 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
-  const onDoorOpen = useCallback(() => { doorEffectsRef.current?.creak(); }, []);
+  const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
   const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
   const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
   const onThreshold = useCallback((entered: boolean) => {
     if (entered) {
-      doorEffectsRef.current?.close();
       ambienceRef.current?.setWindEnabled(false);
     }
     setInside(entered);
@@ -203,7 +202,6 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, [sceneActive, sceneVisible, ready, inside, room]);
   const onReady = useCallback(() => {
     if (passage === "exit") {
-      doorEffectsRef.current?.close();
       ambienceRef.current?.setWindEnabled(true);
     }
     setReady(true);
@@ -333,6 +331,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       entryShade.current?.style.removeProperty("--shade");
       setPassage(interior ? "enter" : "exit");
     } else {
+      onDoorOpen();
       ambienceRef.current?.setWindEnabled(!interior);
       setInside(interior);
     }

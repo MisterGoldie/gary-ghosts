@@ -1,7 +1,6 @@
 /** Procedural house effects, unlocked by the Animation sound button. */
 export function createDoorEffects(context: AudioContext) {
   let disposed = false;
-  let doorOpenEndsAt = 0;
   const controller = new AbortController();
   const stepBuffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.14), context.sampleRate);
   const samples = stepBuffer.getChannelData(0);
@@ -38,14 +37,9 @@ export function createDoorEffects(context: AudioContext) {
     return start + length;
   }
 
-  function creak() {
-    doorOpenEndsAt = playClip("dooropen", 0, Infinity, 0.28) ?? 0;
-  }
-
-  function close() {
-    const start = doorOpenEndsAt ? Math.max(context.currentTime, doorOpenEndsAt + 0.2) : context.currentTime;
-    playClip("doorclose", 0, 0.48, 0.32, start);
-    doorOpenEndsAt = 0;
+  function playDoorPassage() {
+    const opened = playClip("dooropen", 0, Infinity, 0.28);
+    if (opened !== undefined) playClip("doorclose", 0, 0.48, 0.32, opened + 0.2);
   }
 
   function step() {
@@ -70,8 +64,7 @@ export function createDoorEffects(context: AudioContext) {
 
   return {
     ready,
-    creak,
-    close,
+    playDoorPassage,
     step,
     sip,
     dispose() {
