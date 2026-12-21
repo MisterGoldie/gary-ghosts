@@ -9,7 +9,7 @@ import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
-import { hasAmmonsHouseAccess, houseChapters, type HouseChapterId, type HouseSceneProps, type HouseViewControls } from "@/lib/ammons-house";
+import { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet, type HouseChapterId, type HouseSceneProps, type HouseViewControls } from "@/lib/ammons-house";
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
 import type { GaryStory } from "@/lib/gary-stories";
@@ -74,10 +74,10 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const ownsLocally = hasAmmonsHouseAccess(Boolean(connectedWallet), ownershipChecks.map(check => check.balance));
   const checkingOwnership = Boolean(connectedWallet && !ownsLocally && ownershipChecks.some(check => check.enabled && check.balance === undefined && !check.error));
   const verificationError = Boolean(connectedWallet && !ownsLocally && !checkingOwnership && ownershipChecks.some(check => check.enabled && check.error));
-  const [serverAccess, setServerAccess] = useState<boolean | null>(null);
+  const [serverAccess, setServerAccess] = useState<{ address: string; allowed: boolean } | null>(null);
   const [authChecking, setAuthChecking] = useState(false);
   const [authError, setAuthError] = useState("");
-  const canAccess = Boolean(connectedWallet && ownsLocally && serverAccess === true);
+  const canAccess = Boolean(connectedWallet && ownsLocally && serverAccess?.allowed && isHouseSessionForWallet(serverAccess.address, connectedWallet));
   const collectionLabel = gen2MintConfigured ? "OG or V2" : "OG";
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
@@ -116,20 +116,24 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     setAuthChecking(true);
     fetch("/api/auth/session", { cache: "no-store", signal: controller.signal })
       .then(async response => response.json() as Promise<{ authenticated?: boolean; canAccessHouse?: boolean; address?: string }>)
-      .then(result => setServerAccess(result.authenticated === true && result.canAccessHouse === true && result.address?.toLowerCase() === connectedWallet.toLowerCase()))
-      .catch(error => { if (error?.name !== "AbortError") setServerAccess(false); })
+      .then(result => setServerAccess({
+        address: connectedWallet,
+        allowed: result.authenticated === true && result.canAccessHouse === true && isHouseSessionForWallet(result.address, connectedWallet),
+      }))
+      .catch(error => { if (error?.name !== "AbortError") setServerAccess({ address: connectedWallet, allowed: false }); })
       .finally(() => { if (!controller.signal.aborted) setAuthChecking(false); });
     return () => controller.abort();
   }, [connectedWallet, hydrated]);
 
   const authenticateWallet = useCallback(async () => {
     if (!connectedWallet || !ownsLocally) return;
+    const address = connectedWallet;
     setAuthChecking(true);
     setAuthError("");
     try {
       const challengeResponse = await fetch("/api/auth/challenge", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ address: connectedWallet }),
+        body: JSON.stringify({ address }),
       });
       if (!challengeResponse.ok) throw new Error("challenge");
       const challenge = await challengeResponse.json() as { nonce?: string; message?: string };
@@ -137,12 +141,14 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       const signature = await signMessageAsync({ message: challenge.message });
       const verifyResponse = await fetch("/api/auth/verify", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ address: connectedWallet, nonce: challenge.nonce, message: challenge.message, signature }),
+        body: JSON.stringify({ address, nonce: challenge.nonce, message: challenge.message, signature }),
       });
       if (!verifyResponse.ok) throw new Error("verification");
-      setServerAccess(true);
+      const result = await verifyResponse.json() as { authenticated?: boolean; address?: string };
+      if (result.authenticated !== true || !isHouseSessionForWallet(result.address, address)) throw new Error("verification");
+      setServerAccess({ address, allowed: true });
     } catch {
-      setServerAccess(false);
+      setServerAccess({ address, allowed: false });
       setAuthError("Wallet verification was not completed. No transaction was sent.");
     } finally {
       setAuthChecking(false);

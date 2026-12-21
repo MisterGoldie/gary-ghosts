@@ -12,6 +12,10 @@ export function hasAmmonsHouseAccess(walletConnected: boolean, balances: readonl
   return walletConnected && balances.some(balance => balance !== undefined && balance > 0n);
 }
 
+export function isHouseSessionForWallet(sessionAddress: string | undefined, walletAddress: string | undefined) {
+  return Boolean(sessionAddress && walletAddress && sessionAddress.toLowerCase() === walletAddress.toLowerCase());
+}
+
 export type HouseChapterId = (typeof houseChapters)[number]["id"];
 export type HouseViewControls = {
   reset: () => void;

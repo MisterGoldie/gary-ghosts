@@ -44,6 +44,53 @@ export function createApiRateLimiter(now = Date.now, maxClients = 5000) {
 
 export const checkApiRateLimit = createApiRateLimiter();
 
+type RateLimitRedis = { eval(script: string, keys: string[], args: string[]): Promise<unknown> };
+
+const sharedWalletRateLimitScript = `
+local clientCount = redis.call("INCR", KEYS[1])
+if clientCount == 1 then redis.call("EXPIRE", KEYS[1], ARGV[3]) end
+if clientCount > tonumber(ARGV[1]) then
+  local ttl = redis.call("TTL", KEYS[1])
+  if ttl < 1 then ttl = tonumber(ARGV[3]) end
+  return {1, ttl}
+end
+local globalCount = redis.call("INCR", KEYS[2])
+if globalCount == 1 then redis.call("EXPIRE", KEYS[2], ARGV[3]) end
+if globalCount > tonumber(ARGV[2]) then
+  local ttl = redis.call("TTL", KEYS[2])
+  if ttl < 1 then ttl = tonumber(ARGV[3]) end
+  return {2, ttl}
+end
+return {0, 0}
+`;
+
+export function createSharedWalletRateLimiter(getRedis: () => RateLimitRedis, environment = process.env.VERCEL_ENV || process.env.NODE_ENV || "development") {
+  const namespace = environment.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return async function check(request: Request) {
+    try {
+      const result = await getRedis().eval(sharedWalletRateLimitScript, [
+        `garyghosts:rate-limit:${namespace}:wallet:client:${apiClientKey(request)}`,
+        `garyghosts:rate-limit:${namespace}:wallet:global`,
+      ], ["30", "600", "60"]);
+      if (!Array.isArray(result) || result.length !== 2) throw new Error("Unexpected shared rate-limit response.");
+      const [limit, retryAfter] = result.map(Number);
+      if (limit === 0) return undefined;
+      if ((limit !== 1 && limit !== 2) || !Number.isFinite(retryAfter) || retryAfter < 1) {
+        throw new Error("Unexpected shared rate-limit response.");
+      }
+      return Response.json({ error: "Too many requests. Please try again shortly." }, {
+        status: 429,
+        headers: { "Cache-Control": "no-store", "Retry-After": String(retryAfter) },
+      });
+    } catch {
+      return Response.json({ error: "Wallet authentication is temporarily unavailable." }, {
+        status: 503,
+        headers: { "Cache-Control": "no-store", "Retry-After": "5" },
+      });
+    }
+  };
+}
+
 export class UpstreamBusyError extends Error {
   constructor() { super("Gallery requests are busy. Please try again shortly."); }
 }

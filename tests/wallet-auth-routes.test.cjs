@@ -1,0 +1,185 @@
+require("./load-typescript.cjs");
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const ts = require("typescript");
+const viem = require("viem");
+
+const address = "0x1111111111111111111111111111111111111111";
+const body = { address, nonce: "nonce", message: "sign-in message", signature: "0x1234" };
+const allowed = async () => undefined;
+
+function loadRoute(path, imports, processEnv = { NODE_ENV: "production" }) {
+  const exports = {};
+  const source = ts.transpileModule(fs.readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const context = vm.createContext({
+    exports,
+    Request,
+    Response,
+    URL,
+    process: { env: processEnv },
+    require(name) {
+      if (Object.hasOwn(imports, name)) return imports[name];
+      throw new Error("Unexpected route import: " + name);
+    },
+  });
+  vm.runInContext(source, context);
+  return {
+    exports,
+    createError: message => vm.runInContext("new Error(" + JSON.stringify(message) + ")", context),
+  };
+}
+
+function challengeRoute({ limit = allowed, createWalletChallenge = async () => ({ nonce: "nonce", message: "sign-in message" }) } = {}) {
+  return loadRoute("src/app/api/auth/challenge/route.ts", {
+    viem,
+    "@/lib/shared-api-protection": { checkSharedWalletRateLimit: limit },
+    "@/lib/wallet-auth": { createWalletChallenge },
+  }).exports;
+}
+
+function verifyRoute(auth, { limit = allowed } = {}) {
+  let cookie;
+  const nextResponse = {
+    json(value, init) {
+      const response = Response.json(value, init);
+      response.cookies = { set(name, value, options) { cookie = { name, value, options }; } };
+      return response;
+    },
+  };
+  const loaded = loadRoute("src/app/api/auth/verify/route.ts", {
+    "@/lib/shared-api-protection": { checkSharedWalletRateLimit: limit },
+    "@/lib/wallet-auth": auth,
+    "next/server": { NextResponse: nextResponse },
+  });
+  return { ...loaded.exports, createError: loaded.createError, getCookie: () => cookie };
+}
+
+function sessionRoute(auth) {
+  let deletedCookie;
+  const nextResponse = {
+    json(value, init) {
+      const response = Response.json(value, init);
+      response.cookies = { delete(name) { deletedCookie = name; } };
+      return response;
+    },
+  };
+  const loaded = loadRoute("src/app/api/auth/session/route.ts", {
+    "@/lib/wallet-auth": auth,
+    "next/server": { NextResponse: nextResponse },
+  });
+  return { ...loaded.exports, getDeletedCookie: () => deletedCookie };
+}
+
+test("wallet challenge endpoint applies shared limits before creating a challenge", async () => {
+  let created = 0;
+  const denied = challengeRoute({
+    limit: async () => Response.json({ error: "limited" }, { status: 429 }),
+    createWalletChallenge: async () => { created++; return {}; },
+  });
+  assert.equal((await denied.POST(new Request("https://garyghosts.xyz/api/auth/challenge", { method: "POST" }))).status, 429);
+  assert.equal(created, 0);
+
+  const route = challengeRoute({ createWalletChallenge: async value => { created++; return { nonce: "nonce", address: value }; } });
+  const response = await route.POST(new Request("https://garyghosts.xyz/api/auth/challenge", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).address, address);
+  assert.equal(created, 1);
+});
+
+test("wallet verification creates a secure, HTTP-only host session only after ownership succeeds", async () => {
+  const order = [];
+  const auth = {
+    AUTH_COOKIE: "__Host-garyghosts_session",
+    AUTH_TTL_SECONDS: 43200,
+    async consumeChallenge(value) { order.push("consume"); assert.equal(value, address); return { address, message: body.message, signature: body.signature }; },
+    async verifyWalletSignature() { order.push("signature"); return true; },
+    async walletOwnsGaryGhost() { order.push("ownership"); return true; },
+    async createWalletSession(value) { order.push("session"); assert.equal(value, address); return "session-id"; },
+  };
+  const route = verifyRoute(auth);
+  const response = await route.POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(order, ["consume", "signature", "ownership", "session"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(route.getCookie())), {
+    name: "__Host-garyghosts_session",
+    value: "session-id",
+    options: { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 43200 },
+  });
+});
+
+test("invalid or replayed challenges and non-owner wallets cannot create sessions", async () => {
+  let sessions = 0;
+  const auth = {
+    AUTH_COOKIE: "garyghosts_session",
+    AUTH_TTL_SECONDS: 43200,
+    async consumeChallenge() { return { address, message: body.message, signature: body.signature }; },
+    async verifyWalletSignature() { return true; },
+    async walletOwnsGaryGhost() { return false; },
+    async createWalletSession() { sessions++; return "session-id"; },
+  };
+  const route = verifyRoute(auth);
+  auth.consumeChallenge = async () => { throw route.createError("This sign-in challenge is invalid or expired."); };
+  const replay = await route.POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+  assert.equal(replay.status, 401);
+
+  auth.consumeChallenge = async () => ({ address, message: body.message, signature: body.signature });
+  const notOwner = await route.POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+  assert.equal(notOwner.status, 403);
+  assert.equal(sessions, 0);
+});
+
+test("wallet verification rate limits and upstream failures do not create sessions", async () => {
+  let sessions = 0;
+  const auth = {
+    AUTH_COOKIE: "garyghosts_session",
+    AUTH_TTL_SECONDS: 43200,
+    async consumeChallenge() { return { address, message: body.message, signature: body.signature }; },
+    async verifyWalletSignature() { throw new Error("RPC unavailable"); },
+    async walletOwnsGaryGhost() { return true; },
+    async createWalletSession() { sessions++; return "session-id"; },
+  };
+  const blocked = verifyRoute(auth, { limit: async () => Response.json({ error: "limited" }, { status: 429 }) });
+  assert.equal((await blocked.POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }))).status, 429);
+  const route = verifyRoute(auth);
+  const unavailable = await route.POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }));
+  assert.equal(unavailable.status, 503);
+  assert.equal(sessions, 0);
+});
+
+test("the session endpoint rechecks ownership server-side and revokes access when ownership is gone", async () => {
+  let ownershipChecks = 0, deletedSession;
+  const auth = {
+    AUTH_COOKIE: "__Host-garyghosts_session",
+    async getWalletSession(value) { assert.equal(value, "session-id"); return { sessionId: value, address }; },
+    async walletOwnsGaryGhost() { ownershipChecks++; return true; },
+    async deleteWalletSession(value) { deletedSession = value; },
+  };
+  const route = sessionRoute(auth);
+  const request = { cookies: { get(name) { assert.equal(name, auth.AUTH_COOKIE); return { value: "session-id" }; } } };
+  const allowedResponse = await route.GET(request);
+  assert.equal(allowedResponse.status, 200);
+  assert.deepEqual(await allowedResponse.json(), { authenticated: true, address, canAccessHouse: true });
+
+  auth.walletOwnsGaryGhost = async () => { ownershipChecks++; return false; };
+  const revokedResponse = await route.GET(request);
+  assert.deepEqual(await revokedResponse.json(), { authenticated: false });
+  assert.equal(deletedSession, "session-id");
+  assert.equal(route.getDeletedCookie(), auth.AUTH_COOKIE);
+  assert.equal(ownershipChecks, 2);
+});

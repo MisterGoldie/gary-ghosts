@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 require("./load-typescript.cjs");
-const { apiClientKey, createApiRateLimiter, createWorkPool, createCachedWork, UpstreamBusyError } = require("../src/lib/api-protection.ts");
+const { apiClientKey, createApiRateLimiter, createSharedWalletRateLimiter, createWorkPool, createCachedWork, UpstreamBusyError } = require("../src/lib/api-protection.ts");
 const { createOwnershipLoader } = require("../src/lib/og-gallery-server.ts");
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const request = headers => new Request("https://garyghosts.xyz/api/og-ghosts/owned", { headers });
@@ -32,6 +32,43 @@ test("metadata has its own limit so wallet requests do not consume the artwork a
   for (let i = 0; i < 30; i++) check(request(), "wallet");
   for (let i = 0; i < 120; i++) assert.equal(check(request(), "metadata"), undefined);
   assert.equal(check(request(), "metadata").status, 429);
+});
+
+test("wallet-auth rate limits are shared through Redis across limiter instances", async () => {
+  const counts = new Map();
+  const redis = {
+    async eval(script, keys, args) {
+      assert.match(script, /redis\.call\("INCR"/);
+      assert.match(script, /redis\.call\("EXPIRE"/);
+      assert.deepEqual(args, ["30", "600", "60"]);
+      const increment = key => {
+        const value = (counts.get(key) || 0) + 1;
+        counts.set(key, value);
+        return value;
+      };
+      const clientCount = increment(keys[0]);
+      if (clientCount > Number(args[0])) return [1, 60];
+      const globalCount = increment(keys[1]);
+      if (globalCount > Number(args[1])) return [2, 60];
+      return [0, 0];
+    },
+  };
+  const first = createSharedWalletRateLimiter(() => redis, "test");
+  const second = createSharedWalletRateLimiter(() => redis, "test");
+  for (let i = 0; i < 30; i++) assert.equal(await (i % 2 ? first : second)(request()), undefined);
+  const blocked = await second(request());
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("Retry-After"), "60");
+  assert.equal(blocked.headers.get("Cache-Control"), "no-store");
+});
+
+test("wallet-auth rate limiting fails closed when Redis is unavailable", async () => {
+  const check = createSharedWalletRateLimiter(() => ({
+    async eval() { throw new Error("Redis unavailable"); },
+  }), "test");
+  const response = await check(request());
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
 });
 
 test("upstream work and its queue stay bounded; cancelling queued work frees a slot", async () => {

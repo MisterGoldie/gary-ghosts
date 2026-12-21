@@ -1,12 +1,12 @@
 import { isAddress, zeroAddress } from "viem";
-import { checkApiRateLimit } from "@/lib/api-protection";
+import { checkSharedWalletRateLimit } from "@/lib/shared-api-protection";
 import { createWalletChallenge } from "@/lib/wallet-auth";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {
-  const limited = checkApiRateLimit(request, "wallet");
+  const limited = await checkSharedWalletRateLimit(request);
   if (limited) return limited;
   try {
     const body = await request.json() as { address?: unknown };

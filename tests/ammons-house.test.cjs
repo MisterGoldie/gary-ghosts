@@ -9,7 +9,7 @@ const { createSeatMotion } = require("../src/lib/ammons-seat.ts");
 const { couchSeat } = require("../src/lib/ammons-interior.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
 const { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
-const { hasAmmonsHouseAccess, houseChapters } = require("../src/lib/ammons-house.ts");
+const { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
@@ -393,6 +393,13 @@ test("the 3D house requires a connected wallet with a verified OG or V2 balance"
   assert.equal(hasAmmonsHouseAccess(true, [0n, 0n]), false);
   assert.equal(hasAmmonsHouseAccess(true, [0n, 1n]), true);
   assert.equal(hasAmmonsHouseAccess(true, [1n, undefined]), true);
+});
+
+test("a server session only unlocks the wallet address it verified", () => {
+  assert.equal(isHouseSessionForWallet(undefined, "0xabc"), false);
+  assert.equal(isHouseSessionForWallet("0xabc", undefined), false);
+  assert.equal(isHouseSessionForWallet("0xabc", "0xdef"), false);
+  assert.equal(isHouseSessionForWallet("0xAbC", "0xaBc"), true);
 });
 
 test("living-room entrance and stair landing have a single exposed floor surface", t => {

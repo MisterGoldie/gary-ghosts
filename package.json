@@ -14,7 +14,7 @@
     "images:prepare": "node scripts/project-node.cjs scripts/webp-images.cjs",
     "start": "node scripts/project-node.cjs node_modules/next/dist/bin/next start",
     "security:check": "node scripts/project-node.cjs scripts/check-security.cjs",
-    "test:security": "node scripts/project-node.cjs --test --test-isolation=none tests/mint-security.test.cjs tests/api-protection.test.cjs tests/security-policy.test.cjs",
+    "test:security": "node scripts/project-node.cjs --test --test-isolation=none tests/mint-security.test.cjs tests/api-protection.test.cjs tests/wallet-auth-routes.test.cjs tests/security-policy.test.cjs",
     "test:wallet": "node scripts/project-node.cjs --test --test-isolation=none tests/wallet-hydration.test.cjs",
     "test:allowlist": "node scripts/project-node.cjs --test --test-isolation=none tests/v2-allowlist.test.cjs",
     "test:audio": "node scripts/project-node.cjs --test --test-isolation=none tests/music-player.test.cjs",

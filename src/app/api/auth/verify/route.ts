@@ -1,11 +1,11 @@
-import { checkApiRateLimit } from "@/lib/api-protection";
+import { checkSharedWalletRateLimit } from "@/lib/shared-api-protection";
 import { consumeChallenge, createWalletSession, AUTH_COOKIE, AUTH_TTL_SECONDS, verifyWalletSignature, walletOwnsGaryGhost } from "@/lib/wallet-auth";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const limited = checkApiRateLimit(request, "wallet");
+  const limited = await checkSharedWalletRateLimit(request);
   if (limited) return limited;
   try {
     const body = await request.json() as { address?: unknown; nonce?: unknown; message?: unknown; signature?: unknown };
