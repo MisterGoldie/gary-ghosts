@@ -29,6 +29,14 @@ export function createHouseAmbience() {
   let stopped = false;
   return {
     start: () => context.resume(),
+    setWindEnabled(enabled: boolean) {
+      if (stopped) return;
+      const time = context.currentTime;
+      volume.gain.cancelScheduledValues(time);
+      depth.gain.cancelScheduledValues(time);
+      volume.gain.setTargetAtTime(enabled ? 0.14 : 0, time, 0.12);
+      depth.gain.setTargetAtTime(enabled ? 0.035 : 0, time, 0.12);
+    },
     stop() {
       if (stopped) return;
       stopped = true;

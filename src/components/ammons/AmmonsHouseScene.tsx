@@ -68,10 +68,11 @@ function CameraControls({ controlsRef, visible }: Pick<HouseSceneProps, "control
   return null;
 }
 
-function DoorwayShot({ door, entryShade, onThreshold, onReady, passage, visible }: HouseSceneProps & { door: THREE.Group }) {
+function DoorwayShot({ door, entryShade, onThreshold, onDoorOpen, onReady, passage, visible }: HouseSceneProps & { door: THREE.Group }) {
   const { camera, invalidate } = useThree();
   const leaving = passage === "exit";
   const entry = useRef<ReturnType<typeof createHouseEntry> | null>(null);
+  const opened = useRef(false);
   const elapsed = useRef(0);
   useLayoutEffect(() => {
     const lens = camera as THREE.PerspectiveCamera;
@@ -79,6 +80,7 @@ function DoorwayShot({ door, entryShade, onThreshold, onReady, passage, visible 
     if (leaving) lens.position.copy(streetView(lens.aspect));
     entry.current = createHouseEntry(lens, door);
     elapsed.current = 0;
+    opened.current = false;
     return () => {
       lens.fov = initialFov;
       lens.updateProjectionMatrix();
@@ -93,6 +95,10 @@ function DoorwayShot({ door, entryShade, onThreshold, onReady, passage, visible 
     // Pull back along the approach path as the door closes behind the visitor.
     elapsed.current += Math.min(delta, 0.06) * (leaving ? 1.5 : 1);
     const opacity = entry.current.pose(leaving ? entry.current.duration - elapsed.current : elapsed.current);
+    if (!leaving && !opened.current && door.rotation.y < -0.04) {
+      opened.current = true;
+      onDoorOpen();
+    }
     entryShade.current?.style.setProperty("--shade", String(opacity));
     if (elapsed.current >= entry.current.duration) {
       entry.current = null;

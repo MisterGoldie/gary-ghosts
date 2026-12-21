@@ -12,6 +12,7 @@ import { ogGalleryAbi } from "@/lib/og-gallery";
 import { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet, type HouseChapterId, type HouseSceneProps, type HouseViewControls } from "@/lib/ammons-house";
 import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createHouseAmbience } from "@/lib/house-ambience";
+import { createDoorEffects } from "@/lib/ammons-door-sound";
 import type { GaryStory } from "@/lib/gary-stories";
 import { ShelfBook } from "./ammons/ShelfBook";
 import { handwriting } from "./ammons/book-handwriting";
@@ -160,11 +161,22 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
   const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
+  const doorEffectsRef = useRef<ReturnType<typeof createDoorEffects>>(null);
   const audioRequestRef = useRef(0);
   const active = houseChapters.find(entry => entry.id === selected)!;
   const chapter = story.sections[active.section];
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
+  useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
+  const onDoorOpen = useCallback(() => { doorEffectsRef.current?.creak(); }, []);
+  const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
+  const onThreshold = useCallback((entered: boolean) => {
+    if (entered) {
+      doorEffectsRef.current?.close();
+      ambienceRef.current?.setWindEnabled(false);
+    }
+    setInside(entered);
+  }, []);
   useEffect(() => {
     const viewer = viewerRef.current;
     const section = sectionRef.current;
@@ -188,13 +200,22 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       delete viewer.dataset.controlsVisible;
     };
   }, [sceneActive, sceneVisible, ready, inside, room]);
-  const onReady = useCallback(() => { setReady(true); setPassage(null); }, []);
+  const onReady = useCallback(() => {
+    if (passage === "exit") {
+      doorEffectsRef.current?.close();
+      ambienceRef.current?.setWindEnabled(true);
+    }
+    setReady(true);
+    setPassage(null);
+  }, [passage]);
   const onUnavailable = useCallback(() => { setUnavailable(true); setReady(false); }, []);
 
   const stopSound = useCallback(() => {
     audioRequestRef.current++;
     ambienceRef.current?.stop();
     ambienceRef.current = null;
+    doorEffectsRef.current?.dispose();
+    doorEffectsRef.current = null;
     setSoundOn(false);
     setSoundStarting(false);
   }, []);
@@ -212,6 +233,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       audioRequestRef.current++;
       ambienceRef.current?.stop();
       ambienceRef.current = null;
+      doorEffectsRef.current?.dispose();
+      doorEffectsRef.current = null;
     };
   }, []);
 
@@ -222,6 +245,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   useEffect(() => {
     if (canAccess) return;
     stopSound();
+    doorEffectsRef.current?.dispose();
+    doorEffectsRef.current = null;
     setStarted(false);
     setReady(false);
     setInside(false);
@@ -264,6 +289,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function exitScene() {
     stopSound();
+    doorEffectsRef.current?.dispose();
+    doorEffectsRef.current = null;
     setPassage(null);
     setNoteText(null);
     setInside(false);
@@ -282,6 +309,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       entryShade.current?.style.removeProperty("--shade");
       setPassage(interior ? "enter" : "exit");
     } else {
+      ambienceRef.current?.setWindEnabled(!interior);
       setInside(interior);
     }
   }
@@ -301,8 +329,11 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     try {
       // Create and resume directly from the click, including on mobile Safari.
       const ambience = createHouseAmbience();
+      const effects = createDoorEffects();
       ambienceRef.current = ambience;
-      await ambience.start();
+      doorEffectsRef.current = effects;
+      ambience.setWindEnabled(!inside && passage !== "exit");
+      await Promise.all([ambience.start(), effects?.unlock()]);
       if (audioRequestRef.current !== request || ambienceRef.current !== ambience) return;
       setSoundOn(true);
       setSoundStarting(false);
@@ -365,7 +396,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
-              passage={passage} entryShade={entryShade} onThreshold={setInside}
+              passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />
           </SceneBoundary>
         )}
@@ -515,7 +546,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
             <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom in on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
             <button type="button" className="ammons-tool" disabled={!ready} onClick={() => controlsRef.current?.reset()}>Reset view</button>
           </div>}
-          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundOn ? "Wind on" : "Wind off"}</button>
+          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundOn ? "Animation sound on" : "Animation sound off"}</button>
           <button type="button" className="ammons-tool ml-auto" onClick={exitScene}>View photo</button>
         </div>
       )}

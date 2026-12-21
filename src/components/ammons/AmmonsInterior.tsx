@@ -109,7 +109,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
 }
 
 export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
-  passage, entryShade, onThreshold, onSeatChange }: HouseSceneProps) {
+  passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen }: HouseSceneProps) {
   const { camera, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
@@ -117,7 +117,9 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   const seatMotion = useRef<ReturnType<typeof createSeatMotion> | null>(null);
   const leaving = passage === "exit";
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
+  const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
+  const stepDistance = useRef(0.3);
   const room = useRef(currentRoom(walker.current));
   const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -246,6 +248,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   useLayoutEffect(() => {
     if (!leaving || !model || !(camera instanceof PerspectiveCamera)) return;
     exit.current = createPorchExit(camera, model.frontDoor, walker.current);
+    exitDoorOpened.current = false;
     elapsed.current = 0;
     invalidate();
   }, [leaving, model, camera, invalidate]);
@@ -364,6 +367,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       },
       visit(destination) {
         stop();
+        stepDistance.current = 0.3;
         model.coffee.reset();
         seatMotion.current = null;
         standing.current = null;
@@ -380,7 +384,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         if (held.has(key)) return;
         held.add(key);
         // A single tap should also take a step, even between two rendered frames.
+        const beforeX = walker.current.x;
+        const beforeZ = walker.current.z;
         advance(walker.current, model.obstacles, held, 0.085);
+        stepDistance.current += Math.hypot(walker.current.x - beforeX, walker.current.z - beforeZ);
+        if (stepDistance.current >= 0.42) { onStep(); stepDistance.current = 0; }
         invalidate();
       },
       release(key) { held.delete(key); },
@@ -392,7 +400,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     canvas.addEventListener("pointercancel", gesture.cancel);
     canvas.addEventListener("lostpointercapture", gesture.cancel);
     window.addEventListener("blur", stop);
-    onReady();
+    if (!leaving) onReady();
     return () => {
       stop();
       walkRef.current = null;
@@ -403,7 +411,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, walkRef, leaving, night]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, onStep, walkRef, leaving, night]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -422,6 +430,10 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       if (!visible || !exit.current) return;
       elapsed.current += Math.min(delta, 0.06);
       const opacity = exit.current.pose(elapsed.current);
+      if (!exitDoorOpened.current && model.frontDoor.rotation.y < -0.04) {
+        exitDoorOpened.current = true;
+        onDoorOpen();
+      }
       entryShade.current?.style.setProperty("--shade", String(opacity));
       if (elapsed.current >= exit.current.duration) {
         exit.current = null;
@@ -432,7 +444,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     const pose = walker.current;
     const held = keys.current;
     if (held.size) {
+      const beforeX = pose.x;
+      const beforeZ = pose.z;
       advance(pose, model.obstacles, held, Math.min(delta, 0.07));
+      stepDistance.current += Math.hypot(pose.x - beforeX, pose.z - beforeZ);
+      if (stepDistance.current >= 0.42) { onStep(); stepDistance.current = 0; }
       invalidate();
     }
     const next = currentRoom(pose);
