@@ -119,8 +119,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
-  const stepDistance = useRef(0.3);
-  const coffeeSipAt = useRef<number | null>(null);
+  const stepDistance = useRef(0.64);
   const room = useRef(currentRoom(walker.current));
   const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -320,7 +319,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         }
         if (target === "coffee" && standing.current) {
           const now = performance.now();
-          if (model.coffee.start(now)) coffeeSipAt.current = now + 950;
+          model.coffee.start(now);
           invalidate();
           return;
         }
@@ -357,7 +356,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const from = walker.current;
         if (standing.current) {
           model.coffee.reset();
-          coffeeSipAt.current = null;
           walker.current = standing.current;
           standing.current = null;
         } else {
@@ -370,8 +368,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       },
       visit(destination) {
         stop();
-        coffeeSipAt.current = null;
-        stepDistance.current = 0.3;
+        stepDistance.current = 0.64;
         model.coffee.reset();
         seatMotion.current = null;
         standing.current = null;
@@ -392,7 +389,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         const beforeZ = walker.current.z;
         advance(walker.current, model.obstacles, held, 0.085);
         stepDistance.current += Math.hypot(walker.current.x - beforeX, walker.current.z - beforeZ);
-        if (stepDistance.current >= 0.42) { onStep(); stepDistance.current = 0; }
+        if (stepDistance.current >= 0.76) { onStep(); stepDistance.current = 0; }
         invalidate();
       },
       release(key) { held.delete(key); },
@@ -423,7 +420,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       model?.bookLift.reset();
       model?.bookcase.reset();
       model?.coffee.reset();
-      coffeeSipAt.current = null;
       model?.noteLift.reset();
       walkRef.current?.stop();
     }
@@ -453,7 +449,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       const beforeZ = pose.z;
       advance(pose, model.obstacles, held, Math.min(delta, 0.07));
       stepDistance.current += Math.hypot(pose.x - beforeX, pose.z - beforeZ);
-      if (stepDistance.current >= 0.42) { onStep(); stepDistance.current = 0; }
+      if (stepDistance.current >= 0.76) { onStep(); stepDistance.current = 0; }
       invalidate();
     }
     const next = currentRoom(pose);
@@ -484,12 +480,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
     camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     const now = performance.now();
-    const coffeeAnimating = model.coffee.update(now, camera, reducedMotion.current);
+    const coffeeAnimating = model.coffee.update(now, camera, reducedMotion.current, onCoffeeSip);
     if (coffeeAnimating) invalidate();
-    if (coffeeSipAt.current !== null && now >= coffeeSipAt.current) {
-      coffeeSipAt.current = null;
-      if (coffeeAnimating) onCoffeeSip();
-    }
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
   });
 

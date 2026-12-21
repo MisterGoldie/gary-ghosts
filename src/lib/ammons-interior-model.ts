@@ -380,8 +380,10 @@ function coffeeCup({ assembly, part }: Kit) {
   const pitchAxis = new THREE.Vector3(1, 0, 0);
   const handleRight = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), quarter);
   let started: number | null = null;
+  let sipPlayed = false;
   function reset() {
     started = null;
+    sipPlayed = false;
     cup.position.copy(rest);
     cup.quaternion.identity();
   }
@@ -393,7 +395,7 @@ function coffeeCup({ assembly, part }: Kit) {
       started = now;
       return true;
     },
-    update(now: number, camera: THREE.Camera, reduced: boolean) {
+    update(now: number, camera: THREE.Camera, reduced: boolean, onSip?: () => void) {
       if (started === null) return false;
       const t = (now - started) / 1000;
       if (t >= 2.4) {
@@ -403,6 +405,10 @@ function coffeeCup({ assembly, part }: Kit) {
       const ease = THREE.MathUtils.smootherstep;
       const lift = ease(t, 0, 0.92) * (1 - ease(t, 1.52, 2.4));
       const sip = ease(t, 0.78, 1.16) * (1 - ease(t, 1.36, 1.71));
+      if (!sipPlayed && sip >= 0.65 && t <= 1.36) {
+        sipPlayed = true;
+        onSip?.();
+      }
       // Raise the mug clear of the table, then bring the rim to the lower edge of the view.
       target.set(0.023, -0.17 + sip * 0.01, -0.25 + sip * 0.066)
         .applyQuaternion(camera.quaternion).add(camera.position);

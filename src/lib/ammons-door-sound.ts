@@ -8,52 +8,44 @@ export function createDoorEffects() {
   const stepBuffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.14), context.sampleRate);
   const samples = stepBuffer.getChannelData(0);
   for (let index = 0; index < samples.length; index++) {
-    const decay = Math.pow(1 - index / samples.length, 3);
-    samples[index] = (Math.random() * 2 - 1) * decay;
+    const t = index / context.sampleRate;
+    const heel = Math.sin(2 * Math.PI * (68 * t + 0.55 * (1 - Math.exp(-28 * t)))) * Math.exp(-35 * t);
+    const sole = Math.max(0, t - 0.044);
+    const decay = sole * 85 * Math.exp(-55 * sole);
+    samples[index] = (heel + (Math.random() * 2 - 1) * decay * 0.6) * Math.min(1, t / 0.005, (0.14 - t) / 0.012);
   }
-  let sipBufferPromise: Promise<AudioBuffer | null> | null = null;
+  const clips = new Map<string, AudioBuffer>();
+  for (const name of ["coffeesound", "dooropen"]) {
+    void fetch("/" + name + ".mp3")
+      .then(response => {
+        if (!response.ok) throw new Error("Audio unavailable");
+        return response.arrayBuffer();
+      })
+      .then(data => context.decodeAudioData(data))
+      .then(buffer => { if (!disposed) clips.set(name, buffer); })
+      .catch(() => {});
+  }
 
-  function loadSipBuffer() {
-    if (!sipBufferPromise) {
-      sipBufferPromise = fetch("/coffeesound.mp3")
-        .then(response => {
-          if (!response.ok) throw new Error(`Coffee sound request failed (${response.status}).`);
-          return response.arrayBuffer();
-        })
-        .then(data => context.decodeAudioData(data))
-        .catch(error => {
-          console.error("Unable to load the coffee drinking sound.", error);
-          return null;
-        });
-    }
-    return sipBufferPromise;
+  function playClip(name: string, offset: number, duration: number, volume: number) {
+    const buffer = clips.get(name);
+    if (disposed || !buffer) return;
+    const start = context.currentTime;
+    const length = Math.min(duration, buffer.duration - offset);
+    if (length <= 0) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + Math.min(0.012, length / 2));
+    gain.gain.setValueAtTime(volume, start + length * 0.85);
+    gain.gain.linearRampToValueAtTime(0, start + length);
+    source.connect(gain).connect(context.destination);
+    source.start(start, offset, length);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
   }
-  void loadSipBuffer();
 
   function creak() {
-    if (disposed) return;
-    const start = context.currentTime;
-    const end = start + 1.05;
-    const oscillator = context.createOscillator();
-    const filter = context.createBiquadFilter();
-    const gain = context.createGain();
-    oscillator.type = "sawtooth";
-    oscillator.frequency.setValueAtTime(92, start);
-    oscillator.frequency.linearRampToValueAtTime(126, start + 0.32);
-    oscillator.frequency.linearRampToValueAtTime(76, end);
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(420, start);
-    filter.frequency.linearRampToValueAtTime(690, start + 0.45);
-    filter.frequency.linearRampToValueAtTime(360, end);
-    filter.Q.value = 2.4;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.045, start + 0.12);
-    gain.gain.setValueAtTime(0.04, start + 0.75);
-    gain.gain.exponentialRampToValueAtTime(0.0001, end);
-    oscillator.connect(filter).connect(gain).connect(context.destination);
-    oscillator.start(start);
-    oscillator.stop(end);
-    oscillator.onended = () => { oscillator.disconnect(); filter.disconnect(); gain.disconnect(); };
+    playClip("dooropen", 0, 1.28, 0.28);
   }
 
   function close() {
@@ -82,24 +74,15 @@ export function createDoorEffects() {
     source.playbackRate.value = 0.9 + Math.random() * 0.2;
     filter.type = "lowpass";
     filter.frequency.value = 380 + Math.random() * 190;
-    gain.gain.value = 0.13;
+    gain.gain.value = 0.095;
     source.connect(filter).connect(gain).connect(context.destination);
     source.start();
     source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
   }
 
   function sip() {
-    if (disposed) return;
-    void loadSipBuffer().then(buffer => {
-      if (disposed || !buffer) return;
-      const source = context.createBufferSource();
-      const gain = context.createGain();
-      source.buffer = buffer;
-      gain.gain.value = 0.12;
-      source.connect(gain).connect(context.destination);
-      source.start();
-      source.onended = () => { source.disconnect(); gain.disconnect(); };
-    });
+    // One isolated sip in the recording, between two stretches of silence.
+    playClip("coffeesound", 0.56, 0.49, 0.2);
   }
 
   return {
