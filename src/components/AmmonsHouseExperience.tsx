@@ -161,7 +161,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
   const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
-  const doorEffectsRef = useRef<ReturnType<typeof createDoorEffects>>(null);
+  const doorEffectsRef = useRef<ReturnType<typeof createDoorEffects> | null>(null);
   const audioRequestRef = useRef(0);
   const active = houseChapters.find(entry => entry.id === selected)!;
   const chapter = story.sections[active.section];
@@ -240,8 +240,31 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   }, []);
 
   useEffect(() => {
-    if (!sceneVisible || !started || unavailable) stopSound();
-  }, [sceneVisible, started, unavailable, stopSound]);
+    if (!started || unavailable) stopSound();
+  }, [started, unavailable, stopSound]);
+
+  useEffect(() => {
+    const context = ambienceRef.current?.context;
+    if (!soundOn || !context) return;
+    if (!sceneVisible) {
+      void context.suspend().catch(() => {});
+      return;
+    }
+    // Some mobile browsers require another gesture after an audio interruption.
+    const resume = () => {
+      if (context.state !== "running" && context.state !== "closed") {
+        void context.resume().catch(() => {});
+      }
+    };
+    void context.resume().catch(() => {});
+    const section = sectionRef.current;
+    section?.addEventListener("pointerdown", resume, true);
+    section?.addEventListener("keydown", resume, true);
+    return () => {
+      section?.removeEventListener("pointerdown", resume, true);
+      section?.removeEventListener("keydown", resume, true);
+    };
+  }, [sceneVisible, soundOn]);
 
   useEffect(() => {
     if (canAccess) return;
@@ -330,18 +353,18 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     try {
       // Create and resume directly from the click, including on mobile Safari.
       const ambience = createHouseAmbience();
-      const effects = createDoorEffects();
       ambienceRef.current = ambience;
+      const effects = createDoorEffects(ambience.context);
       doorEffectsRef.current = effects;
       ambience.setWindEnabled(!inside && passage !== "exit");
-      await Promise.all([ambience.start(), effects?.unlock()]);
+      await Promise.all([ambience.context.resume(), effects.ready]);
       if (audioRequestRef.current !== request || ambienceRef.current !== ambience) return;
       setSoundOn(true);
       setSoundStarting(false);
     } catch {
       if (audioRequestRef.current !== request) return;
       stopSound();
-      setSoundError("Sound is unavailable in this browser. You can still explore the house.");
+      setSoundError("Could not start the house sounds. Tap Animation sound to try again.");
     }
   }
 
@@ -547,7 +570,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
             <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom in on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
             <button type="button" className="ammons-tool" disabled={!ready} onClick={() => controlsRef.current?.reset()}>Reset view</button>
           </div>}
-          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundOn ? "Animation sound on" : "Animation sound off"}</button>
+          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundStarting ? "Loading sound..." : soundOn ? "Animation sound on" : "Animation sound off"}</button>
           <button type="button" className="ammons-tool ml-auto" onClick={exitScene}>View photo</button>
         </div>
       )}

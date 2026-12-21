@@ -1,65 +1,69 @@
 require("./load-typescript.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { createDoorEffects } = require("../src/lib/ammons-door-sound.ts");
 
-test("coffee sips play the supplied MP3 through the unlocked house audio context", async () => {
-  const sources = [];
-  const decoded = { duration: 1.4 };
-  let loaded;
-  const bufferLoaded = new Promise(resolve => { loaded = resolve; });
-
-  class AudioNode {
-    gain = { value: 1 };
-    connect() { return this; }
-    disconnect() {}
-    start() { this.started = true; }
-  }
-
-  class AudioContext {
-    sampleRate = 8000;
-    currentTime = 0;
-    destination = {};
+function audioHarness() {
+  const played = [];
+  const node = () => ({
+    gain: { setValueAtTime() {}, linearRampToValueAtTime() {} },
+    playbackRate: {}, frequency: {},
+    connect(next) { return next; }, disconnect() {},
+    start(...args) { played.push([this.buffer, ...args]); },
+  });
+  const context = {
+    currentTime: 0, sampleRate: 8000, destination: {},
     createBuffer(_channels, length) {
       return { getChannelData: () => new Float32Array(length) };
-    }
-    createBufferSource() {
-      const source = new AudioNode();
-      sources.push(source);
-      return source;
-    }
-    createGain() { return new AudioNode(); }
-    decodeAudioData() { loaded(); return Promise.resolve(decoded); }
-    resume() { return Promise.resolve(); }
-    close() { return Promise.resolve(); }
-  }
-
-  const exports = {};
-  const source = ts.transpileModule(fs.readFileSync("src/lib/ammons-door-sound.ts", "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const requests = [];
-  vm.runInNewContext(source, {
-    exports,
-    window: { AudioContext },
-    fetch: async path => {
-      requests.push(path);
-      return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
     },
-    console,
-  });
+    createBufferSource: node, createGain: node, createBiquadFilter: node,
+    async decodeAudioData(path) { return { path, duration: 3 }; },
+  };
+  return { context, played };
+}
 
-  const effects = exports.createDoorEffects();
-  await bufferLoaded;
-  await Promise.resolve();
-  effects.sip();
+test("ready waits for the slowest recording and each action starts its own sound", async t => {
+  let release;
+  const slow = new Promise(resolve => { release = resolve; });
+  t.mock.method(globalThis, "fetch", async path => ({
+    ok: true, arrayBuffer: async () => {
+      if (path === "/dooropen.mp3") await slow;
+      return path;
+    },
+  }));
+  const { context, played } = audioHarness();
+  const effects = createDoorEffects(context);
+  let ready = false;
+  effects.ready.then(() => { ready = true; });
   await new Promise(resolve => setImmediate(resolve));
-
-  assert.deepEqual(requests, ["/coffeesound.mp3"]);
-  assert.equal(sources.length, 1);
-  assert.equal(sources[0].buffer, decoded);
-  assert.equal(sources[0].started, true);
+  assert.equal(ready, false);
+  release();
+  await effects.ready;
+  effects.creak();
+  effects.sip();
+  effects.close();
+  effects.step();
+  assert.deepEqual(played.slice(0, 3).map(([buffer]) => buffer.path),
+    ["/dooropen.mp3", "/coffeesound.mp3", "/doorclose.mp3"]);
+  assert.deepEqual(played[1].slice(1), [0, 0.56, 0.49]);
+  assert.equal(played.length, 4);
   effects.dispose();
+  effects.step();
+  effects.sip();
+  assert.equal(played.length, 4);
+});
+
+test("a missing recording rejects startup and a fresh attempt can succeed", async t => {
+  let available = false;
+  t.mock.method(globalThis, "fetch", async path => ({
+    ok: available || path !== "/doorclose.mp3", arrayBuffer: async () => path,
+  }));
+  const { context } = audioHarness();
+  const first = createDoorEffects(context);
+  await assert.rejects(first.ready, /doorclose/);
+  first.dispose();
+  available = true;
+  const retry = createDoorEffects(context);
+  await retry.ready;
+  retry.dispose();
 });

@@ -28,7 +28,7 @@ export function createHouseAmbience() {
   drift.start();
   let stopped = false;
   return {
-    start: () => context.resume(),
+    context,
     setWindEnabled(enabled: boolean) {
       if (stopped) return;
       const time = context.currentTime;
