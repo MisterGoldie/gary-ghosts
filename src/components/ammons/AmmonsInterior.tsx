@@ -15,7 +15,7 @@ import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
 import { handwriting } from "./book-handwriting";
 
-const noteMessages = { living: "boo", basement: "JH39NC4" };
+const bookMessage = "boo";
 const clockBounds = new Box3().setFromCenterAndSize(new Vector3(0.74, 1.82, 2.81), new Vector3(0.72, 0.72, 0.18));
 const paintingBounds = new Box3().setFromCenterAndSize(new Vector3(0.38, 2, -0.78), new Vector3(0.85, 0.85, 0.02));
 const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
@@ -266,7 +266,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
           if (pair && hitsPorchShoes(camera, model.group, pair, x, y, bounds, touch)) return "shoes";
         }
         if (room === "kitchen") return hitsClue(camera, model.group, x, y, bounds, model.groceryBounds, model.refrigerator) && "groceries";
-        if (room === "basement") return night && hitsClue(camera, model.group, x, y, bounds, model.noteBounds);
         if (room !== "living") return false;
         if (night && hitsClue(camera, model.group, x, y, bounds, clockBounds)) return "clock";
         if (hitsClue(camera, model.group, x, y, bounds, paintingBounds)) return "painting";
@@ -327,14 +326,13 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
           walkRef.current?.toggleSeat();
           return;
         }
-        const room = currentRoom(walker.current);
-        if (room !== "basement" && room !== "living") return;
+        if (currentRoom(walker.current) !== "living") return;
         model.bookcase.reset();
         if (reducedMotion.current) {
-          onReadNote(noteMessages[room]);
+          onReadNote(bookMessage);
           return;
         }
-        (room === "basement" ? model.noteLift : model.bookLift).start(performance.now());
+        model.bookLift.start(performance.now());
         invalidate();
       },
       target => target === "shoes" || target === "records" ? 14 : 8,
@@ -375,7 +373,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         onSeatChange(false);
         model.bookLift.reset();
         model.bookcase.reset();
-        model.noteLift.reset();
         walker.current = atRoom(destination);
         invalidate();
       },
@@ -420,7 +417,6 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       model?.bookLift.reset();
       model?.bookcase.reset();
       model?.coffee.reset();
-      model?.noteLift.reset();
       walkRef.current?.stop();
     }
   }, [visible, invalidate, walkRef, model]);
@@ -456,15 +452,11 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (room.current !== next) {
       model.bookLift.reset();
       model.bookcase.reset();
-      model.noteLift.reset();
       room.current = next;
       onRoomChange(next);
     }
     if (next === "living" && model.bookcase.update(performance.now(), camera, onReadBook)) invalidate();
-    if ((night && next === "basement") || next === "living") {
-      const lift = next === "basement" ? model.noteLift : model.bookLift;
-      if (lift.update(performance.now(), () => onReadNote(noteMessages[next]))) invalidate();
-    }
+    if (next === "living" && model.bookLift.update(performance.now(), () => onReadNote(bookMessage))) invalidate();
     const motion = seatMotion.current;
     if (motion && visible && !reducedMotion.current) {
       motion.elapsed += Math.min(delta, 0.06);

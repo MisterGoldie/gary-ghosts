@@ -42,17 +42,6 @@ export function createBookLift(book: Object3D, cover: Object3D) {
   });
 }
 
-export function createNoteLift(note: Object3D, flap: Object3D) {
-  const rest = note.position.clone();
-  const lift = createLift((progress, open, elapsed) => {
-    note.position.set(rest.x + progress * 0.22, rest.y + progress * (0.62 + 0.012 * Math.sin(elapsed * 6)), rest.z);
-    note.rotation.set(Math.PI / 2 - progress * 0.78, -0.28 - progress * 1.04, -0.05 * progress, "YXZ");
-    flap.rotation.x = 3.04 * (1 - open);
-  });
-  lift.reset();
-  return lift;
-}
-
 // Enclose all three rotated books, including their spines, without covering the table.
 const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));
 

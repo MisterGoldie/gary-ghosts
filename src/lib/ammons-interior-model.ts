@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { stairs, type Obstacle } from "./ammons-interior";
 import { bookPage, interiorPatterns, tornPaperMask } from "./ammons-interior-textures";
 import { weatherSurfaces } from "./ammons-weather";
-import { createBookLift, createNoteLift } from "./ammons-book";
+import { createBookLift } from "./ammons-book";
 import { createKitchenFlies } from "./ammons-flies";
 import { garyStories, type GaryStory } from "./gary-stories";
 
@@ -149,7 +149,6 @@ export function createAmmonsInteriorModel() {
   const flies = createKitchenFlies(shapes.fly, surfaces.flies);
   group.add(flies.mesh);
   basement(kit);
-  const { note, noteLift } = basementNote(kit);
   const chair = basementChair(kit);
   const bookcase = bindShelfBooks(kit, books);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
@@ -181,7 +180,6 @@ export function createAmmonsInteriorModel() {
   let fade = 0;
   return {
     group, obstacles, frontDoor, bookLift, bookcase, coffee, recordBounds, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies,
-    noteLift, noteBounds: new THREE.Box3().setFromObject(note).expandByScalar(0.025),
     updateFootprints(seconds: number) {
       hold -= seconds;
       if (hold > 0) return false;
@@ -222,8 +220,6 @@ export function createAmmonsInteriorModel() {
       surfaces.painting.needsUpdate = true;
     },
     setNight(night: boolean) {
-      note.visible = night;
-      if (!night) noteLift.reset();
       ambient.intensity = night ? 0.86 : 2.26;
       ambient.color.set(night ? "#b4d1f9" : "#ffebc6");
       surfaces.glass.color.set(night ? "#759bd1" : "#fffbe3");
@@ -895,22 +891,6 @@ function basement(kit: Kit) {
       box(x, y, z - 0.404, 0.76, 0.068, 0.035, honey, 0, 0.61);
     }
   }
-}
-
-function basementNote({ assembly, box }: Kit) {
-  // Folded scrap in the floor corner between the heater and the two walls.
-  const x = -3.32, y = cellar + 0.006, z = 2.74;
-  const note = assembly("Basement note", [x, y, z], () => {
-    box(x, y + 0.09, z, 0.26, 0.18, 0.004, "#ffeab6");
-  });
-  const flap = assembly("Note flap", [x, y, z - 0.006], () => {
-    box(x, y - 0.077, z - 0.006, 0.26, 0.154, 0.004, "#f5d99e");
-    for (let i = 0; i < 4; i++) {
-      box(x, y - 0.033 - i * 0.025, z - 0.003, 0.21, 0.002, 0.001, "#b8a37e");
-    }
-  });
-  note.attach(flap);
-  return { note, noteLift: createNoteLift(note, flap) };
 }
 
 function basementChair({ assembly, block, mat, surfaces, box, round }: Kit) {
