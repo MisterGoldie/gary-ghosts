@@ -67,13 +67,13 @@ function uiFixture(t) {
   return fixture;
 }
 
-test("the website contains exactly the approved 990-address CSV snapshot, with no duplicates", () => {
-  assert.equal(addresses.length, 990);
-  assert.equal(new Set(addresses.map(address => address.toLowerCase())).size, 990);
+test("the website contains exactly the approved 1004-address CSV snapshot, with no duplicates", () => {
+  assert.equal(addresses.length, 1004);
+  assert.equal(new Set(addresses.map(address => address.toLowerCase())).size, 1004);
   assert.ok(addresses.every(address => /^0x[0-9a-f]{40}$/.test(address)));
   const csv = [...addresses].sort().join("\r\n") + "\r\n";
   assert.equal(createHash("sha256").update(csv).digest("hex"),
-    "c6fbaa2a49779ca6f7d0b4e5c1648fc3cf05541fd7cd92ee8df828a57166fe69");
+    "3f32c05e29f0595230753b7987fd098f27557273da312ade81a21de7d2172a2b");
 });
 
 test("membership accepts every approved wallet regardless of capitalization and rejects others", () => {
