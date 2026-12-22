@@ -5,6 +5,8 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 const viem = require("viem");
+const { generatePrivateKey, privateKeyToAccount } = require("viem/accounts");
+const siwe = require("viem/siwe");
 
 const address = "0x1111111111111111111111111111111111111111";
 const body = { address, nonce: "nonce", message: "sign-in message", signature: "0x1234" };
@@ -73,6 +75,55 @@ function sessionRoute(auth) {
   });
   return { ...loaded.exports, getDeletedCookie: () => deletedCookie };
 }
+
+test("the house sign-in message passes SIWE validation, expires after five minutes and works only once", async () => {
+  const records = new Map();
+  const redis = {
+    set(key, value, options) {
+      assert.equal(options.ex, 300);
+      assert.equal(options.nx, true);
+      records.set(key, value);
+      return "OK";
+    },
+    getdel(key) {
+      const record = records.get(key);
+      records.delete(key);
+      return record;
+    },
+  };
+  const { exports: auth } = loadRoute("src/lib/wallet-auth.ts", {
+    "server-only": {},
+    "node:crypto": require("node:crypto"),
+    viem,
+    "viem/siwe": siwe,
+    "./redis": { getRedis: () => redis },
+    "./config": { siteOrigin: "https://garyghosts.xyz" },
+    "./mint-target": {},
+    "./og-gallery-server": { ogReadClient: { verifyMessage: viem.verifyMessage } },
+    "./og-gallery": {},
+  });
+  const wallet = privateKeyToAccount(generatePrivateKey());
+  const { nonce, message, expiresAt } = await auth.createWalletChallenge(wallet.address.toLowerCase());
+  const parsed = siwe.parseSiweMessage(message);
+  assert.match(nonce, /^[a-zA-Z0-9]{8,}$/);
+  assert.equal(parsed.address, wallet.address);
+  assert.equal(parsed.uri, "https://garyghosts.xyz");
+  assert.equal(parsed.expirationTime.toISOString(), expiresAt);
+  assert.equal(parsed.expirationTime - parsed.issuedAt, 300_000);
+  assert.ok(siwe.validateSiweMessage({
+    message: parsed, nonce, address: wallet.address, domain: "garyghosts.xyz", chainId: 1,
+  }));
+  const signature = await wallet.signMessage({ message });
+  const consume = () => auth.consumeChallenge(wallet.address, nonce, message, signature);
+  const pending = await consume();
+  assert.ok(await auth.verifyWalletSignature(pending.address, pending.message, pending.signature));
+  await assert.rejects(consume(), /invalid or expired/);
+
+  const next = await auth.createWalletChallenge(wallet.address);
+  assert.notEqual(next.nonce, nonce);
+  records.get("garyghosts:auth:challenge:" + next.nonce).expiresAt = Date.now() - 1;
+  await assert.rejects(auth.consumeChallenge(wallet.address, next.nonce, next.message, signature), /invalid or expired/);
+});
 
 test("wallet challenge endpoint applies shared limits before creating a challenge", async () => {
   let created = 0;
