@@ -3,7 +3,6 @@ import Image from "next/image";
 import Link from "next/link";
 import promoArtwork from "../../../public/mainpromo.webp";
 import { GhostTypes } from "@/components/GhostTypes";
-import { V2DropDetails } from "@/components/V2DropDetails";
 import {
   explorerAddress,
   gen2Contract,
@@ -68,8 +67,6 @@ export default function V2Page() {
             className="artwork-surface aspect-square w-full object-contain" />
         </div>
       </div>
-
-      <V2DropDetails />
 
       <GhostTypes />
 
