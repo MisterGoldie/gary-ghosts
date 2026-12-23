@@ -3,6 +3,9 @@ import Image from "next/image";
 import Link from "next/link";
 import promoArtwork from "../../../public/mainpromo.webp";
 import { GhostTypes } from "@/components/GhostTypes";
+import { V2Rarity } from "@/components/V2Rarity";
+import { getV2RankOrder } from "@/lib/v2-rarity-server";
+import { Suspense } from "react";
 import {
   explorerAddress,
   gen2Contract,
@@ -21,6 +24,10 @@ const facts = [
   { k: "Network", v: "Ethereum" },
   { k: "Standard", v: "ERC-721" },
 ];
+
+async function RankedGhosts() {
+  return <V2Rarity order={await getV2RankOrder()} />;
+}
 
 export default function V2Page() {
   return (
@@ -67,6 +74,10 @@ export default function V2Page() {
             className="artwork-surface aspect-square w-full object-contain" />
         </div>
       </div>
+
+      <Suspense fallback={<div className="panel mt-12 p-8" role="status">Loading OpenSea rankings…</div>}>
+        <RankedGhosts />
+      </Suspense>
 
       <GhostTypes />
 
