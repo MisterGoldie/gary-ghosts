@@ -2,22 +2,18 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import promoArtwork from "../../../public/mainpromo.webp";
-import { Countdown } from "@/components/Countdown";
 import { GhostTypes } from "@/components/GhostTypes";
-import { V2AllowlistStatus } from "@/components/V2AllowlistStatus";
 import { V2DropDetails } from "@/components/V2DropDetails";
 import {
   explorerAddress,
   gen2Contract,
-  gen2LaunchLabel,
-  gen2MintDate,
   gen2Supply,
   links,
 } from "@/lib/config";
 
 export const metadata: Metadata = {
   title: "V2",
-  description: "Gary Ghosts V2 is a revamped version of the original 2022 collection. Launching " + gen2LaunchLabel + ".",
+  description: "Gary Ghosts V2 is a revamped version of the original 2022 collection, now live on Ethereum.",
 };
 
 const facts = [
@@ -38,23 +34,13 @@ export default function V2Page() {
 
       <div className="mt-6 grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]">
         <div>
-          <span className="chip border-wisp/40 bg-wisp/10 !text-wisp">V2 &middot; Upcoming</span>
+          <span className="chip border-wisp/40 bg-wisp/10 !text-wisp">V2 &middot; Live</span>
           <h1 className="mt-4 font-display text-4xl font-bold leading-[1.02] sm:text-6xl">
             Gary Ghosts <span className="v2-title">V2</span>
           </h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-bone/75">
             A revamped version of the Gary Ghosts collection that was released in 2022.
           </p>
-
-          <div className="mt-8 max-w-md">
-            <p className="eyebrow mb-3">Launches in</p>
-            <Countdown target={gen2MintDate.toISOString()} />
-            <p className="mt-3 text-xs text-muted">
-              <time dateTime={gen2MintDate.toISOString()}>{gen2LaunchLabel}</time>
-            </p>
-          </div>
-
-          <V2AllowlistStatus />
 
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={links.openseaV2} target="_blank" rel="noreferrer" className="btn btn-primary">
