@@ -1,0 +1,199 @@
+import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
+
+type Point = [number, number, number];
+type Vertex = [x: number, y: number, z: number, u: number, v: number];
+type Section = [row: number, left: number, right: number, radius: number];
+
+function surface(rows: number, sides: number, sample: (row: number, t: number) => Vertex) {
+  const vertices: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i <= sides; i++) {
+      const [x, y, z, u, v] = sample(j, i / sides);
+      vertices.push(x, y, z);
+      uv.push(u, 1 - v);
+      const k = vertices.length / 3 - 1;
+      if (i && j) indices.push(k - sides - 2, k - 1, k, k - sides - 2, k, k - sides - 1);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function createHeadwear(look: Record<string, string>) {
+  const group = new Group();
+  const layers: { url: string; material: MeshPhongMaterial }[] = [];
+  const materials = new Map<string, MeshPhongMaterial>();
+  const pi = Math.PI;
+  function finish(color: string, name?: string) {
+    const key = name ?? color;
+    const cached = materials.get(key);
+    if (cached) return cached;
+    const material = new MeshPhongMaterial({ color, side: DoubleSide, specular: "#141414", shininess: 18 });
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+        #ifdef USE_MAP
+          vec4 art = texture2D(map, vMapUv);
+          diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
+        #endif
+      `).replace("#include <opaque_fragment>", `
+        outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.4;
+        outgoingLight *= mix(0.15, 1.0, smoothstep(0.03, 0.21, abs(dot(normal, normalize(vViewPosition)))));
+        #include <opaque_fragment>
+      `);
+    };
+    materials.set(key, material);
+    if (name) layers.push({ url: "/ghost-heads/" + name.toLowerCase().replaceAll(" ", "-") + ".webp", material });
+    return material;
+  }
+  function add(geometry: BufferGeometry, material: MeshPhongMaterial, p: Point = [0, 0, 0]) {
+    const mesh = new Mesh(geometry, material);
+    mesh.position.set(...p);
+    group.add(mesh);
+    return mesh;
+  }
+  function line(color: string, radius: number, ...points: Point[]) {
+    add(new TubeGeometry(new CatmullRomCurve3(points.map(p => new Vector3(...p))), points.length * 4, radius, 7), finish(color));
+  }
+  // Trace horizontal sections of each cropped layer in source pixels.
+  // The fourth value supplies depth independently of the illustrated width.
+  function volume(mat: MeshPhongMaterial, width: number, height: number, origin: Point, scale: number,
+    sections: Section[], ripple = 0) {
+    return add(surface(sections.length, 36, (j, t) => {
+      const [row, left, right, depth] = sections[j];
+      const a = t * 2 * pi + pi;
+      const fold = 1 + ripple * (Math.sin(7 * a + j * 0.7) + 0.55 * Math.cos(11 * a));
+      const mid = (left + right) / 2;
+      const dx = (right - left) / 2 * Math.sin(a);
+      // Inset the profile UVs so the ink outline doesn't stretch into a
+      // broad black stripe when looking straight across the character.
+      const inset = 1 - 0.12 * Math.sin(a) ** 6;
+      return [(mid + dx * fold - origin[0]) * scale, origin[1] - row * scale,
+        origin[2] + depth * Math.cos(a) * scale * fold, (mid + dx * inset) / width, row / height];
+    }), mat);
+  }
+
+  const head = look["Head Item"];
+  if (head === "Bull Horns") {
+    const horn = finish("#ddd6c7", head);
+    const origin: Point = [196, 1.215, -0.01];
+    volume(horn, 393, 223, origin, 0.00113, [
+      [6,23,23,0],[42,9,30,12],[89,1,39,21],[122,3,52,27],[144,7,69,33],[157,13,85,38],[184,28,94,33],[210,55,91,15],[218,78,78,0]]);
+    volume(horn, 393, 223, origin, 0.00113, [
+      [3,369,369,0],[42,363,386,12],[89,352,391,21],[122,340,390,27],[144,328,386,33],[157,315,382,38],[184,295,368,33],[210,301,352,15],[220,320,320,0]]);
+  }
+  if (head === "Dumbo Ears") {
+    const ear = finish("#e98a94", head);
+    const origin: Point = [305, 1.09, -0.005];
+    volume(ear, 611, 342, origin, 0.00099, [
+      [26,53,53,0],[36,29,72,20],[64,7,102,31],[101,3,134,38],[127,8,141,42],[168,30,134,39],[209,48,122,29],[245,46,118,22],[282,35,103,27],[306,39,73,17],[315,51,51,0]]);
+    volume(ear, 611, 342, origin, 0.00099, [
+      [2,565,565,0],[18,524,592,20],[52,491,602,31],[97,460,605,38],[126,457,603,42],[160,472,590,39],[207,480,557,29],[245,484,542,22],[286,496,553,27],[309,501,560,17],[323,533,533,0]]);
+    const metal = finish("#493726");
+    add(new TorusGeometry(0.019,0.006,8,22), metal,[0.229,0.775,0.008]).rotation.y = 0.56;
+  }
+  if (head === "Afro Puffs" || head === "Pigtails") {
+    const afro = head === "Afro Puffs";
+    const hair = finish(afro ? "#684129" : "#f58610", head);
+    for (const s of [-1, 1]) {
+      const tie: Point = [s * (afro ? 0.077 : 0.14), afro ? 1.119 : 1.044, -0.014];
+      line(afro ? "#52301c" : "#ce6813", 0.026, [s * 0.025,1.105,-0.013], tie, [s * (afro ? 0.122 : 0.2),afro ? 1.16 : 1.08,-0.02]);
+      add(new SphereGeometry(0.032,16,10), finish(afro ? "#418b18" : "#6c3409"), tie).scale.x = 0.72;
+    }
+    if (afro) {
+      const origin: Point = [312,1.367,-0.023];
+      volume(hair,624,440,origin,0.00084,[
+        [2,133,133,0],[12,51,231,81],[48,30,257,117],[95,16,274,135],[147,20,281,143],[185,28,286,135],[222,57,269,118],[260,90,246,83],[290,139,225,37],[302,184,184,0]],0.058);
+      volume(hair,624,440,origin,0.00084,[
+        [2,470,470,0],[17,385,565,76],[58,350,586,119],[98,336,606,134],[150,326,603,143],[186,325,604,135],[223,342,587,118],[260,362,553,88],[284,406,511,45],[296,443,443,0]],0.058);
+    } else {
+      const origin: Point = [384,1.154,-0.04];
+      volume(hair,768,420,origin,0.00097,[
+        [29,177,177,0],[55,104,242,46],[88,87,265,77],[126,57,244,70],[173,51,207,65],[225,56,201,56],[276,56,189,46],[316,36,171,35],[356,45,133,23],[383,21,86,13],[406,5,5,0]],0.053);
+      volume(hair,768,420,origin,0.00097,[
+        [18,578,578,0],[45,518,638,46],[88,477,671,77],[126,504,688,70],[173,536,697,65],[225,548,687,56],[276,556,691,46],[316,582,723,35],[356,619,703,23],[383,654,722,13],[407,744,744,0]],0.053);
+    }
+  }
+  if (head === "Santa Hat") {
+    const hat = finish("#ae2924", head);
+    const origin: Point = [246,1.274,0];
+    volume(hat,700,642,origin,0.00086,[
+      [5,349,349,0],[34,251,429,91],[70,191,472,134],[102,144,503,161],[143,120,551,185],[183,98,569,195],[215,69,459,198],[251,43,450,207],[286,43,450,211],[310,55,442,175],[321,129,357,111]],0.019);
+    volume(hat,700,642,origin,0.00086,[
+      [152,490,490,0],[186,410,565,99],[223,437,582,87],[267,480,584,62],[327,505,583,49],[383,518,590,39],[433,543,597,32],[473,572,610,21],[489,591,591,0]]);
+    volume(hat,700,642,origin,0.00086,[
+      [458,600,600,0],[482,562,652,51],[515,544,669,71],[549,542,679,72],[583,559,659,54],[617,600,600,0]],0.074);
+  }
+  if (head === "Baseball Cap") {
+    const cap = finish("#315d85", head);
+    volume(cap,365,239,[154,1.224,0],0.00127,[
+      [3,155,155,0],[12,138,174,17],[22,135,181,23],[34,98,224,62],[57,73,261,93],[95,46,281,105],[123,31,286,118],[148,20,289,122],[159,17,283,128],[166,24,268,111]]);
+    // Bend the bill over the brow, with a separate green underside.
+    for (const underside of [false,true]) {
+      add(surface(10,32,(j,t) => {
+        const u = t * 2 - 1, v = j / 9;
+        return [0.039 + 0.153 * u + v * 0.03,1.046 - 0.033*u*u - 0.017*v - (underside ? 0.008 : 0),
+          0.052 + v * (0.23 - 0.112*u*u), (122 + 184*t)/365,(143 + v*37)/239];
+      }), underside ? finish("#355d20") : cap);
+    }
+  }
+  if (head === "Ski Mask") {
+    const mask = finish("#36393e", head);
+    // Leave a real opening between the upper and lower seams.
+    const rows = [
+      [1.171,0,1,0],[1.15,0.094,33,0],[1.107,0.137,78,0],[1.062,0.167,120,0],
+      [1.02,0.181,149,0],[1.008,0.184,154,0.64],[0.978,0.194,189,0.91],
+      [0.905,0.204,271,1.03],[0.825,0.209,354,1.01],[0.768,0.218,386,0.88],
+      [0.745,0.221,404,0.61],[0.734,0.225,413,0],[0.705,0.24,451,0],
+      [0.685,0.235,486,0],[0.662,0.247,519,0],[0.626,0.216,577,0],[0.62,0.193,591,0],
+    ];
+    add(surface(rows.length,64,(j,t) => {
+      const [y,r,py,gap] = rows[j];
+      const angle = gap + t * (2*pi - 2*gap);
+      const x = Math.sin(angle), z = Math.cos(angle);
+      // Use the side knit on the back instead of projecting the face hole.
+      const px = 245 + x * r * 924;
+      const v = gap && z < 0 ? 426 + (py - 154) * 0.22 : py;
+      return [x*r,y - (j > 11 ? (j-11)*0.009*z : 0),z*r*0.9,px/491,v/617];
+    }),mask);
+  }
+  if (look.Headband) {
+    const band = finish("#42436c", look.Headband);
+    add(surface(6,64,(j,t) => {
+      const angle = t * 2*pi, x = Math.sin(angle), z = Math.cos(angle);
+      const radius = [0.14,0.157,0.161,0.174,0.174,0.155][j];
+      return [radius*x,1.016 - j*0.01 + 0.007*z, radius*z*0.89,0.5+0.46*x,0.09+j*0.153+0.115*x*x];
+    }),band);
+  }
+  if (head === "Halo") {
+    const wire: Point[] = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i/28;
+      wire.push([0.027*Math.sin(t*3*pi),1.13+t*0.108,0.024*Math.cos(t*3*pi)]);
+    }
+    line("#645b4e",0.006,...wire);
+    const halo = finish("#f9bf4c",head);
+    const ring = new TorusGeometry(0.095,0.013,12,56);
+    const uv = ring.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      const x = uv.getX(i), y = uv.getY(i);
+      uv.setXY(i,0.31+x*0.22,0.067-x*0.04+0.027*y);
+    }
+    add(ring,halo,[0,1.264,0]).rotation.set(pi/2,0.39,0);
+  }
+  if (look.Antennae) {
+    const base = finish("#726657","Antennae");
+    volume(base,322,368,[227,1.352,0],0.00083,[
+      [214,220,220,0],[245,161,312,56],[273,149,298,65],[309,143,255,47],[338,156,190,11]]);
+    for (const end of [[-0.192,1.302,0],[0.015,1.358,0]] as Point[]) {
+      const start: Point = [end[0] < 0 ? -0.049 : 0.001,1.141,0];
+      line("#4b4d51",0.0055,start,end);
+      add(new SphereGeometry(0.012,12,8),finish("#353238"),end);
+    }
+    line("#51362a",0.004,[0.03,1.14,0],[0.072,1.197,0],[0.089,1.164,0],[0.068,1.143,0]);
+  }
+  return { group, layers, materials: [...materials.values()] };
+}

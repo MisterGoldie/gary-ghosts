@@ -1,0 +1,247 @@
+import {
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MathUtils, Mesh,
+  MeshPhongMaterial, type Texture,
+} from "three";
+
+// Midtones sampled from the original layers. Also used behind transparent
+// flecks and at the silhouette where mipmaps include pixels outside the art.
+const sheetColors = {
+  "24K": "#ae8b57", Artistic: "#ad4d49", Bloody: "#dac4a1", "Cocoa Brown": "#98644d",
+  "Cool Blue": "#365ca4", "Coral Pink": "#f68379", "Dirty Cream": "#ead0a8",
+  "Glitch White": "#fefdfd", Green: "#345e39", Lavender: "#beb6e9", Metallic: "#9b9697",
+  "Navy Blue": "#1c3f5a", "Orange Patch": "#f97e0c", Red: "#d13931", "Tie Dye": "#c8b49e",
+  Yellow: "#fbfa03",
+};
+type Finish = keyof typeof sheetColors;
+
+function finishFor(name: string | undefined, id?: number): Finish | undefined {
+  if (name && Object.hasOwn(sheetColors, name)) return name as Finish;
+  // Junior's charcoal cloak isn't one of the Basic Hands sheets.
+  if (id === 675) return undefined;
+  if (id === 484) return "Cool Blue";
+  if (id === 288) return "Lavender";
+  return "Dirty Cream";
+}
+
+type Vertex = [x: number, y: number, z: number, pixelX: number, pixelY: number, shade: number,
+  foldPhase: number, aboveEdge: number, strokeLength: number];
+
+// Texture coordinates are specified on the 2000px generator frame. The WebPs
+// omit empty margins. Front and back meet at the same texels on each side.
+function fabric(rows: number, sides: number, vertex: (row: number, angle: number) => Vertex) {
+  const positions: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = [];
+  const folds: number[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let i = 0; i < sides; i++) {
+      const [x, y, z, px, py, shade, phase, edge, length] = vertex(row, i * 2 * Math.PI / sides);
+      // Periodic coordinates keep each stroke continuous over the rear seam.
+      folds.push(Math.sin(phase), Math.cos(phase), edge, length);
+      positions.push(x, y, z);
+      uv.push((px - 500) / 960, 1 - (py - 250) / 1344);
+      colors.push(shade, shade, shade);
+      if (!row) continue;
+      const v = row * sides + i, next = row * sides + (i + 1) % sides;
+      indices.push(v - sides, next - sides, v, v, next - sides, next);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geo.setAttribute("foldInk", new Float32BufferAttribute(folds, 4));
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  geo.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function cloak() {
+  // Height, radius, source row, source left/right and brightness. Turn the
+  // bottom edge inward to expose a dark lining under the ragged hem.
+  const profile = [
+    [0.423, 0.205, 1240, 699, 1310, 0.12],
+    [0.336, 0.248, 1330, 719, 1294, 0.19],
+    [0.315, 0.263, 1350, 721, 1300, 0.045],
+    [0.320, 0.269, 1344, 718, 1304, 0.055],
+    [0.329, 0.272, 1330, 720, 1311, 0.76],
+    [0.365, 0.263, 1280, 723, 1340, 1],
+    [0.415, 0.252, 1210, 728, 1328, 1],
+    [0.505, 0.235, 1090, 733, 1286, 1],
+    [0.575, 0.218, 985, 728, 1236, 1],
+    [0.666, 0.207, 874, 749, 1198, 1],
+    [0.742, 0.194, 773, 764, 1182, 1],
+    [0.810, 0.19, 677, 778, 1160, 1],
+    [0.87, 0.184, 596, 800, 1130, 1],
+  ];
+  // Sample an elliptical dome at equal angles so the crown stays smooth
+  // even close to the pole. Keep the generator's original image landmarks.
+  const artRows = [
+    [0.87, 596, 800, 1130], [0.931, 514, 825, 1116], [0.986, 441, 846, 1095],
+    [1.033, 390, 868, 1070], [1.076, 343, 901, 1048], [1.111, 318, 923, 1037],
+    [1.14, 305, 951, 1011], [1.146, 300, 981, 981],
+  ];
+  const start = Math.asin(0.03 / 0.306);
+  const crownRadius = 0.184 / Math.cos(start);
+  for (let i = 1; i <= 28; i++) {
+    const angle = MathUtils.lerp(start, Math.PI / 2, i / 28);
+    const y = i === 28 ? 1.146 : 0.84 + 0.306 * Math.sin(angle);
+    const radius = i === 28 ? 0 : crownRadius * Math.cos(angle);
+    const j = artRows.findIndex(row => row[0] >= y);
+    const a = artRows[j - 1], b = artRows[j];
+    const t = (y - a[0]) / (b[0] - a[0]);
+    profile.push([y, radius, ...[1, 2, 3].map(k => MathUtils.lerp(a[k], b[k], t)), 1]);
+  }
+  const geometry = fabric(profile.length, 96, (row, a) => {
+    const [height, radius, py, left, right, shade] = profile[row];
+    const x = Math.sin(a), z = Math.cos(a);
+    const drape = 1 - MathUtils.smoothstep(height, 0.32, 0.84);
+    const edge = row <= 4 ? 1 : 1 - MathUtils.smoothstep(height, 0.32, 0.55);
+    const phase = 9 * a + height * 2.1;
+    const crease = Math.cos(phase) + 0.54 * Math.sin(5 * a);
+    const r = radius * (1 + drape * (0.056 * crease - 0.014 * Math.cos(18 * a + height * 4.2)));
+    const tear = 0.017 * Math.sin(12 * a) + 0.011 * Math.cos(23 * a) - 0.035 * Math.max(0, Math.sin(7 * a)) ** 8;
+    const hem = 0.071 * x + tear - 0.027 * Math.max(0, -z);
+    const px = MathUtils.lerp(left, right, (x + 1) / 2);
+    return [
+      x * r * (1 + 0.1 * drape), height + edge * hem, z * r * 0.87 - drape * 0.034,
+      px, py - edge * (92 * x + 18 * Math.sin(3 * x)),
+      shade * (1 + drape * 0.11 * crease),
+      phase, row < 4 ? -0.01 : height - 0.329,
+      0.208 + 0.083 * Math.sin(4 * a + 1.2) + 0.05 * Math.cos(3 * a),
+    ];
+  });
+  const positions = geometry.getAttribute("position");
+  // All coincident vertices at the pole share one upward normal.
+  for (let i = positions.count - 96; i < positions.count; i++) {
+    geometry.attributes.normal.setXYZ(i, 0, 1, 0);
+  }
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [0, Math.PI / 2].map(phase => {
+    const offsets: number[] = [];
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const weight = 1 - MathUtils.smoothstep(y, 0.38, 0.91);
+      const falloff = weight * weight;
+      const wave = phase + x * 9 + z * 5;
+      offsets.push(
+        0.012 * falloff * Math.sin(wave),
+        0.005 * falloff * Math.cos(wave),
+        0.018 * falloff * Math.cos(wave),
+      );
+    }
+    return new Float32BufferAttribute(offsets, 3);
+  });
+  return geometry;
+}
+
+function sleeve(side: number) {
+  // Follow the diagonal cut of each sleeve, from the turned cuff to the shoulder.
+  const profile = [
+    [-0.158, 0.048, 0.13], [-0.204, 0.077, 0.08], [-0.208, 0.085, 0.045],
+    [-0.201, 0.088, 0.66], [-0.189, 0.085, 1], [-0.115, 0.074, 1],
+    [-0.048, 0.069, 1], [0.014, 0.065, 1], [0.067, 0.054, 1], [0.12, 0.015, 1],
+  ];
+  return fabric(profile.length, 40, (row, a) => {
+    const [height, radius, shade] = profile[row];
+    const u = Math.sin(a);
+    const t = MathUtils.clamp((height + 0.208) / 0.328, 0, 1);
+    const phase = 5 * a + 2 * t - Math.PI / 2;
+    const r = radius * (1 + 0.06 * Math.cos(phase));
+    const center = side < 0 ? MathUtils.lerp(650, 818, t) : MathUtils.lerp(1297, 1112, t);
+    return [
+      u * r, height + 0.004 * Math.sin(3 * a), Math.cos(a) * r,
+      center + u * (54 - 26 * t), 966 - 308 * t - side * u * 36, shade,
+      phase, row < 3 ? -0.01 : height + 0.201, 0.095 + 0.042 * Math.sin(2 * a + side),
+    ];
+  });
+}
+
+export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
+  const eyeArt = { value: null as Texture | null };
+  const mouthArt = { value: null as Texture | null };
+  const finish = finishFor(name, id);
+  const gold = finish === "24K";
+  const sheen = gold || finish === "Metallic";
+  const material = new MeshPhongMaterial({
+    color: new Color(finish ? sheetColors[finish] : "#383540"),
+    side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
+    specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
+  });
+  material.onBeforeCompile = shader => {
+    // Project only onto the front of the curved sheet. The sleeve geometry
+    // shares this material but its local height never reaches the face.
+    shader.uniforms.eyeArt = eyeArt;
+    shader.uniforms.mouthArt = mouthArt;
+    shader.vertexShader = "attribute vec4 foldInk; varying vec4 ink; varying vec3 clothPosition;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>", "#include <begin_vertex>\nclothPosition = position; ink = foldInk;");
+    shader.fragmentShader = `
+      varying vec4 ink;
+      varying vec3 clothPosition;
+      uniform sampler2D eyeArt;
+      uniform sampler2D mouthArt;
+
+      // A pixel-wide transition keeps tapered strokes readable at orbit distance.
+      float pen(float d, float width) {
+        float aa = max(0.0001, 0.55 * fwidth(d));
+        return smoothstep(-aa, aa, d + width) - smoothstep(-aa, aa, d - width);
+      }
+      float foldLines() {
+        float h = ink.z;
+        float t = clamp(h / ink.w, 0.0, 1.0);
+        float valley = 1.0 - smoothstep(-0.78, -0.35, ink.y);
+        float d = ink.x + 0.045 * sin(h * 61.0 + ink.w * 47.0) + 0.015 * sin(h * 187.0);
+        float stroke = pen(d, 0.17 * (1.0 - t * t));
+        float echo = pen(d - 0.31 - 0.12 * t, 0.068) * (1.0 - smoothstep(0.12, 0.5, t));
+        float hatch = pen(sin(185.0 * h + 3.5 * d), 0.25)
+                    * smoothstep(0.02, 0.22, d) * (1.0 - smoothstep(0.32, 0.56, d))
+                    * (1.0 - smoothstep(0.025, 0.078, h));
+        float hem = pen(h - 0.001, 0.005);
+        // Short inward strokes where the sleeves gather against the body.
+        float side = abs(clothPosition.x);
+        float shoulder = pen(side - 0.166 + 0.24 * (h - 0.39), 0.0038)
+                       * smoothstep(0.27, 0.34, h) * (1.0 - smoothstep(0.405, 0.46, h));
+        float folds = valley * max(stroke, max(echo, hatch));
+        return max(shoulder, max(hem, folds)) * smoothstep(-0.01, 0.0, h);
+      }
+    ` + shader.fragmentShader;
+    // Preserve ink and paint in dim rooms. Source transparency belongs to
+    // the flat layer, not the 3D silhouette or the camera's close-up fade.
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+      #ifdef USE_MAP
+        vec4 paint = texture2D(map, vMapUv);
+        diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
+      #endif
+      // Shift both crops and their clipping bounds together on the taller hood.
+      float faceY = clothPosition.y - 0.035;
+      if (clothPosition.z > 0.0 && faceY > 0.51 && faceY < 1.0) {
+        vec2 eyeUV = vec2(0.49 + clothPosition.x / 0.32, (faceY - 0.73) / 0.27);
+        vec4 eyes = texture2D(eyeArt, eyeUV);
+        diffuseColor.rgb = mix(diffuseColor.rgb, eyes.rgb, eyes.a);
+        // Both layers share the generator frame. The mouth crop extends
+        // farther down the sheet to include the drips on Insane Colors.
+        vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
+        vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
+        vec4 mouth = texture2D(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mouth.rgb, mouth.a);
+      }
+    `).replace("#include <opaque_fragment>", `
+      outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.42;
+      float rim = abs(dot(normal, normalize(vViewPosition)));
+      outgoingLight *= mix(0.1, 1.0, smoothstep(0.035, 0.23, rim));
+      if (!gl_FrontFacing) outgoingLight *= 0.22;
+      outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), foldLines());
+      #include <opaque_fragment>
+    `);
+  };
+  const mesh = new Mesh(cloak(), material);
+  mesh.name = finish ?? "Charcoal";
+  return {
+    mesh,
+    material,
+    eyeArt,
+    mouthArt,
+    mouthUrl: mouth ? "/ghost-mouths/" + mouth.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
+    eyeUrl: eyes ? "/ghost-eyes/" + eyes.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
+    sleeve: (side: number) => new Mesh(sleeve(side), material),
+    url: finish ? "/ghost-sheets/" + finish.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
+  };
+}

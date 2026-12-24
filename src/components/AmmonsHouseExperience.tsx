@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { zeroAddress } from "viem";
+import { useQuery } from "@tanstack/react-query";
+import { fetchOwnedV2Ghosts } from "@/lib/og-gallery-client";
 import { useConnection, useReadContract, useSignMessage } from "wagmi";
 import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
@@ -86,6 +88,20 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [attempt, setAttempt] = useState(0);
   const [night, setNight] = useState(true);
   const [inside, setInside] = useState(false);
+  const [thirdPerson, setThirdPerson] = useState(false);
+  const [choice, setChoice] = useState<{ wallet: string; id: number }>();
+  const hasV2 = gen2MintConfigured && !v2Ownership.isError && !!v2Ownership.data;
+  const wardrobe = useQuery({
+    queryKey: ["v2-ghosts", gen2Contract, connectedWallet?.toLowerCase()],
+    queryFn: ({ signal }) => fetchOwnedV2Ghosts(connectedWallet!, signal),
+    enabled: canAccess && inside && thirdPerson && hasV2,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+  const tokens = hasV2 && !wardrobe.isError && wardrobe.data?.balance === Number(v2Ownership.data)
+    ? wardrobe.data.tokens : [];
+  const avatarId = (choice && choice.wallet === connectedWallet && tokens.some(t => t.tokenId === choice.id))
+    ? choice.id : tokens[0]?.tokenId;
   const [seated, setSeated] = useState(false);
   const [passage, setPassage] = useState<HouseSceneProps["passage"]>(null);
   const entryShade = useRef<HTMLDivElement>(null);
@@ -396,6 +412,10 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
           if (inside) {
+            if (event.key.toLowerCase() === "v" && !seated && !event.repeat) {
+              setThirdPerson(value => !value);
+              return;
+            }
             const key = walkKey(event.key);
             if (key) { event.preventDefault(); walkRef.current?.press(key); }
             if (event.key === "Home") { event.preventDefault(); visit("living"); }
@@ -419,6 +439,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
+              thirdPerson={thirdPerson} avatarId={avatarId}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />
           </SceneBoundary>
@@ -564,6 +585,25 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
             }}>Day</button>
             <button type="button" className="ammons-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
           </div>
+          {inside && (
+            <button type="button" className="ammons-tool" aria-pressed={thirdPerson && !seated}
+              disabled={!ready || seated} onClick={() => {
+                setThirdPerson(value => !value);
+                viewerRef.current?.focus({ preventScroll: true });
+              }}>Third person</button>
+          )}
+          {inside && thirdPerson && hasV2 && !seated && (
+            tokens.length ? (
+              <select aria-label="Play as your V2 ghost" className="ammons-tool bg-panel" value={avatarId}
+                style={{ backgroundColor: "var(--color-panel)" }}
+                onChange={event => {
+                  if (connectedWallet) setChoice({ wallet: connectedWallet, id: Number(event.target.value) });
+                }}>
+                {tokens.map(({ tokenId }) => <option key={tokenId} value={tokenId}>Ghost #{tokenId}</option>)}
+              </select>
+            ) : wardrobe.isFetching ? <span role="status" className="text-xs">Finding your ghosts…</span>
+              : <button type="button" className="ammons-tool" onClick={() => void wardrobe.refetch()}>Retry loading ghosts</button>
+          )}
           {!inside && <div className="ammons-tool-group">
             <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom out on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(1.19)}>−</button>
             <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom in on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
@@ -577,7 +617,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         {sceneActive && (seated
           ? "Drag to look around. Select Stand up or press Escape to return to your spot. "
           : inside
-          ? "Drag to look around. Hold the arrows to walk, use WASD or the arrow keys, or choose a room. "
+          ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
+            "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.

@@ -54,6 +54,13 @@ function componentHarness(name, initialProps, queries) {
         useQueryClient: () => ({ invalidateQueries() {} }),
       };
       if (name === "next/image") return {};
+      if (name === "next/dynamic") return {
+        __esModule: true,
+        default: () => {
+          function OwnedGhost3DPreview(props) { return element("owned-ghost-3d-preview", props); }
+          return OwnedGhost3DPreview;
+        },
+      };
       if (name === "wagmi") return {};
       if (name === "./WalletButton") return {};
       if (name.startsWith("@/")) return require(path.resolve(__dirname, "../src", name.slice(2)));
@@ -187,4 +194,73 @@ test("selecting another NFT cannot carry the previous NFT's cached image into it
   modal = nodes(view.render()).find(node => node.type?.name === "GhostDetails");
   assert.equal(modal.props.token.tokenId, 123);
   assert.equal(modal.props.preview, undefined);
+});
+
+test("V2 ghost details pair its 2D artwork with the matching token's 3D model", () => {
+  const view = componentHarness("GhostDetails", {
+    token: { ...token, tokenId: 399 },
+    collection: "V2",
+    onClose() {},
+  });
+  let tree = nodes(view.render());
+  const toggle = tree.find(node => node.type === "button" && node.props.children === "3D model");
+  assert.ok(toggle);
+  assert.equal(toggle.props["aria-pressed"], false);
+  toggle.props.onClick();
+  tree = nodes(view.render());
+  const model = tree.find(node => node.type?.name === "OwnedGhost3DPreview");
+  assert.ok(model);
+  assert.equal(model.props.tokenId, 399);
+  assert.equal(model.props.name, token.metadata.name);
+  assert.equal(tree.find(node => node.type === "button" && node.props.children === "3D model").props["aria-pressed"], true);
+  tree.find(node => node.type === "button" && node.props.children === "2D artwork").props.onClick();
+  tree = nodes(view.render());
+  assert.ok(tree.some(node => node.type?.name === "GhostArtwork"));
+  assert.ok(!tree.some(node => node.type?.name === "OwnedGhost3DPreview"));
+});
+
+test("OG ghost details stay on their existing 2D artwork without a mismatched V2 model", () => {
+  const view = componentHarness("GhostDetails", { token, collection: "OG", onClose() {} });
+  const tree = nodes(view.render());
+  assert.ok(!tree.some(node => node.type === "button" && node.props.children === "3D model"));
+  assert.ok(tree.some(node => node.type?.name === "GhostArtwork"));
+});
+
+test("V2 token zero stays on its 2D artwork because no matching 3D model is defined", () => {
+  const view = componentHarness("GhostDetails", {
+    token: { ...token, tokenId: 0 },
+    collection: "V2",
+    onClose() {},
+  });
+  const tree = nodes(view.render());
+  assert.ok(!tree.some(node => node.type === "button" && node.props.children === "3D model"));
+  assert.ok(tree.some(node => node.type?.name === "GhostArtwork"));
+});
+
+test("all 750 V2 models resolve their background by token ID, including special editions", () => {
+  const { previewBackground } = require("../src/lib/v2-preview-background.ts");
+  const { ghosts } = require("../src/data/v2-rarity.json");
+  assert.equal(ghosts.length, 750);
+  const layers = new Set();
+  for (const { id } of ghosts) {
+    const background = previewBackground(id);
+    assert.ok(background, "Missing background for #" + id);
+    const image = background.match(/url\(\/([^)]*)\)/);
+    if (![288, 484, 675].includes(id)) {
+      assert.ok(image?.[1].startsWith("ghost-backgrounds/"));
+      layers.add(image[1]);
+    }
+    if (image) assert.ok(fs.existsSync(path.join(__dirname, "../public", image[1])));
+  }
+  assert.equal(layers.size, 19);
+  for (const [id, layer] of [[384, "sazon-eyes"], [633, "sazon-skull"], [447, "sazon-venom"], [336, "green-gradient"]]) {
+    assert.equal(previewBackground(id), "url(/ghost-backgrounds/" + layer + ".webp) center / cover");
+  }
+  assert.equal(previewBackground(399), "url(/ghost-backgrounds/infared.webp) center / cover");
+  assert.equal(previewBackground(415), "url(/ghost-backgrounds/zima-blue.webp) center / cover");
+  assert.equal(previewBackground(146), "url(/ghost-backgrounds/infared.webp) center / cover");
+  assert.equal(previewBackground(168), "url(/ghost-backgrounds/mint-green.webp) center / cover");
+  assert.match(previewBackground(288), /sideprofilebg/);
+  assert.match(previewBackground(484), /standardbg/);
+  assert.equal(previewBackground(0), undefined);
 });

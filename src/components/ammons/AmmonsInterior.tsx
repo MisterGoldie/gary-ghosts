@@ -5,11 +5,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mesh, Object3D, PerspectiveCamera, Texture, TextureLoader, Vector3 } from "three";
 import { USDLoader } from "three/addons/loaders/USDLoader.js";
 import { weatherShoe } from "@/lib/ammons-weather";
-import { LoadingManager } from "three";
+import { LoadingManager, SRGBColorSpace } from "three";
 import { createInteriorGesture, hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
+import { createFollowCamera } from "@/lib/ammons-follow";
+import { createPlayerGhost, createPlayerMotion } from "@/lib/ammons-player";
 import type { HouseSceneProps } from "@/lib/ammons-house";
-import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, type Walker, type WalkKey } from "@/lib/ammons-interior";
+import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, walk, type Walker, type WalkKey } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
@@ -108,9 +110,9 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
   return null;
 }
 
-export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
+export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
   passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
-  const { camera, gl, invalidate, size } = useThree();
+  const { camera, scene, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
   const standing = useRef<Walker | null>(null);
@@ -123,7 +125,57 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
   const room = useRef(currentRoom(walker.current));
   const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
+  const player = useRef<ReturnType<typeof createPlayerGhost> | null>(null);
+  const follow = useRef<ReturnType<typeof createFollowCamera> | null>(null);
+  const playerMotion = useRef<ReturnType<typeof createPlayerMotion> | null>(null);
   const reducedMotion = useRef(false);
+
+  // Keep camera clearance and player orientation through wardrobe changes.
+  useLayoutEffect(() => {
+    if (!model || !thirdPerson || leaving) return;
+    follow.current = createFollowCamera(model.group);
+    playerMotion.current = createPlayerMotion();
+    return () => {
+      follow.current = null;
+      playerMotion.current = null;
+    };
+  }, [model, thirdPerson, leaving]);
+
+  useLayoutEffect(() => {
+    invalidate();
+    if (!model || !thirdPerson || leaving || !playerMotion.current) return;
+    const avatar = createPlayerGhost(avatarId, playerMotion.current);
+    player.current = avatar;
+    const loader = new TextureLoader();
+    function loadLayer(url: string | undefined, apply: (texture: Texture) => void) {
+      if (!url) return;
+      return loader.load(url, texture => {
+        if (player.current !== avatar) return;
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
+        apply(texture);
+        invalidate();
+      });
+    }
+    const { eyeUrl, eyeArt, mouthUrl, mouthArt } = avatar.sheet;
+    const artwork = [
+      loadLayer(eyeUrl, texture => { eyeArt.value = texture; }),
+      loadLayer(mouthUrl, texture => { mouthArt.value = texture; }),
+      ...avatar.layers.map(({ url, material }) => loadLayer(url, texture => {
+        material.map = texture;
+        material.visible = true;
+        material.needsUpdate = true;
+      })),
+    ];
+    // A sibling of the room so the player's sheet cannot block clue raycasts.
+    scene.add(avatar.group);
+    return () => {
+      avatar.group.removeFromParent();
+      artwork.forEach(texture => texture?.dispose());
+      avatar.dispose();
+      player.current = null;
+    };
+  }, [model, thirdPerson, avatarId, leaving, scene, gl, invalidate]);
 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();
@@ -187,6 +239,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       const seconds = (now - previous) / 1000;
       previous = now;
       const step = Math.min(seconds, 0.1);
+      if (player.current && !standing.current) invalidate();
       const fading = updateFootprints(step);
       const inKitchen = currentRoom(walker.current) === "kitchen";
       const doorsMoving = updateKitchenDoors(step, inKitchen);
@@ -194,7 +247,7 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       // Keep wandering even behind the viewer, but let the room sit idle
       // once the last visible frame has been cleared.
       view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      updateChair(step, view, camera.position);
+      updateChair(step, view, player.current?.group.position ?? camera.position);
       if (fading && view.intersectsBox(trail)) invalidate();
       if ((doorsMoving || buzzing) && view.intersectsBox(kitchen)) invalidate();
       if (!spirit) return;
@@ -366,6 +419,8 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       },
       visit(destination) {
         stop();
+        player.current?.reset();
+        follow.current?.reset();
         stepDistance.current = 0.64;
         model.coffee.reset();
         seatMotion.current = null;
@@ -374,6 +429,9 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
         model.bookLift.reset();
         model.bookcase.reset();
         walker.current = atRoom(destination);
+        // First-person bookmarks sit against walls. Leave space behind the
+        // player on room jumps, without moving them when toggling the view.
+        if (player.current) walk(walker.current, model.obstacles, 1.23, 0);
         invalidate();
       },
       press(key) {
@@ -458,6 +516,12 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
     if (next === "living" && model.bookcase.update(performance.now(), camera, onReadBook)) invalidate();
     if (next === "living" && model.bookLift.update(performance.now(), () => onReadNote(bookMessage))) invalidate();
     const motion = seatMotion.current;
+    const avatar = player.current;
+    if (avatar && (motion || standing.current)) {
+      avatar.group.visible = false;
+      avatar.reset();
+      follow.current?.reset();
+    }
     if (motion && visible && !reducedMotion.current) {
       motion.elapsed += Math.min(delta, 0.06);
       if (motion.elapsed < motion.duration) {
@@ -469,9 +533,15 @@ export default function AmmonsInterior({ night, visible, walkRef, onRoomChange, 
       }
     }
     seatMotion.current = null;
-    camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
-    camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     const now = performance.now();
+    if (avatar && follow.current && !standing.current) {
+      const dt = Math.min(delta, 0.07);
+      const opacity = follow.current.place(camera, pose, dt, reducedMotion.current);
+      avatar.update(pose, now / 1000, dt, reducedMotion.current, opacity);
+    } else {
+      camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
+      camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
+    }
     const coffeeAnimating = model.coffee.update(now, camera, reducedMotion.current, onCoffeeSip);
     if (coffeeAnimating) invalidate();
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);

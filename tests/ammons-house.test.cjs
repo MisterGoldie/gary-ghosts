@@ -855,3 +855,427 @@ test("the textured ghost has depth, bounded geometry and releases its GPU resour
   assert.equal(disposed.size, resources.size);
   assert.equal(ghost.group.children.length, 0);
 });
+
+test("third person keeps the player in frame across room jumps and the full staircase", t => {
+  const { createFollowCamera } = require("../src/lib/ammons-follow.ts");
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const follow = createFollowCamera(model.group);
+  const poses = [{ ...frontDoorArrival }];
+  for (const name of Object.keys(rooms)) {
+    const pose = atRoom(name);
+    walk(pose, model.obstacles, 1.23, 0);
+    assert.equal(currentRoom(pose), name);
+    poses.push(pose);
+  }
+  for (let i = 0; i <= 28; i++) {
+    const z = stairs.topZ + (stairs.bottomZ - stairs.topZ) * i / 28;
+    poses.push({ ...frontDoorArrival, x: 2.77, z });
+  }
+  for (const aspect of [0.71, 2.65]) {
+    const camera = new THREE.PerspectiveCamera(THREE.MathUtils.clamp(86 - 13 * aspect, 57, 79), aspect, 0.035, 70);
+    for (const pose of poses) {
+      const before = { ...pose };
+      const opacity = follow.place(camera, pose, 1 / 30, true);
+      assert.deepEqual(pose, before);
+      assert.ok(opacity > 0.8, "player visible at " + pose.z);
+      camera.updateMatrixWorld();
+      for (const height of [0.59, 1.11]) {
+        const projected = new THREE.Vector3(pose.x, floorHeight(pose) + height, pose.z).project(camera);
+        assert.ok(Math.max(...projected.toArray().map(Math.abs)) <= 1, "in frame at " + pose.z);
+      }
+    }
+  }
+});
+
+test("the follow camera retracts before walls and clears them again after orbiting", () => {
+  const { createFollowCamera } = require("../src/lib/ammons-follow.ts");
+  const room = new THREE.Group();
+  const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  wall.setMatrixAt(0, new THREE.Matrix4().makeScale(5, 3, 0.1).setPosition(0, 1.5, 1));
+  room.add(wall);
+  const follow = createFollowCamera(room);
+  const camera = new THREE.PerspectiveCamera();
+  const pose = { ...frontDoorArrival, x: 0, z: 0, yaw: Math.PI };
+  follow.place(camera, pose, 0.033, true);
+  assert.ok(camera.position.z < -1.8);
+  pose.yaw = 0;
+  follow.place(camera, pose, 0.033, false);
+  assert.ok(camera.position.z > 0 && camera.position.z < 0.9);
+  pose.yaw = Math.PI;
+  for (let i = 0; i < 30; i++) follow.place(camera, pose, 0.033, false);
+  assert.ok(camera.position.z < -1.8);
+});
+
+test("the V2 avatar faces its travel direction, stays put during an orbit and follows the basement floor", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  for (const id of [undefined, 399, 146, 292, 415, 484]) {
+    const avatar = createPlayerGhost(id);
+    const pose = atRoom("basement");
+    avatar.update(pose, 0, 0.033, false, 1);
+    const initial = avatar.group.rotation.y;
+    pose.yaw += Math.PI;
+    avatar.update(pose, 1, 0.033, false, 1);
+    assert.equal(avatar.group.rotation.y, initial);
+    pose.x += 0.1;
+    avatar.update(pose, 2, 0.033, true, 1);
+    assert.ok(Math.abs(Math.sin(avatar.group.rotation.y) - 1) < 1e-6);
+    assert.equal(avatar.group.position.y, stairs.floor);
+    const bounds = new THREE.Box3().setFromObject(avatar.group, true);
+    assert.ok(bounds.max.y > stairs.floor + 1.4 && bounds.max.y < stairs.floor + 1.7);
+    assert.ok(bounds.min.y >= stairs.floor);
+    avatar.dispose();
+  }
+});
+
+test("swapping V2 ghosts keeps front and side views and continues a turn", () => {
+  const { createPlayerGhost, createPlayerMotion } = require("../src/lib/ammons-player.ts");
+  const motion = createPlayerMotion();
+  const pose = atRoom("living");
+  let avatar = createPlayerGhost(399, motion);
+  const update = () => avatar.update(pose, 1, 0.016, false, 1);
+  update();
+  const facing = avatar.group.rotation.y;
+  for (const id of [146, 292]) {
+    pose.yaw += Math.PI / 2;
+    update();
+    avatar.dispose();
+    avatar = createPlayerGhost(id, motion);
+    update();
+    assert.equal(avatar.group.rotation.y, facing);
+  }
+  pose.x += Math.cos(facing) * 0.1;
+  pose.z -= Math.sin(facing) * 0.1;
+  update();
+  const turning = avatar.group.rotation.y;
+  assert.ok(turning > facing);
+  avatar.dispose();
+  avatar = createPlayerGhost(484, motion);
+  assert.equal(avatar.group.rotation.y, turning);
+  update();
+  assert.ok(avatar.group.rotation.y > turning && avatar.group.rotation.y < facing + Math.PI / 2);
+  avatar.reset();
+  update();
+  assert.equal(avatar.group.rotation.y, Math.PI - pose.yaw);
+  avatar.dispose();
+});
+
+test("the walkable cloak ripples at the hem and settles with reduced motion", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(399);
+  const pose = atRoom("living");
+  const influences = avatar.sheet.mesh.morphTargetInfluences;
+  assert.equal(influences.length, 2);
+  avatar.update(pose, 0, 1 / 30, false, 1);
+  const rest = influences.slice();
+  avatar.update(pose, 1, 1 / 30, false, 1);
+  assert.notDeepEqual(influences, rest);
+  avatar.update(pose, 1, 1 / 30, true, 1);
+  assert.deepEqual(influences, [0, 0]);
+  avatar.dispose();
+});
+
+test("each V2 sheet uses a distinct WebP shared by the cloak and both animated sleeves", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const urls = new Set();
+  for (const [index, trait] of traits.entries()) {
+    if (trait.category !== "Sheet Color") continue;
+    const example = ghosts.find(g => g.traits.includes(index));
+    const avatar = createPlayerGhost(example.id);
+    const { mesh, material, url } = avatar.sheet;
+    assert.equal(mesh.name, trait.value);
+    assert.ok(url && !urls.has(url));
+    urls.add(url);
+    const art = await sharp(path.join(__dirname, "../public", url)).metadata();
+    assert.deepEqual([art.format, art.width, art.height], ["webp", 960, 1344]);
+    const parts = [];
+    avatar.group.traverse(o => { if (o.material === material) parts.push(o); });
+    assert.equal(parts.length, 3);
+    for (const part of parts) {
+      const { uv, position, foldInk } = part.geometry.attributes;
+      assert.equal(foldInk.count, position.count);
+      assert.equal(foldInk.itemSize, 4);
+      assert.ok(foldInk.array.every(Number.isFinite));
+      assert.ok(foldInk.getZ(0) < 0 && foldInk.getZ(foldInk.count - 1) > 0);
+      assert.equal(uv.count, position.count);
+      assert.ok(uv.array.every(v => v >= 0 && v <= 1));
+    }
+    avatar.update(atRoom("living"), 0, 0.03, false, 0.5);
+    assert.equal(material.opacity, 0.5);
+    avatar.dispose();
+  }
+  assert.equal(urls.size, 16);
+  for (const [id, finish] of [[288, "Lavender"], [484, "Cool Blue"], [675, "Charcoal"]]) {
+    const avatar = createPlayerGhost(id);
+    assert.equal(avatar.sheet.mesh.name, finish);
+    avatar.dispose();
+  }
+});
+
+test("head items, headbands and antennae stack independently for every V2 combination", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const combinations = new Set(), files = new Set();
+  for (const ghost of ghosts) {
+    const names = ghost.traits.map(i => traits[i]).filter(t =>
+      ["Head Item", "Headband", "Antennae"].includes(t.category)).map(t => t.value).sort();
+    if (combinations.has(names.join())) continue;
+    combinations.add(names.join());
+    const avatar = createPlayerGhost(ghost.id);
+    const layers = avatar.layers.filter(layer => layer.url?.startsWith("/ghost-heads/"));
+    assert.deepEqual(layers.map(layer => layer.url).sort(),
+      names.map(name => "/ghost-heads/" + name.toLowerCase().replaceAll(" ", "-") + ".webp").sort());
+    avatar.update(atRoom("living"), 0, 0.03, false, 0.4);
+    for (const { url, material } of layers) {
+      assert.ok(require("node:fs").existsSync(require("node:path").join(__dirname, "../public", url)));
+      files.add(url);
+      assert.equal(material.opacity, 0.4);
+    }
+    avatar.dispose();
+  }
+  assert.equal(files.size, 13);
+});
+
+test("V2 eye layers follow the artwork, including complete faces and intentionally blank eyes", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const examples = new Map();
+  for (const ghost of ghosts) {
+    const eyes = ghost.traits.map(i => traits[i]).find(t => t.category === "Eyes");
+    if (eyes) examples.set(eyes.value, ghost.id);
+  }
+  assert.equal(examples.size, 15);
+  for (const [name, id] of examples) {
+    const avatar = createPlayerGhost(id);
+    const { eyeUrl, material, eyeArt } = avatar.sheet;
+    assert.equal(eyeUrl, "/ghost-eyes/" + name.toLowerCase().replaceAll(" ", "-") + ".webp");
+    const art = await sharp(path.join(__dirname, "../public", eyeUrl)).metadata();
+    assert.deepEqual([art.width, art.height, art.hasAlpha], [384, 416, true]);
+    const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.eyeArt, eyeArt);
+    assert.match(shader.vertexShader, /clothPosition = position/);
+    assert.match(shader.vertexShader, /ink = foldInk/);
+    assert.match(shader.fragmentShader, /foldLines\(\)/);
+    assert.match(shader.fragmentShader, /clothPosition.z > 0.0/);
+    avatar.dispose();
+  }
+  for (const id of [9, 52, 223, 242, 275, 432, 521, 675, 288, 484]) {
+    const avatar = createPlayerGhost(id);
+    const file = { 288: "boo", 484: "wavy" }[id];
+    assert.equal(avatar.sheet.eyeUrl, file ? "/ghost-eyes/" + file + ".webp" : undefined);
+    avatar.dispose();
+  }
+});
+
+test("mouth art uses the matching layer and preserves complete faces and blank mouths", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const urls = new Set();
+  for (const [index, trait] of traits.entries()) {
+    if (trait.category !== "Mouth") continue;
+    const avatar = createPlayerGhost(ghosts.find(g => g.traits.includes(index)).id);
+    const { mouthUrl, mouthArt, material } = avatar.sheet;
+    assert.equal(mouthUrl, "/ghost-mouths/" + trait.value.toLowerCase().replaceAll(" ", "-") + ".webp");
+    urls.add(mouthUrl);
+    const art = await sharp(path.join(__dirname, "../public", mouthUrl)).metadata();
+    assert.deepEqual([art.width, art.height, art.hasAlpha], [448, 592, true]);
+    const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.mouthArt, mouthArt);
+    avatar.dispose();
+  }
+  assert.equal(urls.size, 9);
+  for (const id of [255, 746, 292, 484, 588, 675, 288, 434]) {
+    const avatar = createPlayerGhost(id);
+    const file = { 288: "smiley", 434: "insane-colors" }[id];
+    assert.equal(avatar.sheet.mouthUrl, file ? "/ghost-mouths/" + file + ".webp" : undefined);
+    avatar.dispose();
+  }
+});
+
+test("V2 back items and paired shoes use the matching artwork on moving meshes", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  for (const [index, trait] of traits.entries()) {
+    if (!["Shoe Color", "Back Item"].includes(trait.category)) continue;
+    const shoes = trait.category === "Shoe Color";
+    const avatar = createPlayerGhost(ghosts.find(g => g.traits.includes(index)).id);
+    const url = (shoes ? "/ghost-shoes/" : "/ghost-backs/") + trait.value.toLowerCase().replaceAll(" ", "-") + ".webp";
+    const layer = avatar.layers.find(item => item.url === url);
+    assert.ok(layer, url);
+    const art = await sharp(path.join(__dirname, "../public", url)).metadata();
+    assert.equal(art.format, "webp");
+    // Light Ups come from the finished illustration rather than a transparent layer.
+    if (trait.value !== "Light Ups") assert.equal(art.hasAlpha, true);
+    const parents = new Set();
+    avatar.group.traverse(part => {
+      if (part.material === layer.material) parents.add(part.parent);
+    });
+    assert.equal(parents.size, shoes ? 2 : 1);
+    avatar.update({ x: 0, z: 0, yaw: 0 }, 0, 0.016, false, 0.5);
+    assert.equal(layer.material.opacity, 0.5);
+    let disposed = false;
+    layer.material.addEventListener("dispose", () => { disposed = true; });
+    avatar.dispose();
+    assert.ok(disposed);
+  }
+});
+
+test("pants use the correct pair of leg textures and keep boots attached during a stride", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const pants = avatar => avatar.layers.find(layer => layer.url?.startsWith("/ghost-pants/"));
+  for (const [index, trait] of traits.entries()) {
+    if (trait.category !== "Pants Color") continue;
+    const avatar = createPlayerGhost(ghosts.find(g => g.traits.includes(index)).id);
+    const { url, material } = pants(avatar);
+    assert.equal(url, "/ghost-pants/" + trait.value.toLowerCase() + ".webp");
+    const art = await sharp(path.join(__dirname, "../public", url)).metadata();
+    assert.deepEqual([art.width, art.height, art.hasAlpha], [280, 310, true]);
+    const legs = avatar.group.children.filter(part => part.material === material);
+    assert.equal(legs.length, 2);
+    const shoes = avatar.layers.find(layer => layer.url?.startsWith("/ghost-shoes/"));
+    for (const leg of legs) {
+      assert.ok(leg.children.some(child => child.material === shoes.material));
+      const uv = leg.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) assert.equal(uv.getX(i) < 0.5, leg.position.x < 0);
+    }
+    avatar.update({ x: 0, z: 0, yaw: 0 }, 0, 0.016, false, 1);
+    avatar.update({ x: 0, z: 0.15, yaw: 0 }, 0.1, 0.016, false, 0.5);
+    assert.ok(legs[0].rotation.x * legs[1].rotation.x < 0);
+    assert.equal(material.opacity, 0.5);
+    avatar.dispose();
+  }
+  for (const id of [288, 484, 675]) {
+    const avatar = createPlayerGhost(id);
+    assert.equal(pants(avatar), undefined);
+    avatar.dispose();
+  }
+});
+
+test("only Pet Ghost tokens have a leashed companion that moves with their hand", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { hasPetGhost } = require("../src/lib/ammons-pet.ts");
+  const { ghosts } = require("../src/data/v2-rarity.json");
+  assert.equal(ghosts.filter(g => hasPetGhost(g.id)).length, 140);
+  for (const id of [undefined, 292, 399, 484, 675]) {
+    const avatar = createPlayerGhost(id);
+    assert.equal(avatar.group.getObjectByName("Pet Ghost"), undefined);
+    assert.equal(avatar.group.getObjectByName("Pet leash"), undefined);
+    avatar.dispose();
+  }
+  for (const id of [3, 415, 749]) {
+    const avatar = createPlayerGhost(id);
+    const pet = avatar.group.getObjectByName("Pet Ghost");
+    const leash = avatar.group.getObjectByName("Pet leash");
+    const pose = atRoom("living");
+    avatar.update(pose, 0, 0.033, false, 1);
+    const cord = leash.geometry.attributes.position;
+    const grip = cord.getZ(0);
+    const rest = pet.position.clone();
+    pose.z += 0.2;
+    avatar.update(pose, 0.5, 0.033, false, 0.5);
+    assert.ok(pet.position.z < rest.z);
+    assert.notEqual(pet.position.y, rest.y);
+    assert.notEqual(cord.getZ(0), grip);
+    assert.ok(cord.array.every(Number.isFinite));
+    assert.equal(pet.material.opacity, 0.5);
+    assert.equal(leash.material.opacity, 0.5);
+    avatar.update(atRoom("basement"), 1, 0.033, false, 1);
+    assert.equal(pet.position.z, rest.z);
+    avatar.update(pose, 2, 0.033, true, 1);
+    assert.deepEqual(pet.position, rest);
+    const still = cord.array.slice();
+    avatar.update(pose, 3, 0.033, true, 1);
+    assert.deepEqual(cord.array, still);
+    avatar.dispose();
+  }
+});
+
+test("random items stack independently and match the original hand and boxing palettes", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { handColor } = require("../src/lib/ammons-items.ts");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  assert.equal(handColor({ "Hand Color": "Green" }), "#4f7a34");
+  assert.equal(handColor({ "Arm Color": "Green" }), "#0eaa00");
+  assert.equal(handColor({}, 484), "#c07125");
+  for (const [id, expected] of [
+    [405, ["nose", "playing-card"]], [633, ["balloon", "clip-on-tie", "wristwatch"]],
+    [255, ["breasts", "wristwatch"]], [110, ["boy-scout-belt", "playing-card"]],
+    [401, ["playing-card"]], [484, []],
+  ]) {
+    const avatar = createPlayerGhost(id);
+    const items = avatar.layers.filter(l => l.url?.startsWith("/ghost-items/"));
+    assert.deepEqual(items.map(l => l.url).sort(), expected.map(n => "/ghost-items/" + n + ".webp"));
+    avatar.update(atRoom("living"), 1, 0.016, false, 0.7);
+    for (const { url, material } of items) {
+      const art = await sharp(path.join(__dirname, "../public", url)).metadata();
+      assert.ok(art.hasAlpha);
+      assert.equal(material.opacity, 0.7);
+    }
+    avatar.dispose();
+  }
+});
+
+test("the crown curves smoothly into a shared upward normal at the top", () => {
+  const { createSheet } = require("../src/lib/ammons-sheet.ts");
+  const { mesh, material } = createSheet("Cool Blue");
+  const { position, normal } = mesh.geometry.attributes;
+  const rows = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y < 0.88) continue;
+    rows.set(y, Math.max(rows.get(y) ?? 0, position.getX(i)));
+    if (y > 1.1459) assert.equal(normal.getY(i), 1);
+  }
+  const points = [...rows];
+  assert.ok(points.length >= 24);
+  let previous = 0;
+  for (let j = 1; j < points.length; j++) {
+    const [y, radius] = points[j], [lastY, lastRadius] = points[j - 1];
+    const angle = Math.atan2(lastRadius - radius, y - lastY);
+    assert.ok(angle > previous && angle - previous < 0.15);
+    previous = angle;
+  }
+  assert.ok(previous > 1.51);
+  mesh.geometry.dispose();
+  material.dispose();
+});
+
+test("Gold Chain wraps around the shoulders and back only for its 16 holders", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const holders = ghosts.filter(g => g.traits.some(i => traits[i].category === "Gold Chain"));
+  assert.equal(holders.length, 16);
+  for (const { id } of [...holders, { id: 168 }]) {
+    const avatar = createPlayerGhost(id);
+    const chain = avatar.group.getObjectByName("Gold Chain");
+    assert.equal(!!chain, id !== 168);
+    if (chain) {
+      assert.equal(chain.parent, avatar.sheet.mesh);
+      avatar.update(atRoom("living"), 1, 0.016, true, 0.5);
+      assert.equal(chain.material.opacity, 0.5);
+      const { position } = chain.geometry.attributes;
+      const bounds = new THREE.Box3().setFromBufferAttribute(position);
+      assert.ok(bounds.max.z > 0.2 && bounds.min.z < -0.2);
+      assert.ok(bounds.max.x > 0.21 && bounds.min.x < -0.21);
+      let disposed = false;
+      chain.material.addEventListener("dispose", () => { disposed = true; });
+      avatar.dispose();
+      assert.ok(disposed);
+    } else avatar.dispose();
+  }
+});
