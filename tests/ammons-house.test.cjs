@@ -13,6 +13,62 @@ const { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet } = require
 const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
+test("V2 boxing gloves replace both hands and keep the wristwatch on the moving arm", t => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const boxers = ghosts.filter(g => g.traits.some(i => traits[i].category === "Arm Color"));
+  assert.equal(boxers.length, 134);
+  for (const id of [1, 14, 153, 292, 7, 399, 415, 288]) {
+    const ghost = createPlayerGhost(id);
+    t.after(() => ghost.dispose());
+    const arms = ghost.group.getObjectsByProperty("name", "Boxing glove");
+    assert.equal(arms.length, [1, 14, 153, 292].includes(id) ? 2 : 0);
+    if (!arms.length) continue;
+    const pose = atRoom("living");
+    ghost.update(pose, 0, 0.016, false, 1);
+    ghost.update({ ...pose, z: pose.z + 0.2 }, 0.1, 0.016, false, 0.5);
+    for (const arm of arms) {
+      arm.geometry.computeBoundingBox();
+      assert.ok(arm.geometry.boundingBox.min.y < -0.5);
+      assert.ok(Math.abs(arm.rotation.x) > 0.1);
+      assert.equal(arm.material.opacity, 0.5);
+    }
+    if (id !== 1) assert.ok(arms[0].children.some(child => child.geometry?.type === "PlaneGeometry"));
+  }
+});
+
+test("V2 painters carry their tools through the arm swing, with only a brush on #288", t => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { painterTool } = require("../src/lib/ammons-painter.ts");
+  const ids = require("../src/data/v2-painters.json");
+  assert.equal(ids.length, 170);
+  assert.equal(new Set(ids).size, 170);
+  assert.ok(ids.every(id => Number.isInteger(id) && id >= 1 && id <= 750));
+  for (const id of ids) {
+    assert.equal(painterTool(id, -1), "Paint palette");
+    assert.equal(painterTool(id, 1), "Paintbrush");
+  }
+  for (const [id, brush, palette] of [[7, true, true], [288, true, false], [399, false, false]]) {
+    const ghost = createPlayerGhost(id);
+    t.after(() => ghost.dispose());
+    const pose = atRoom("living");
+    ghost.update(pose, 0, 0.016, false, 1);
+    for (const [name, expected] of [["Paintbrush", brush], ["Paint palette", palette]]) {
+      const prop = ghost.group.getObjectByName(name);
+      assert.equal(Boolean(prop), expected);
+      if (!prop) continue;
+      assert.ok(prop.isMesh && prop.parent.parent.isMesh);
+      assert.equal(prop.material, prop.parent.parent.material);
+      const before = ghost.group.worldToLocal(prop.getWorldPosition(new THREE.Vector3()));
+      pose.z += 0.1;
+      ghost.update(pose, 0.1, 0.016, false, 0.4);
+      const after = ghost.group.worldToLocal(prop.getWorldPosition(new THREE.Vector3()));
+      assert.ok(Math.abs(after.z - before.z) > 0.01);
+      assert.equal(prop.material.opacity, 0.4);
+    }
+  }
+});
+
 test("the living-room record player sits on the mantel beneath the picture", t => {
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());

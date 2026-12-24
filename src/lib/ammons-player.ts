@@ -5,9 +5,11 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createEquipment, createPants } from "./ammons-equipment";
+import { sculptBoxingGlove } from "./ammons-boxing";
 import { createHeadwear } from "./ammons-headwear";
 import { addRandomItems, handColor } from "./ammons-items";
 import { attachPet, hasPetGhost } from "./ammons-pet";
+import { painterTool, sculptPainterTool } from "./ammons-painter";
 import { createSheet } from "./ammons-sheet";
 import rarity from "@/data/v2-rarity.json";
 import { floorHeight, stairs, type Walker } from "./ammons-interior";
@@ -98,16 +100,22 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   gear.group.position.y = 0.68 * (1 - 1 / stretch);
   group.add(body);
   const limbs = [-1, 1].map(s => {
-    const arm = sculpt(material, ({ ball, ring }) => {
+    const tool = painterTool(id, s);
+    const palmY = -0.314;
+    const arm = sculpt(material, ({ add, ball, ring }) => {
       ball(hand, [0, -0.243, 0], [0.022, 0.085, 0.022]);
       if (look.Wristwatch && s === -1) {
         ring(ink, [0, -0.272, 0], 0.024, 0.01);
       }
-      ball(hand, [0, -0.314, 0], [0.041, 0.036, 0.025]);
+      // Only the Boxing orientation uses Arm Color in the final 750.
+      if (look["Arm Color"]) return sculptBoxingGlove(s, palmY, add);
+      ball(hand, [0, palmY, 0], [0.041, 0.036, 0.025]);
+      if (tool) return; // The curled fingers are modeled around the tool.
       for (let i = -2; i <= 2; i++) {
         ball(hand, [i * 0.024, -0.365 + i * i * 0.006, 0], [0.008, 0.045, 0.01], i * 0.25);
       }
     });
+    if (look["Arm Color"]) arm.name = "Boxing glove";
     if (look["Hand Color"] === "Multicolor" && arm instanceof Mesh) {
       const { position, color } = arm.geometry.attributes;
       const inks = ["#e78424", "#e78424", "#dc3854", "#3289bc", "#9a438b", "#efb632"].map(c => new Color(c));
@@ -123,6 +131,17 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
     arm.scale.y = 1 / stretch;
     arm.position.set(s * 0.174, 0.741, 0);
     arm.rotation.z = s * 0.66;
+    if (tool) {
+      const prop = sculpt(material, parts => sculptPainterTool(tool, parts, hand));
+      prop.name = tool;
+      // Cancel the resting sleeve angle and stretch, retaining the animated swing.
+      prop.rotation.z = -arm.rotation.z;
+      const grip = new Group();
+      grip.position.y = palmY;
+      grip.scale.y = stretch;
+      grip.add(prop);
+      arm.add(grip);
+    }
     const leg = pants.leg(s);
     const boot = gear.boot(s);
     boot.scale.x = 1.13;
