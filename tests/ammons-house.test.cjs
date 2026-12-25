@@ -1415,6 +1415,23 @@ test("random items stack independently and match the original hand and boxing pa
   }
 });
 
+test("the balloon's transparent artwork preserves its closed red body", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(44);
+  const balloon = avatar.layers.find(layer => layer.url === "/ghost-items/balloon.webp");
+  assert.ok(balloon);
+  assert.equal(balloon.material.alphaTest, 0);
+  assert.equal(balloon.material.color.getHexString(), "c92320");
+  const shader = {
+    vertexShader: "#include <common>\n#include <project_vertex>",
+    fragmentShader: "#include <common>\n#include <map_fragment>\n#include <opaque_fragment>",
+  };
+  balloon.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb = mix\(diffuseColor\.rgb, art\.rgb, art\.a\)/);
+  assert.doesNotMatch(shader.fragmentShader, /diffuseColor\.a \*= art\.a/);
+  avatar.dispose();
+});
+
 test("the crown curves smoothly into a shared upward normal at the top", () => {
   const { createSheet } = require("../src/lib/ammons-sheet.ts");
   const { mesh, material } = createSheet("Cool Blue");

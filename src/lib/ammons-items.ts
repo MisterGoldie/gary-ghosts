@@ -72,8 +72,23 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   left: Object3D, right: Object3D, solid: MeshLambertMaterial, stretch: number) {
   const layers: { material: MeshLambertMaterial; url: string }[] = [];
   function art(name: string) {
-    const material = new MeshLambertMaterial({ alphaTest: 0.35, side: DoubleSide });
-    material.onBeforeCompile = shader => applyInkOutline(shader, "handDrawn");
+    const balloon = name === "Balloon";
+    const material = new MeshLambertMaterial({
+      alphaTest: balloon ? 0 : 0.35,
+      color: balloon ? "#c92320" : "#ffffff",
+      side: DoubleSide,
+    });
+    material.onBeforeCompile = shader => {
+      if (balloon) {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+          #ifdef USE_MAP
+            vec4 art = texture2D(map, vMapUv);
+            diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
+          #endif
+        `);
+      }
+      applyInkOutline(shader, "handDrawn");
+    };
     material.visible = false;
     layers.push({ material, url: "/ghost-items/" + name.toLowerCase().replaceAll(" ", "-") + ".webp" });
     return material;
