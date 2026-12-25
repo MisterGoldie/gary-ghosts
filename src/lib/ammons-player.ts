@@ -337,6 +337,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
         leg.rotation.x = -swing * s * 0.49;
       }
       items.update(time, reduced, motion.stride, motion.phase, facingStep, dt);
+      headwear.update(motion.stride, motion.phase, facingStep, dt, reduced);
       updatePet?.(time, dt, motion.stride, reduced, reset);
     },
     dispose() {

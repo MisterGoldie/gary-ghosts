@@ -1,7 +1,8 @@
-import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
+import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
 import { crownRadiusAt } from "./ammons-sheet";
 import { applyInkOutline } from "./ammons-ink";
+import { spring } from "./ammons-motion";
 
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
@@ -31,6 +32,9 @@ export function createHeadwear(look: Record<string, string>) {
   const layers: { url: string; material: MeshPhongMaterial }[] = [];
   const materials = new Map<string, MeshPhongMaterial>();
   const pi = Math.PI;
+  let santaHatFlop: Group | undefined;
+  let flopX = 0, flopY = 0, flopZ = 0;
+  let flopVelocityX = 0, flopVelocityY = 0, flopVelocityZ = 0;
   function finish(color: string, name?: string) {
     const key = name ?? color;
     const cached = materials.get(key);
@@ -131,10 +135,22 @@ export function createHeadwear(look: Record<string, string>) {
     const origin: Point = [246,1.274,0];
     volume(hat,700,642,origin,0.00086,[
       [5,349,349,0],[34,251,429,91],[70,191,472,134],[102,144,503,161],[143,120,551,185],[183,98,569,195],[215,69,459,198],[251,43,450,207],[286,43,450,211],[310,55,442,175],[321,129,357,111]],0.019);
-    volume(hat,700,642,origin,0.00086,[
+    const tail = volume(hat,700,642,origin,0.00086,[
       [152,490,490,0],[186,410,565,99],[223,437,582,87],[267,480,584,62],[327,505,583,49],[383,518,590,39],[433,543,597,32],[473,572,610,21],[489,591,591,0]]);
-    volume(hat,700,642,origin,0.00086,[
+    tail.name = "Santa Hat Tail";
+    const pom = volume(hat,700,642,origin,0.00086,[
       [458,600,600,0],[482,562,652,51],[515,544,669,71],[549,542,679,72],[583,559,659,54],[617,600,600,0]],0.074);
+    pom.name = "Santa Hat Pom-Pom";
+    const pivot = new Vector3(0.21, 1.143, 0);
+    santaHatFlop = new Group();
+    santaHatFlop.name = "Santa Hat Flop";
+    santaHatFlop.position.copy(pivot);
+    for (const part of [tail, pom]) {
+      group.remove(part);
+      part.position.copy(pivot).negate();
+      santaHatFlop.add(part);
+    }
+    group.add(santaHatFlop);
   }
   if (head === "Baseball Cap") {
     const cap = finish("#315d85", head);
@@ -209,5 +225,23 @@ export function createHeadwear(look: Record<string, string>) {
     }
     line("#51362a",0.004,[0.03,1.14,0],[0.072,1.197,0],[0.089,1.164,0],[0.068,1.143,0]);
   }
-  return { group, layers, materials: [...materials.values()] };
+  return { group, layers, materials: [...materials.values()], update(stride = 0, phase = 0,
+    facingStep = 0, dt = 0.016, reduced = false) {
+    if (!santaHatFlop) return;
+    if (reduced) {
+      flopX = flopY = flopZ = 0;
+      flopVelocityX = flopVelocityY = flopVelocityZ = 0;
+    } else {
+      const step = Math.min(Math.max(dt, 0), 0.05);
+      const gait = phase;
+      const turnRate = facingStep / Math.max(dt, 0.001);
+      const targetX = stride * 0.18 * Math.sin(gait + 0.5);
+      const targetY = MathUtils.clamp(-turnRate * 0.07, -0.28, 0.28);
+      const targetZ = stride * 0.15 * Math.sin(gait);
+      [flopX, flopVelocityX] = spring(flopX, flopVelocityX, targetX, step);
+      [flopY, flopVelocityY] = spring(flopY, flopVelocityY, targetY, step);
+      [flopZ, flopVelocityZ] = spring(flopZ, flopVelocityZ, targetZ, step);
+    }
+    santaHatFlop.rotation.set(flopX, flopY, flopZ);
+  }};
 }

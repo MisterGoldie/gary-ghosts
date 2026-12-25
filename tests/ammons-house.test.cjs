@@ -1196,6 +1196,34 @@ test("transparent Santa Hat texture pixels do not reveal the red base material",
   avatar.dispose();
 });
 
+test("the Santa Hat tail and pom-pom sway with walking and turning", t => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(144);
+  t.after(() => avatar.dispose());
+  const flop = avatar.group.getObjectByName("Santa Hat Flop");
+  const pom = avatar.group.getObjectByName("Santa Hat Pom-Pom");
+  assert.ok(flop && pom);
+  assert.equal(pom.parent, flop);
+
+  const pose = atRoom("living");
+  avatar.update(pose, 0, 0.016, false, 1);
+  for (let i = 0; i < 10; i++) {
+    pose.z += 0.06;
+    avatar.update(pose, 0.016 * (i + 1), 0.016, false, 1);
+  }
+  assert.ok(Math.abs(flop.rotation.x) > 0.01);
+  assert.ok(Math.abs(flop.rotation.z) > 0.01);
+
+  pose.x += 0.1;
+  avatar.update(pose, 0.2, 0.016, false, 1);
+  assert.ok(Math.abs(flop.rotation.y) > 0.002);
+
+  avatar.update(pose, 0.216, 0.016, true, 1);
+  assert.equal(flop.rotation.x, 0);
+  assert.equal(flop.rotation.y, 0);
+  assert.equal(flop.rotation.z, 0);
+});
+
 test("V2 eye layers follow the artwork, including complete faces and intentionally blank eyes", async () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
