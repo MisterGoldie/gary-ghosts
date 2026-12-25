@@ -1115,12 +1115,16 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
     assert.match(shader.fragmentShader, /float inkWobble/);
     assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
     assert.match(shader.fragmentShader, /float overlapInk/);
+    return shader;
   };
   const assertWobbledWithoutThickening = material => {
     const shader = compile(material);
     assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
     assert.match(shader.fragmentShader, /float inkInner = 0\.16 \+ inkWobble/);
     assert.match(shader.fragmentShader, /float inkOuter = 0\.46 \+ inkWobble/);
+    assert.match(shader.fragmentShader, /\* 0\.289/);
+    assert.match(shader.fragmentShader, /\* 0\.136/);
+    assert.match(shader.fragmentShader, /\* 0\.272/);
     assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
     assert.doesNotMatch(shader.fragmentShader, /float inkWidth|overlapInk/);
   };
@@ -1136,7 +1140,12 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
       category === "Shoe Color" ? "/ghost-shoes/" : "/ghost-backs/";
     const layer = equipment.layers.find(item => item.url?.startsWith(prefix));
     assert.ok(layer, prefix);
-    assertHandDrawn(layer.material);
+    const shader = assertHandDrawn(layer.material);
+    if (category === "Shoe Color") {
+      assert.match(shader.fragmentShader, /vInkPosition\.xy \* 19\.0\) - 0\.5\) \* 0\.286/);
+    } else {
+      assert.match(shader.fragmentShader, /vInkPosition\.xy \* 19\.0\) - 0\.5\) \* 0\.440/);
+    }
     equipment.dispose();
   }
   const randomItems = createPlayerGhost(405);

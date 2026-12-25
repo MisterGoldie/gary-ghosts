@@ -12,7 +12,7 @@ const slug = (value: string) => value.toLowerCase().replaceAll(" ", "-");
 
 // The generator paints only exposed parts. Use the artwork wherever it has
 // coverage, and the sculpt's own colors for surfaces hidden in the original.
-function paint() {
+function paint(wobbleScale = 1) {
   const material = new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, specular: "#202020" });
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "")
@@ -27,7 +27,7 @@ function paint() {
         outgoingLight *= mix(0.23, 1.0, smoothstep(0.02, 0.18, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
-    applyInkOutline(shader, "handDrawn");
+    applyInkOutline(shader, "handDrawn", wobbleScale);
   };
   return material;
 }
@@ -251,7 +251,7 @@ function backItem(name: string, material: MeshPhongMaterial) {
 }
 
 export function createEquipment(shoe: string, color: string, back?: string) {
-  const footwear = paint();
+  const footwear = paint(0.65);
   const layers = [{ material: footwear, url: "/ghost-shoes/"+slug(shoe)+".webp" }];
   const group = new Group();
   if (back) {

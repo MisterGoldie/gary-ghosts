@@ -1,7 +1,7 @@
 type ShaderSource = { vertexShader: string; fragmentShader: string };
 
 export function applyInkOutline(shader: ShaderSource,
-  style: "clean" | "wobble" | "handDrawn" = "clean") {
+  style: "clean" | "wobble" | "handDrawn" = "clean", wobbleScale = 1) {
   if (style === "clean") {
     const fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
@@ -38,9 +38,9 @@ export function applyInkOutline(shader: ShaderSource,
     `)
     .replace("#include <opaque_fragment>", style === "wobble" ? `
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
-      float inkWobble = (inkNoise(vInkPosition.xy * 14.0) - 0.5) * 0.34
-        + (inkNoise(vInkPosition.zy * 43.0) - 0.5) * 0.16
-        + (inkNoise(gl_FragCoord.xy * 0.055) - 0.5) * 0.32;
+      float inkWobble = (inkNoise(vInkPosition.xy * 14.0) - 0.5) * ${(0.34 * wobbleScale).toFixed(3)}
+        + (inkNoise(vInkPosition.zy * 43.0) - 0.5) * ${(0.16 * wobbleScale).toFixed(3)}
+        + (inkNoise(gl_FragCoord.xy * 0.055) - 0.5) * ${(0.32 * wobbleScale).toFixed(3)};
       float inkInner = 0.16 + inkWobble;
       float inkOuter = 0.46 + inkWobble;
       float inkOutline = 1.0 - smoothstep(inkInner, inkOuter, inkFacing);
@@ -48,15 +48,15 @@ export function applyInkOutline(shader: ShaderSource,
       #include <opaque_fragment>
     ` : `
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
-      float inkWobble = (inkNoise(vInkPosition.xy * 19.0) - 0.5) * 0.44
-        + (inkNoise(vInkPosition.zy * 57.0) - 0.5) * 0.24
-        + (inkNoise(gl_FragCoord.xy * 0.08) - 0.5) * 0.3;
+      float inkWobble = (inkNoise(vInkPosition.xy * 19.0) - 0.5) * ${(0.44 * wobbleScale).toFixed(3)}
+        + (inkNoise(vInkPosition.zy * 57.0) - 0.5) * ${(0.24 * wobbleScale).toFixed(3)}
+        + (inkNoise(gl_FragCoord.xy * 0.08) - 0.5) * ${(0.3 * wobbleScale).toFixed(3)};
       float inkInner = 0.26 + inkWobble;
-      float inkWidth = 0.42 + (inkNoise(vInkPosition.xz * 38.0) - 0.5) * 0.24;
+      float inkWidth = 0.42 + (inkNoise(vInkPosition.xz * 38.0) - 0.5) * ${(0.24 * wobbleScale).toFixed(3)};
       float inkOuter = inkInner + inkWidth;
       float inkOutline = 1.0 - smoothstep(inkInner, inkOuter, inkFacing);
-      float overlapWobble = (inkNoise(vInkPosition.xz * 57.0) - 0.5) * 0.18
-        + (inkNoise(gl_FragCoord.yx * 0.065) - 0.5) * 0.12;
+      float overlapWobble = (inkNoise(vInkPosition.xz * 57.0) - 0.5) * ${(0.18 * wobbleScale).toFixed(3)}
+        + (inkNoise(gl_FragCoord.yx * 0.065) - 0.5) * ${(0.12 * wobbleScale).toFixed(3)};
       float overlapInner = inkInner + 0.09 + overlapWobble;
       float overlapInk = 1.0 - smoothstep(overlapInner, overlapInner + 0.16, inkFacing);
       float inkAmount = clamp(inkOutline + 0.28 * overlapInk, 0.0, 1.0);
