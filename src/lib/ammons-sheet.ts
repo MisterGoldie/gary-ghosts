@@ -166,6 +166,9 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
   const finish = finishFor(name, id);
   const gold = finish === "24K";
   const sheen = gold || finish === "Metallic";
+  const glitchWrapFade = finish === "Glitch White"
+    ? "if (clothPosition.y > 0.3) paint.a *= smoothstep(0.0, 0.11, clothPosition.z);"
+    : "";
   const material = new MeshPhongMaterial({
     color: new Color(finish ? sheetColors[finish] : "#383540"),
     side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
@@ -243,6 +246,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
       #ifdef USE_MAP
         vec4 paint = texture2D(map, vMapUv);
+        ${glitchWrapFade}
         diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), sheetSpots(vMapUv) * paint.a);
       #endif

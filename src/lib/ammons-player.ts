@@ -193,6 +193,42 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
     }
   });
   body.add(sheet.mesh, headwear.group, gear.group);
+  const glitchMaterials: MeshBasicMaterial[] = [];
+  if (look["Sheet Color"] === "Glitch White") {
+    const fragments = new Group();
+    fragments.name = "Glitch Fragments";
+    const palette = new Map<string, MeshBasicMaterial>();
+    const chips: { position: Point; size: Point; color: string; rotationY?: number; rotationZ?: number }[] = [
+      { position: [-0.08, 0.72, -0.162], size: [0.026, 0.022, 0.006], color: "#283ef0", rotationZ: 0.05 },
+      { position: [0.07, 0.68, -0.16], size: [0.014, 0.033, 0.006], color: "#e52b31", rotationZ: -0.07 },
+      { position: [-0.14, 0.62, -0.154], size: [0.064, 0.019, 0.007], color: "#23d34c", rotationZ: -0.04 },
+      { position: [0.14, 0.59, -0.166], size: [0.018, 0.018, 0.006], color: "#283ef0", rotationZ: 0.06 },
+      { position: [-0.18, 0.5, -0.17], size: [0.02, 0.042, 0.007], color: "#e52b31", rotationZ: -0.1 },
+      { position: [0.18, 0.47, -0.184], size: [0.039, 0.026, 0.007], color: "#23d34c", rotationZ: 0.05 },
+      { position: [-0.16, 0.41, -0.218], size: [0.022, 0.038, 0.007], color: "#283ef0", rotationZ: -0.06 },
+      { position: [0.12, 0.38, -0.246], size: [0.056, 0.027, 0.007], color: "#e52b31", rotationZ: 0.04 },
+      { position: [-0.14, 0.58, 0.137], size: [0.034, 0.018, 0.006], color: "#e52b31", rotationZ: -0.06 },
+      { position: [0.13, 0.45, 0.168], size: [0.017, 0.035, 0.006], color: "#23d34c", rotationZ: 0.05 },
+      { position: [-0.035, 1.08, -0.105], size: [0.021, 0.024, 0.006], color: "#e52b31", rotationZ: -0.06 },
+      { position: [0.048, 1.04, -0.125], size: [0.015, 0.036, 0.006], color: "#23d34c", rotationZ: 0.05 },
+      { position: [-0.085, 0.99, -0.128], size: [0.044, 0.014, 0.006], color: "#283ef0", rotationZ: -0.04 },
+      { position: [0.09, 0.96, -0.135], size: [0.018, 0.019, 0.006], color: "#e52b31", rotationZ: 0.08 },
+      { position: [-0.03, 0.92, -0.16], size: [0.028, 0.04, 0.006], color: "#23d34c", rotationZ: -0.05 },
+    ];
+    for (const chip of chips) {
+      let chipMaterial = palette.get(chip.color);
+      if (!chipMaterial) {
+        chipMaterial = new MeshBasicMaterial({ color: chip.color, toneMapped: false });
+        palette.set(chip.color, chipMaterial);
+        glitchMaterials.push(chipMaterial);
+      }
+      const fragment = new Mesh(new BoxGeometry(...chip.size), chipMaterial);
+      fragment.position.set(...chip.position);
+      fragment.rotation.set(0, chip.rotationY ?? 0, chip.rotationZ ?? 0);
+      fragments.add(fragment);
+    }
+    body.add(fragments);
+  }
   // Match the long sheet and exposed shins in the 2000px generator frame.
   // Keep the foot pivots and soles in world units, independent of the cloak.
   const stretch = 1.22;
@@ -264,7 +300,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   });
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
   const accessories = [...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
-    ...items.layers.map(layer => layer.material), ...items.materials];
+    ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
   if (items.chain) accessories.push(items.chain.material);
   const updatePet = hasPetGhost(id) ? attachPet(group, body, limbs[1].arm,
     sculpt(material, ({ ball }) => {

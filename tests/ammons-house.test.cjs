@@ -1074,6 +1074,11 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
     assert.match(shader.fragmentShader, /0\.17 \+ 0\.08 \* smallRightHemFold/);
     assert.match(shader.fragmentShader, /float sheetSpots\(vec2 uv\)/);
     assert.match(shader.fragmentShader, /sheetSpots\(vMapUv\) \* paint\.a/);
+    if (trait.value === "Glitch White") {
+      assert.match(shader.fragmentShader, /clothPosition\.y > 0\.3\) paint\.a \*= smoothstep\(0\.0, 0\.11, clothPosition\.z\)/);
+    } else {
+      assert.doesNotMatch(shader.fragmentShader, /clothPosition\.y > 0\.3\) paint\.a \*= smoothstep/);
+    }
     const parts = [];
     avatar.group.traverse(o => { if (o.material === material) parts.push(o); });
     assert.equal(parts.length, 3);
@@ -1096,6 +1101,26 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
     assert.equal(avatar.sheet.mesh.name, finish);
     avatar.dispose();
   }
+});
+
+test("Glitch White keeps its front print and places most RGB fragments close behind the cloak", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(141);
+  const fragments = avatar.group.getObjectByName("Glitch Fragments");
+  assert.ok(fragments);
+  assert.equal(fragments.children.length, 15);
+  assert.equal(fragments.children.filter(part => part.position.z < -0.1).length, 13);
+  assert.equal(fragments.children.filter(part => part.position.z > 0.1).length, 2);
+  assert.equal(fragments.children.filter(part => part.position.y > 0.9 && part.position.z < 0).length, 5);
+  const ratios = fragments.children.map(part => part.geometry.parameters.width / part.geometry.parameters.height);
+  assert.ok(ratios.some(ratio => ratio < 0.7));
+  assert.ok(ratios.some(ratio => ratio > 2));
+  assert.ok(ratios.some(ratio => ratio > 0.85 && ratio < 1.15));
+
+  const plain = createPlayerGhost(44);
+  assert.equal(plain.group.getObjectByName("Glitch Fragments"), undefined);
+  avatar.dispose();
+  plain.dispose();
 });
 
 test("hand-drawn outlines thicken limbs and gear without thickening the sheet", () => {
