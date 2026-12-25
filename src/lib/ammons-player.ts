@@ -302,13 +302,15 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   const accessories = [...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
     ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
   if (items.chain) accessories.push(items.chain.material);
-  const updatePet = hasPetGhost(id) ? attachPet(group, body, limbs[1].arm,
+  const petMaterial = hasPetGhost(id) ? material.clone() : undefined;
+  const updatePet = petMaterial ? attachPet(group, body, limbs[1].arm,
     sculpt(material, ({ ball }) => {
       for (const side of [-1, 1]) {
         ball("#09080b", [side * 0.025, 0.049, 0.071], [0.012, 0.019, 0.007], -side * 0.13);
       }
       ball("#09080b", [0, 0.004, 0.077], [0.009, 0.012, 0.005]);
-    }), material) : undefined;
+    }), petMaterial) : undefined;
+  if (petMaterial) accessories.push(petMaterial);
   const shade = new Mesh(new SphereGeometry(1, 24, 8), new MeshBasicMaterial({
     color: "#160d22", transparent: true, opacity: 0.38, depthWrite: false,
   }));

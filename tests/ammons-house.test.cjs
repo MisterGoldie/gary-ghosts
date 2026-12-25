@@ -1005,6 +1005,25 @@ test("the V2 avatar faces its travel direction, stays put during an orbit and fo
   }
 });
 
+test("Pet Ghost fabric uses the same black spot shader treatment as character sheets", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(467);
+  const pet = avatar.group.getObjectByName("Pet Ghost");
+  assert.ok(pet);
+  assert.notEqual(pet.material, pet.children[0].material, "the face keeps the regular character material");
+
+  const { position, petUv } = pet.geometry.attributes;
+  assert.equal(petUv.count, position.count);
+  assert.ok(petUv.array.every(value => value >= 0 && value <= 1));
+
+  const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
+  pet.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /float petSpots\(vec2 uv\)/);
+  assert.match(shader.fragmentShader, /petSpots\(vPetUv\)/);
+  assert.match(shader.fragmentShader, /vec2 grid = uv \* vec2\(80\.0, 112\.0\)/);
+  avatar.dispose();
+});
+
 test("swapping V2 ghosts keeps front and side views and continues a turn", () => {
   const { createPlayerGhost, createPlayerMotion } = require("../src/lib/ammons-player.ts");
   const motion = createPlayerMotion();

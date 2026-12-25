@@ -9,8 +9,9 @@ const pets = new Set(petIds);
 export const hasPetGhost = (id?: number) => id !== undefined && pets.has(id);
 
 function sheet() {
-  const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
+  const vertices: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = [];
   const count = 64;
+  const ringSize = count + 1;
   const white = new Color("#fffcf6"), ink = new Color("#211c26");
   // Round crown, swept folds, rolled dark edge and recessed underside.
   const rings = [
@@ -21,26 +22,76 @@ function sheet() {
   ];
   rings.forEach(([height, radius], j) => {
     const fall = MathUtils.clamp(-height / 0.124, 0, 1);
-    for (let i = 0; i < count; i++) {
-      const a = 2 * Math.PI * i / count;
+    for (let i = 0; i <= count; i++) {
+      const a = Math.PI + 2 * Math.PI * i / count;
       const fold = Math.cos(8 * a + fall * 0.7);
       const r = radius * (1 + 0.095 * fold * fall);
       const hem = 0.011 * Math.sin(8 * a) + 0.005 * Math.sin(3 * a);
       vertices.push(r * Math.sin(a) + 0.027 * fall ** 2,
         height + hem * fall ** 3, r * Math.cos(a) - 0.025 * fall ** 2);
+      uvs.push(i / count, MathUtils.clamp((height + 0.124) / 0.259, 0, 1));
       const shade = j >= 11 ? 1 : fall * (0.14 - 0.14 * fold + (fold < -0.95 ? 0.45 : 0));
       colors.push(...white.clone().lerp(ink, shade).toArray());
       if (!j) continue;
-      const k = j * count + i, next = j * count + (i + 1) % count;
-      indices.push(k - count, k, next, k - count, next, next - count);
+      const k = j * ringSize + i;
+      indices.push(k - ringSize, k, k + 1, k - ringSize, k + 1, k - ringSize + 1);
     }
   });
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(vertices, 3));
   geo.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  geo.setAttribute("petUv", new Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+function addPetSpots(material: Material) {
+  const previousOnBeforeCompile = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previousOnBeforeCompile.call(material, shader, renderer);
+    const replaceChunk = (source: string, chunk: string, replacement: string, stage: string) => {
+      const updated = source.replace(chunk, replacement);
+      if (updated === source) throw new Error(`Pet Ghost spots require the ${stage} shader chunk.`);
+      return updated;
+    };
+    shader.vertexShader = replaceChunk(shader.vertexShader, "#include <common>",
+      "#include <common>\nattribute vec2 petUv;\nvarying vec2 vPetUv;", "vertex common");
+    shader.vertexShader = replaceChunk(shader.vertexShader, "#include <begin_vertex>",
+      "#include <begin_vertex>\nvPetUv = petUv;", "vertex begin");
+    shader.fragmentShader = replaceChunk(shader.fragmentShader, "#include <common>", `#include <common>
+        varying vec2 vPetUv;
+        float petHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float petSpots(vec2 uv) {
+          vec2 grid = uv * vec2(80.0, 112.0);
+          vec2 cell = floor(grid);
+          vec2 local = fract(grid);
+          float spots = 0.0;
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec2 neighbor = vec2(float(x), float(y));
+              vec2 seed = cell + neighbor;
+              float present = step(0.996, petHash(seed));
+              vec2 jitter = vec2(
+                petHash(seed + vec2(17.23, 41.71)),
+                petHash(seed + vec2(73.19, 29.13))
+              );
+              vec2 delta = neighbor + jitter - local;
+              float radius = mix(0.07, 0.2, petHash(seed + vec2(11.9, 91.7)));
+              float spot = 1.0 - smoothstep(radius - 0.035, radius + 0.035, length(delta));
+              spots = max(spots, spot * present);
+            }
+          }
+          return spots;
+        }
+      `, "fragment common");
+    shader.fragmentShader = replaceChunk(shader.fragmentShader, "#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), petSpots(vPetUv));
+      `, "fragment color");
+  };
+  material.needsUpdate = true;
 }
 
 // A reusable tubular cord. The two control points hang below the hand and hem.
@@ -80,6 +131,7 @@ function cord(material: Material) {
 }
 
 export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: Object3D, material: Material) {
+  addPetSpots(material);
   const pet = new Mesh(sheet(), material);
   pet.name = "Pet Ghost";
   pet.add(face);
