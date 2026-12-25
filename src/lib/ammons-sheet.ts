@@ -54,6 +54,12 @@ function fabric(rows: number, sides: number, vertex: (row: number, angle: number
   return geo;
 }
 
+const crownStart = Math.asin(0.03 / 0.306);
+const crownRadius = 0.184 / Math.cos(crownStart);
+export function crownRadiusAt(y: number) {
+  return crownRadius * Math.sqrt(Math.max(0, 1 - ((y - 0.84) / 0.306) ** 2));
+}
+
 function cloak() {
   // Height, radius, source row, source left/right and brightness. Turn the
   // bottom edge inward to expose a dark lining under the ragged hem.
@@ -79,12 +85,10 @@ function cloak() {
     [1.033, 390, 868, 1070], [1.076, 343, 901, 1048], [1.111, 318, 923, 1037],
     [1.14, 305, 951, 1011], [1.146, 300, 981, 981],
   ];
-  const start = Math.asin(0.03 / 0.306);
-  const crownRadius = 0.184 / Math.cos(start);
   for (let i = 1; i <= 28; i++) {
-    const angle = MathUtils.lerp(start, Math.PI / 2, i / 28);
+    const angle = MathUtils.lerp(crownStart, Math.PI / 2, i / 28);
     const y = i === 28 ? 1.146 : 0.84 + 0.306 * Math.sin(angle);
-    const radius = i === 28 ? 0 : crownRadius * Math.cos(angle);
+    const radius = i === 28 ? 0 : crownRadiusAt(y);
     const j = artRows.findIndex(row => row[0] >= y);
     const a = artRows[j - 1], b = artRows[j];
     const t = (y - a[0]) / (b[0] - a[0]);

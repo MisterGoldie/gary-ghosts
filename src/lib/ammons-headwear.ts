@@ -1,5 +1,7 @@
 import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
+import { crownRadiusAt } from "./ammons-sheet";
+
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 type Section = [row: number, left: number, right: number, radius: number];
@@ -162,11 +164,16 @@ export function createHeadwear(look: Record<string, string>) {
   }
   if (look.Headband) {
     const band = finish("#42436c", look.Headband);
-    add(surface(6,64,(j,t) => {
+    // Follow the sheet crown and tuck only the edges into the cloth.
+    const rows = [[0,-0.001],[0,0.002],[0.04,0.0025],[0.5,0.0025],
+      [0.96,0.0025],[1,0.002],[1,-0.001]];
+    add(surface(rows.length,96,(j,t) => {
       const angle = t * 2*pi, x = Math.sin(angle), z = Math.cos(angle);
-      const radius = [0.14,0.157,0.161,0.174,0.174,0.155][j];
-      return [radius*x,1.016 - j*0.01 + 0.007*z, radius*z*0.89,0.5+0.46*x,0.09+j*0.153+0.115*x*x];
-    }),band);
+      const [v, clearance] = rows[j];
+      const y = 1.01 - 0.034*v - 0.005*z + 0.004*x;
+      const radius = crownRadiusAt(y) + clearance;
+      return [radius*x,y,radius*z*0.87,0.5+0.41*x,0.19+0.32*v+0.085*x*x-0.065*x];
+    }),band).name = "Headband";
   }
   if (head === "Halo") {
     const wire: Point[] = [];
