@@ -264,7 +264,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   });
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
   const accessories = [...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
-    ...items.layers.map(layer => layer.material)];
+    ...items.layers.map(layer => layer.material), ...items.materials];
   if (items.chain) accessories.push(items.chain.material);
   const updatePet = hasPetGhost(id) ? attachPet(group, body, limbs[1].arm,
     sculpt(material, ({ ball }) => {

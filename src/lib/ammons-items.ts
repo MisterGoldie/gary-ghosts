@@ -71,24 +71,10 @@ export function handColor(look: Record<string, string>, id?: number) {
 export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   left: Object3D, right: Object3D, solid: MeshLambertMaterial, stretch: number) {
   const layers: { material: MeshLambertMaterial; url: string }[] = [];
+  const materials: MeshLambertMaterial[] = [];
   function art(name: string) {
-    const balloon = name === "Balloon";
-    const material = new MeshLambertMaterial({
-      alphaTest: balloon ? 0 : 0.35,
-      color: balloon ? "#c92320" : "#ffffff",
-      side: DoubleSide,
-    });
-    material.onBeforeCompile = shader => {
-      if (balloon) {
-        shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
-          #ifdef USE_MAP
-            vec4 art = texture2D(map, vMapUv);
-            diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
-          #endif
-        `);
-      }
-      applyInkOutline(shader, "handDrawn");
-    };
+    const material = new MeshLambertMaterial({ alphaTest: 0.35, side: DoubleSide });
+    material.onBeforeCompile = shader => applyInkOutline(shader, "handDrawn");
     material.visible = false;
     layers.push({ material, url: "/ghost-items/" + name.toLowerCase().replaceAll(" ", "-") + ".webp" });
     return material;
@@ -154,18 +140,27 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     const { position, uv } = globe.attributes;
     for (let i = 0; i < position.count; i++) {
       const y = position.getY(i);
-      const x = position.getX(i) * (1 + 0.12*y);
-      uv.setXY(i, 0.49 + 0.42*x, 0.54 + 0.41*y);
+      const sourceX = position.getX(i);
+      const x = sourceX * (1 + 0.12*y);
+      uv.setXY(i, 0.576 + 0.376*sourceX, 0.511 + 0.485*y);
       position.setXYZ(i, x, y, position.getZ(i) * (1 + 0.12*y));
     }
+    const coreMaterial = new MeshLambertMaterial({ color: "#c92320" });
+    materials.push(coreMaterial);
+    const core = new Mesh(globe.clone(), coreMaterial);
+    core.name = "Balloon Core";
+    core.scale.set(0.085, 0.109, 0.085);
+    core.position.set(0.14, 0.75, 0);
+    tether.add(core);
     const balloon = new Mesh(globe, art("Balloon"));
+    balloon.name = "Balloon";
     balloon.scale.set(0.087, 0.111, 0.087);
     balloon.position.set(0.14, 0.75, 0);
     tether.add(balloon);
   }
   let chainTiltX = 0, chainTiltY = 0, chainTiltZ = 0;
   let chainVelocityX = 0, chainVelocityY = 0, chainVelocityZ = 0;
-  return { layers, chain, update(time: number, reduced: boolean, stride = 0, phase = 0,
+  return { layers, materials, chain, update(time: number, reduced: boolean, stride = 0, phase = 0,
     facingStep = 0, dt = 0.016) {
     if (chainPivot) {
       if (reduced) {

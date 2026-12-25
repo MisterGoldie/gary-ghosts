@@ -1415,20 +1415,26 @@ test("random items stack independently and match the original hand and boxing pa
   }
 });
 
-test("the balloon's transparent artwork preserves its closed red body", () => {
+test("the balloon maps its full transparent-art silhouette onto the closed sphere", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const avatar = createPlayerGhost(44);
   const balloon = avatar.layers.find(layer => layer.url === "/ghost-items/balloon.webp");
   assert.ok(balloon);
-  assert.equal(balloon.material.alphaTest, 0);
-  assert.equal(balloon.material.color.getHexString(), "c92320");
-  const shader = {
-    vertexShader: "#include <common>\n#include <project_vertex>",
-    fragmentShader: "#include <common>\n#include <map_fragment>\n#include <opaque_fragment>",
-  };
-  balloon.material.onBeforeCompile(shader);
-  assert.match(shader.fragmentShader, /diffuseColor\.rgb = mix\(diffuseColor\.rgb, art\.rgb, art\.a\)/);
-  assert.doesNotMatch(shader.fragmentShader, /diffuseColor\.a \*= art\.a/);
+  assert.equal(balloon.material.alphaTest, 0.35);
+  const mesh = avatar.group.getObjectByName("Balloon");
+  assert.ok(mesh);
+  assert.equal(mesh.material, balloon.material);
+  const core = avatar.group.getObjectByName("Balloon Core");
+  assert.ok(core);
+  assert.ok(core.scale.x < mesh.scale.x && core.scale.x / mesh.scale.x > 0.97);
+  assert.ok(core.scale.y < mesh.scale.y && core.scale.y / mesh.scale.y > 0.97);
+  const { uv } = mesh.geometry.attributes;
+  const bounds = new THREE.Box2();
+  for (let i = 0; i < uv.count; i++) bounds.expandByPoint(new THREE.Vector2(uv.getX(i), uv.getY(i)));
+  assert.ok(Math.abs(bounds.min.x - 0.2) < 0.001);
+  assert.ok(Math.abs(bounds.max.x - 0.952) < 0.001);
+  assert.ok(Math.abs(bounds.min.y - 0.026) < 0.001);
+  assert.ok(Math.abs(bounds.max.y - 0.996) < 0.001);
   avatar.dispose();
 });
 
