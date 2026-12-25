@@ -1363,6 +1363,24 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
   }
 });
 
+test("the skateboard's rear deck uses the supplied grip-side artwork", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const avatar = createPlayerGhost(570);
+  const artLayer = avatar.layers.find(layer => layer.url === "/ghost-backs/skateboard-back.webp");
+  const artwork = avatar.group.getObjectByName("Skateboard Back Artwork");
+  assert.ok(artLayer);
+  assert.ok(artwork);
+  assert.equal(artLayer.material.visible, false, "show the overlay only after its texture loads");
+  assert.ok(artwork.geometry.index.count > 0);
+  assert.ok(artwork.geometry.attributes.uv.array.every(value => value >= 0 && value <= 1));
+  assert.ok(artwork.geometry.attributes.position.array.every(Number.isFinite));
+  const image = await sharp(path.join(__dirname, "../public/ghost-backs/skateboard-back.webp")).metadata();
+  assert.deepEqual([image.format, image.width, image.height, image.hasAlpha], ["webp", 384, 450, true]);
+  avatar.dispose();
+});
+
 test("pants use the correct pair of leg textures and keep boots attached during a stride", async () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");

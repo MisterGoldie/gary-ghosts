@@ -6,8 +6,8 @@ export default function DevGhostPreviewPage() {
 
   return (
     <main className="mx-auto max-w-xl px-5 py-10">
-      <h1 className="mb-5 text-center font-display text-3xl font-semibold">Gary Ghost #467 — 3D preview</h1>
-      <OwnedGhost3DPreview tokenId={467} name="Gary Ghost #467" />
+      <h1 className="mb-5 text-center font-display text-3xl font-semibold">Gary Ghost #570 — 3D preview</h1>
+      <OwnedGhost3DPreview tokenId={570} name="Gary Ghost #570" />
     </main>
   );
 }
