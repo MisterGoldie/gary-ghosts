@@ -35,12 +35,17 @@ export function createHeadwear(look: Record<string, string>) {
     const key = name ?? color;
     const cached = materials.get(key);
     if (cached) return cached;
-    const material = new MeshPhongMaterial({ color, side: DoubleSide, specular: "#141414", shininess: 18 });
+    const material = new MeshPhongMaterial({
+      color, side: DoubleSide, specular: "#141414", shininess: 18,
+      alphaTest: name === "Santa Hat" ? 0.25 : 0,
+    });
     material.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
         #ifdef USE_MAP
           vec4 art = texture2D(map, vMapUv);
-          diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
+          ${name === "Santa Hat"
+            ? "diffuseColor.rgb = art.rgb;\n          diffuseColor.a *= art.a;"
+            : "diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);"}
         #endif
       `).replace("#include <opaque_fragment>", `
         outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.4;

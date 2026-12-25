@@ -1180,6 +1180,22 @@ test("head items, headbands and antennae stack independently for every V2 combin
   assert.equal(files.size, 13);
 });
 
+test("transparent Santa Hat texture pixels do not reveal the red base material", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(144);
+  const hat = avatar.layers.find(layer => layer.url === "/ghost-heads/santa-hat.webp");
+  assert.ok(hat);
+  assert.equal(hat.material.alphaTest, 0.25);
+  const shader = {
+    vertexShader: "",
+    fragmentShader: "#include <map_fragment>\n#include <opaque_fragment>",
+  };
+  hat.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb = art\.rgb/);
+  assert.match(shader.fragmentShader, /diffuseColor\.a \*= art\.a/);
+  avatar.dispose();
+});
+
 test("V2 eye layers follow the artwork, including complete faces and intentionally blank eyes", async () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
