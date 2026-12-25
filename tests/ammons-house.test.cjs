@@ -1438,6 +1438,35 @@ test("the balloon maps its full transparent-art silhouette onto the closed spher
   avatar.dispose();
 });
 
+test("the balloon swings with walking and turning, then settles for reduced motion", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(44);
+  const tether = avatar.group.getObjectByName("Balloon Tether");
+  assert.ok(tether);
+  const pose = atRoom("living");
+  avatar.update(pose, 0, 0.016, false, 1);
+  for (let i = 0; i < 10; i++) {
+    pose.z += 0.06;
+    avatar.update(pose, 0.016 * (i + 1), 0.016, false, 1);
+  }
+  assert.ok(Math.abs(tether.rotation.x) > 0.02);
+  assert.ok(Math.abs(tether.rotation.z) > 0.01);
+
+  pose.x += 0.1;
+  avatar.update(pose, 0.2, 0.016, false, 1);
+  assert.ok(Math.abs(tether.rotation.y) > 0.001);
+
+  for (let i = 0; i < 90; i++) {
+    avatar.update(pose, 0.216 + i * 0.016, 0.016, false, 1);
+  }
+  const neutral = tether.parent.quaternion.clone().invert();
+  assert.ok(tether.quaternion.angleTo(neutral) < 0.02);
+
+  avatar.update(pose, 1.656, 0.016, true, 1);
+  assert.ok(tether.quaternion.angleTo(tether.parent.quaternion.clone().invert()) < 1e-8);
+  avatar.dispose();
+});
+
 test("the crown curves smoothly into a shared upward normal at the top", () => {
   const { createSheet } = require("../src/lib/ammons-sheet.ts");
   const { mesh, material } = createSheet("Cool Blue");

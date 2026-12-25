@@ -126,6 +126,7 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   let tether: Group | undefined;
   if (look.Balloon) {
     tether = new Group();
+    tether.name = "Balloon Tether";
     tether.position.set(0.008, -0.335, 0);
     right.add(tether);
     const curve = new CatmullRomCurve3([
@@ -160,6 +161,8 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   }
   let chainTiltX = 0, chainTiltY = 0, chainTiltZ = 0;
   let chainVelocityX = 0, chainVelocityY = 0, chainVelocityZ = 0;
+  let balloonTiltX = 0, balloonTiltY = 0, balloonTiltZ = 0;
+  let balloonVelocityX = 0, balloonVelocityY = 0, balloonVelocityZ = 0;
   return { layers, materials, chain, update(time: number, reduced: boolean, stride = 0, phase = 0,
     facingStep = 0, dt = 0.016) {
     if (chainPivot) {
@@ -181,6 +184,21 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     }
     if (!tether) return;
     tether.quaternion.copy(right.quaternion).invert();
-    if (!reduced) tether.rotateZ(0.045 * Math.sin(time * 1.7));
+    if (reduced) {
+      balloonTiltX = balloonTiltY = balloonTiltZ = 0;
+      balloonVelocityX = balloonVelocityY = balloonVelocityZ = 0;
+    } else {
+      const step = Math.min(Math.max(dt, 0), 0.05);
+      const turnRate = facingStep / Math.max(dt, 0.001);
+      const targetX = stride * 0.22 * Math.sin(phase + 0.45);
+      const targetY = MathUtils.clamp(-turnRate * 0.055, -0.32, 0.32);
+      const targetZ = stride * 0.18 * Math.sin(phase - 0.6);
+      [balloonTiltX, balloonVelocityX] = spring(balloonTiltX, balloonVelocityX, targetX, step);
+      [balloonTiltY, balloonVelocityY] = spring(balloonTiltY, balloonVelocityY, targetY, step);
+      [balloonTiltZ, balloonVelocityZ] = spring(balloonTiltZ, balloonVelocityZ, targetZ, step);
+    }
+    tether.rotateX(balloonTiltX);
+    tether.rotateY(balloonTiltY);
+    tether.rotateZ(balloonTiltZ);
   }};
 }
