@@ -1406,7 +1406,8 @@ test("Gold Chain wraps around the shoulders and back only for its 16 holders", (
     const chain = avatar.group.getObjectByName("Gold Chain");
     assert.equal(!!chain, id !== 168);
     if (chain) {
-      assert.equal(chain.parent, avatar.sheet.mesh);
+      assert.equal(chain.parent.name, "Gold Chain Motion");
+      assert.equal(chain.parent.parent, avatar.sheet.mesh);
       avatar.update(atRoom("living"), 1, 0.016, true, 0.5);
       assert.equal(chain.material.opacity, 0.5);
       const { position } = chain.geometry.attributes;
@@ -1419,4 +1420,30 @@ test("Gold Chain wraps around the shoulders and back only for its 16 holders", (
       assert.ok(disposed);
     } else avatar.dispose();
   }
+});
+
+test("the Gold Chain sways with walking and turning, then settles for reduced motion", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(146);
+  const pivot = avatar.group.getObjectByName("Gold Chain Motion");
+  assert.ok(pivot);
+  const pose = atRoom("living");
+  avatar.update(pose, 0, 0.016, false, 1);
+  pose.z += 0.1;
+  avatar.update(pose, 0.016, 0.016, false, 1);
+  for (let i = 0; i < 10; i++) {
+    pose.z += 0.06;
+    avatar.update(pose, 0.032 + i * 0.016, 0.016, false, 1);
+  }
+  assert.ok(Math.abs(pivot.rotation.x) + Math.abs(pivot.rotation.z) > 0.001);
+
+  pose.x += 0.1;
+  avatar.update(pose, 0.2, 0.016, false, 1);
+  assert.ok(Math.abs(pivot.rotation.y) > 0.001);
+
+  avatar.update(pose, 0.216, 0.016, true, 1);
+  assert.equal(pivot.rotation.x, 0);
+  assert.equal(pivot.rotation.y, 0);
+  assert.equal(pivot.rotation.z, 0);
+  avatar.dispose();
 });

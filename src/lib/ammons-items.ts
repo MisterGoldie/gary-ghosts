@@ -1,10 +1,15 @@
 import {
-  CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshLambertMaterial, MeshPhongMaterial, PlaneGeometry,
-  SphereGeometry, TubeGeometry, Vector3, type Object3D,
+  CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshLambertMaterial, MeshPhongMaterial,
+  PlaneGeometry, SphereGeometry, TubeGeometry, Vector3, type Object3D,
 } from "three";
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
+
+function spring(value: number, velocity: number, target: number, dt: number) {
+  velocity += ((target - value) * 64 - velocity * 16) * dt;
+  return [value + velocity * dt, velocity] as const;
+}
 
 // Fit a closed necklace over both shoulders. Build in unstretched units
 // so the oval links retain their proportions on the tall cloak.
@@ -79,7 +84,15 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   }
 
   const chain = look["Gold Chain"] ? goldChain(stretch) : undefined;
-  if (chain) sheet.add(chain);
+  const chainPivot = chain ? new Group() : undefined;
+  if (chain && chainPivot) {
+    chain.name = "Gold Chain";
+    chain.position.y = -0.82;
+    chainPivot.name = "Gold Chain Motion";
+    chainPivot.position.y = 0.82;
+    chainPivot.add(chain);
+    sheet.add(chainPivot);
+  }
 
   // These layers share the generator coordinates of the cloak. Keep only the
   // front triangles so the artwork never repeats across the character's back.
@@ -139,7 +152,27 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     balloon.position.set(0.14, 0.75, 0);
     tether.add(balloon);
   }
-  return { layers, chain, update(time: number, reduced: boolean) {
+  let chainTiltX = 0, chainTiltY = 0, chainTiltZ = 0;
+  let chainVelocityX = 0, chainVelocityY = 0, chainVelocityZ = 0;
+  return { layers, chain, update(time: number, reduced: boolean, stride = 0, phase = 0,
+    facingStep = 0, dt = 0.016) {
+    if (chainPivot) {
+      if (reduced) {
+        chainTiltX = chainTiltY = chainTiltZ = 0;
+        chainVelocityX = chainVelocityY = chainVelocityZ = 0;
+      } else {
+        const step = Math.min(Math.max(dt, 0), 0.05);
+        const gait = phase * 2;
+        const turnRate = facingStep / Math.max(dt, 0.001);
+        const targetX = stride * 0.035 * Math.sin(gait + 0.7);
+        const targetY = MathUtils.clamp(-turnRate * 0.04, -0.14, 0.14);
+        const targetZ = stride * 0.045 * Math.sin(gait);
+        [chainTiltX, chainVelocityX] = spring(chainTiltX, chainVelocityX, targetX, step);
+        [chainTiltY, chainVelocityY] = spring(chainTiltY, chainVelocityY, targetY, step);
+        [chainTiltZ, chainVelocityZ] = spring(chainTiltZ, chainVelocityZ, targetZ, step);
+      }
+      chainPivot.rotation.set(chainTiltX, chainTiltY, chainTiltZ);
+    }
     if (!tether) return;
     tether.quaternion.copy(right.quaternion).invert();
     if (!reduced) tether.rotateZ(0.045 * Math.sin(time * 1.7));

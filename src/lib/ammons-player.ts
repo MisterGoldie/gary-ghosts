@@ -301,8 +301,11 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
         motion.stride = 1;
       } else motion.stride = MathUtils.damp(motion.stride, 0, 10, dt);
       last.set(pose.x, floor, pose.z);
+      const previousFacing = motion.facing;
       const turning = motion.heading - motion.facing;
       motion.facing += Math.atan2(Math.sin(turning), Math.cos(turning)) * (reduced ? 1 : 1 - Math.exp(-14 * dt));
+      const facingStep = reset ? 0 : Math.atan2(
+        Math.sin(motion.facing - previousFacing), Math.cos(motion.facing - previousFacing));
       group.rotation.y = motion.facing;
       const swing = reduced ? 0 : Math.sin(motion.phase) * motion.stride;
       const clothPhase = reduced ? 0 : time * 0.85 + motion.phase * 0.45;
@@ -333,7 +336,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
         arm.rotation.x = swing * s * 0.39;
         leg.rotation.x = -swing * s * 0.49;
       }
-      items.update(time, reduced);
+      items.update(time, reduced, motion.stride, motion.phase, facingStep, dt);
       updatePet?.(time, dt, motion.stride, reduced, reset);
     },
     dispose() {
