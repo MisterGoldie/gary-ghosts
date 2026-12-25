@@ -72,7 +72,7 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   const layers: { material: MeshLambertMaterial; url: string }[] = [];
   function art(name: string) {
     const material = new MeshLambertMaterial({ alphaTest: 0.35, side: DoubleSide });
-    material.onBeforeCompile = applyInkOutline;
+    material.onBeforeCompile = shader => applyInkOutline(shader, "handDrawn");
     material.visible = false;
     layers.push({ material, url: "/ghost-items/" + name.toLowerCase().replaceAll(" ", "-") + ".webp" });
     return material;

@@ -27,7 +27,7 @@ function paint() {
         outgoingLight *= mix(0.23, 1.0, smoothstep(0.02, 0.18, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
-    applyInkOutline(shader);
+    applyInkOutline(shader, "handDrawn");
   };
   return material;
 }

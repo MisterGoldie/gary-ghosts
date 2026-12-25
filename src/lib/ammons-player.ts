@@ -182,7 +182,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
       "outgoingLight += diffuseColor.rgb * 0.27;\n#include <opaque_fragment>");
-    applyInkOutline(shader);
+    applyInkOutline(shader, "handDrawn");
   };
   const body = sculpt(material, ({ ball }) => {
     if (id === 675) {

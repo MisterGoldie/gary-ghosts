@@ -1098,30 +1098,49 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
   }
 });
 
-test("the walkable ghost outlines every shaded character material", () => {
+test("hand-drawn outlines thicken limbs and gear without thickening the sheet", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
-  const avatar = createPlayerGhost(146);
-  const materials = new Set();
-  avatar.group.traverse(object => {
-    if (object instanceof THREE.Mesh) {
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-        materials.add(material);
-      }
-    }
-  });
-  let outlined = 0;
-  for (const material of materials) {
-    if (material instanceof THREE.MeshBasicMaterial) continue;
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const compile = material => {
     const shaderType = material instanceof THREE.MeshLambertMaterial ? "lambert" :
       material instanceof THREE.MeshPhongMaterial ? "phong" : undefined;
     assert.ok(shaderType, "character materials use a supported shaded material");
     const shader = { ...THREE.ShaderLib[shaderType], uniforms: {} };
     material.onBeforeCompile(shader);
-    assert.match(shader.fragmentShader, /float inkOutline = 1\.0 - smoothstep/);
+    return shader;
+  };
+  const assertHandDrawn = material => {
+    const shader = compile(material);
+    assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
+    assert.match(shader.fragmentShader, /float inkWobble/);
+    assert.match(shader.fragmentShader, /float inkWidth = 0\.42 \+/);
+    assert.match(shader.fragmentShader, /float overlapInk/);
+  };
+  const assertClean = material => {
+    const shader = compile(material);
     assert.match(shader.fragmentShader, /smoothstep\(0\.16, 0\.46, inkFacing\)/);
-    outlined++;
+    assert.doesNotMatch(shader.fragmentShader, /vInkPosition|inkWobble|overlapInk/);
+  };
+  const avatar = createPlayerGhost(146);
+  assertHandDrawn(avatar.group.getObjectByName("Left hand").material);
+  assertClean(avatar.sheet.material);
+  assertClean(avatar.group.getObjectByName("Gold Chain").material);
+  for (const category of ["Pants Color", "Shoe Color", "Back Item"]) {
+    const traitIndex = traits.findIndex(trait => trait.category === category);
+    const token = ghosts.find(ghost => ghost.traits.includes(traitIndex));
+    const equipment = createPlayerGhost(token.id);
+    const prefix = category === "Pants Color" ? "/ghost-pants/" :
+      category === "Shoe Color" ? "/ghost-shoes/" : "/ghost-backs/";
+    const layer = equipment.layers.find(item => item.url?.startsWith(prefix));
+    assert.ok(layer, prefix);
+    assertHandDrawn(layer.material);
+    equipment.dispose();
   }
-  assert.ok(outlined > 3, "the ink outline covers the sheet, limbs and accessories");
+  const randomItems = createPlayerGhost(405);
+  const item = randomItems.layers.find(layer => layer.url?.startsWith("/ghost-items/"));
+  assert.ok(item);
+  assertHandDrawn(item.material);
+  randomItems.dispose();
   avatar.dispose();
 });
 
