@@ -218,7 +218,12 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
         float t = clamp(h / ink.w, 0.0, 1.0);
         float valley = 1.0 - smoothstep(-0.78, -0.35, ink.y);
         float d = ink.x + 0.045 * sin(h * 61.0 + ink.w * 47.0) + 0.015 * sin(h * 187.0);
-        float stroke = pen(d, 0.17 * (1.0 - t * t));
+        float smallRightHemFold = smoothstep(0.025, 0.06, clothPosition.x)
+                                * (1.0 - smoothstep(0.075, 0.11, clothPosition.x))
+                                * smoothstep(0.33, 0.37, clothPosition.y)
+                                * (1.0 - smoothstep(0.42, 0.46, clothPosition.y))
+                                * smoothstep(0.02, 0.12, clothPosition.z);
+        float stroke = pen(d, (0.17 + 0.08 * smallRightHemFold) * (1.0 - t * t));
         float echo = pen(d - 0.31 - 0.12 * t, 0.068) * (1.0 - smoothstep(0.12, 0.5, t));
         float hatch = pen(sin(185.0 * h + 3.5 * d), 0.25)
                     * smoothstep(0.02, 0.22, d) * (1.0 - smoothstep(0.32, 0.56, d))

@@ -1049,6 +1049,8 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
     assert.deepEqual([art.format, art.width, art.height], ["webp", 960, 1344]);
     const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
     material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /float smallRightHemFold = smoothstep/);
+    assert.match(shader.fragmentShader, /0\.17 \+ 0\.08 \* smallRightHemFold/);
     assert.match(shader.fragmentShader, /float sheetSpots\(vec2 uv\)/);
     assert.match(shader.fragmentShader, /sheetSpots\(vMapUv\) \* paint\.a/);
     const parts = [];
