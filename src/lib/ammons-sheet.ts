@@ -267,7 +267,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), foldLines());
       #include <opaque_fragment>
     `);
-    applyInkOutline(shader);
+    applyInkOutline(shader, "wobble");
   };
   const mesh = new Mesh(cloak(), material);
   mesh.name = finish ?? "Charcoal";

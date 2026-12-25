@@ -42,7 +42,7 @@ function goldChain(stretch: number) {
       outgoingLight *= mix(0.035, 1.0, smoothstep(0.13, 0.42, edge));
       #include <opaque_fragment>
     `);
-    applyInkOutline(shader);
+    applyInkOutline(shader, "handDrawn");
   };
   const chain = new Mesh(mergeGeometries(links), material);
   chain.name = "Gold Chain";

@@ -1113,18 +1113,21 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
     const shader = compile(material);
     assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
     assert.match(shader.fragmentShader, /float inkWobble/);
-    assert.match(shader.fragmentShader, /float inkWidth = 0\.42 \+/);
+    assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
     assert.match(shader.fragmentShader, /float overlapInk/);
   };
-  const assertClean = material => {
+  const assertWobbledWithoutThickening = material => {
     const shader = compile(material);
-    assert.match(shader.fragmentShader, /smoothstep\(0\.16, 0\.46, inkFacing\)/);
-    assert.doesNotMatch(shader.fragmentShader, /vInkPosition|inkWobble|overlapInk/);
+    assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
+    assert.match(shader.fragmentShader, /float inkInner = 0\.16 \+ inkWobble/);
+    assert.match(shader.fragmentShader, /float inkOuter = 0\.46 \+ inkWobble/);
+    assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
+    assert.doesNotMatch(shader.fragmentShader, /float inkWidth|overlapInk/);
   };
   const avatar = createPlayerGhost(146);
   assertHandDrawn(avatar.group.getObjectByName("Left hand").material);
-  assertClean(avatar.sheet.material);
-  assertClean(avatar.group.getObjectByName("Gold Chain").material);
+  assertWobbledWithoutThickening(avatar.sheet.material);
+  assertHandDrawn(avatar.group.getObjectByName("Gold Chain").material);
   for (const category of ["Pants Color", "Shoe Color", "Back Item"]) {
     const traitIndex = traits.findIndex(trait => trait.category === category);
     const token = ghosts.find(ghost => ghost.traits.includes(traitIndex));
