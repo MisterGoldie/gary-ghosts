@@ -30,7 +30,8 @@ function sheet() {
       vertices.push(r * Math.sin(a) + 0.027 * fall ** 2,
         height + hem * fall ** 3, r * Math.cos(a) - 0.025 * fall ** 2);
       uvs.push(i / count, MathUtils.clamp((height + 0.124) / 0.259, 0, 1));
-      const shade = j >= 11 ? 1 : fall * (0.14 - 0.14 * fold + (fold < -0.95 ? 0.45 : 0));
+      const valley = 1 - MathUtils.smoothstep(fold, -0.95, -0.45);
+      const shade = j >= 11 ? 1 : fall * (0.12 + 0.16 * (1 - fold) + 0.28 * valley);
       colors.push(...white.clone().lerp(ink, shade).toArray());
       if (!j) continue;
       const k = j * ringSize + i;

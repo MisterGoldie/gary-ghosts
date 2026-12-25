@@ -1015,6 +1015,9 @@ test("Pet Ghost fabric uses the same black spot shader treatment as character sh
   const { position, petUv } = pet.geometry.attributes;
   assert.equal(petUv.count, position.count);
   assert.ok(petUv.array.every(value => value >= 0 && value <= 1));
+  const colors = pet.geometry.attributes.color;
+  assert.ok(colors.getX(8 * 65 + 4) < colors.getX(8 * 65) - 0.18,
+    "fold valleys should be substantially darker than raised ridges");
 
   const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
   pet.material.onBeforeCompile(shader);
