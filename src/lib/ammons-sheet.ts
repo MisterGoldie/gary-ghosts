@@ -2,6 +2,7 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MathUtils, Mesh,
   MeshPhongMaterial, type Texture,
 } from "three";
+import { applyInkOutline } from "./ammons-ink";
 
 // Midtones sampled from the original layers. Also used behind transparent
 // flecks and at the silhouette where mipmaps include pixels outside the art.
@@ -266,6 +267,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), foldLines());
       #include <opaque_fragment>
     `);
+    applyInkOutline(shader);
   };
   const mesh = new Mesh(cloak(), material);
   mesh.name = finish ?? "Charcoal";

@@ -1,6 +1,7 @@
 import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
 import { crownRadiusAt } from "./ammons-sheet";
+import { applyInkOutline } from "./ammons-ink";
 
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
@@ -46,6 +47,7 @@ export function createHeadwear(look: Record<string, string>) {
         outgoingLight *= mix(0.15, 1.0, smoothstep(0.03, 0.21, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
+      applyInkOutline(shader);
     };
     materials.set(key, material);
     if (name) layers.push({ url: "/ghost-heads/" + name.toLowerCase().replaceAll(" ", "-") + ".webp", material });

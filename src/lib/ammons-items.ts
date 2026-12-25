@@ -4,6 +4,7 @@ import {
 } from "three";
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { applyInkOutline } from "./ammons-ink";
 
 // Fit a closed necklace over both shoulders. Build in unstretched units
 // so the oval links retain their proportions on the tall cloak.
@@ -41,6 +42,7 @@ function goldChain(stretch: number) {
       outgoingLight *= mix(0.035, 1.0, smoothstep(0.13, 0.42, edge));
       #include <opaque_fragment>
     `);
+    applyInkOutline(shader);
   };
   const chain = new Mesh(mergeGeometries(links), material);
   chain.name = "Gold Chain";
@@ -70,6 +72,7 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   const layers: { material: MeshLambertMaterial; url: string }[] = [];
   function art(name: string) {
     const material = new MeshLambertMaterial({ alphaTest: 0.35, side: DoubleSide });
+    material.onBeforeCompile = applyInkOutline;
     material.visible = false;
     layers.push({ material, url: "/ghost-items/" + name.toLowerCase().replaceAll(" ", "-") + ".webp" });
     return material;

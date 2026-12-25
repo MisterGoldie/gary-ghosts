@@ -3,6 +3,7 @@ import {
   Mesh, MeshPhongMaterial, SphereGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { applyInkOutline } from "./ammons-ink";
 
 type Point = [number, number, number];
 type UV = (x: number, y: number, z: number) => [number, number];
@@ -26,6 +27,7 @@ function paint() {
         outgoingLight *= mix(0.23, 1.0, smoothstep(0.02, 0.18, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
+    applyInkOutline(shader);
   };
   return material;
 }

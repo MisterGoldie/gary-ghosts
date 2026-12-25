@@ -5,6 +5,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createEquipment, createPants } from "./ammons-equipment";
+import { applyInkOutline } from "./ammons-ink";
 import { sculptBoxingGlove } from "./ammons-boxing";
 import { createHeadwear } from "./ammons-headwear";
 import { addRandomItems, handColor } from "./ammons-items";
@@ -81,6 +82,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
       "outgoingLight += diffuseColor.rgb * 0.27;\n#include <opaque_fragment>");
+    applyInkOutline(shader);
   };
   const body = sculpt(material, ({ ball }) => {
     if (id === 675) {

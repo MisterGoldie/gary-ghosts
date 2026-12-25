@@ -1077,6 +1077,33 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
   }
 });
 
+test("the walkable ghost outlines every shaded character material", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(146);
+  const materials = new Set();
+  avatar.group.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        materials.add(material);
+      }
+    }
+  });
+  let outlined = 0;
+  for (const material of materials) {
+    if (material instanceof THREE.MeshBasicMaterial) continue;
+    const shaderType = material instanceof THREE.MeshLambertMaterial ? "lambert" :
+      material instanceof THREE.MeshPhongMaterial ? "phong" : undefined;
+    assert.ok(shaderType, "character materials use a supported shaded material");
+    const shader = { ...THREE.ShaderLib[shaderType], uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /float inkOutline = 1\.0 - smoothstep/);
+    assert.match(shader.fragmentShader, /smoothstep\(0\.16, 0\.46, inkFacing\)/);
+    outlined++;
+  }
+  assert.ok(outlined > 3, "the ink outline covers the sheet, limbs and accessories");
+  avatar.dispose();
+});
+
 test("head items, headbands and antennae stack independently for every V2 combination", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
