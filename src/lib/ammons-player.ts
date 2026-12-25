@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, Float32BufferAttribute,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute,
   Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
   TorusGeometry, Vector3,
 } from "three";
@@ -45,12 +45,112 @@ function sculpt(material: MeshLambertMaterial, build: (part: ReturnType<typeof t
       geo.setAttribute("color", new Float32BufferAttribute(values, 3));
       parts.push(geo);
     }
+    function finger(color: string, path: Point[], radius: number) {
+      const curve = new CatmullRomCurve3(path.map(point => new Vector3(...point)), false, "centripetal");
+      const longitudinalSegments = 16, radialSegments = 8;
+      const frames = curve.computeFrenetFrames(longitudinalSegments, false);
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i <= longitudinalSegments; i++) {
+        const t = i / longitudinalSegments;
+        const center = curve.getPointAt(t);
+        const taper = 0.08 + 0.92 * Math.pow(1 - t, 0.68);
+        const knuckle = 1 + 0.16 * Math.sin(3 * pi * t) * Math.sin(pi * t);
+        const width = radius * taper * knuckle;
+        const depth = width * (0.76 + 0.16 * Math.sin(2 * pi * t + 0.4));
+        for (let j = 0; j < radialSegments; j++) {
+          const angle = 2 * pi * j / radialSegments;
+          const vertex = center.clone()
+            .addScaledVector(frames.normals[i], width * Math.cos(angle))
+            .addScaledVector(frames.binormals[i], depth * Math.sin(angle));
+          positions.push(vertex.x, vertex.y, vertex.z);
+        }
+      }
+      const start = positions.length / 3;
+      positions.push(...path[0]);
+      const end = positions.length / 3;
+      positions.push(...path[path.length - 1]);
+      for (let i = 0; i < longitudinalSegments; i++) {
+        for (let j = 0; j < radialSegments; j++) {
+          const next = (j + 1) % radialSegments;
+          const a = i * radialSegments + j;
+          const b = (i + 1) * radialSegments + j;
+          const c = (i + 1) * radialSegments + next;
+          const d = i * radialSegments + next;
+          indices.push(a, b, d, b, c, d);
+        }
+      }
+      const last = longitudinalSegments * radialSegments;
+      for (let j = 0; j < radialSegments; j++) {
+        const next = (j + 1) % radialSegments;
+        indices.push(start, j, next, end, last + next, last + j);
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      add(geometry, color, [0, 0, 0], [1, 1, 1]);
+    }
+    function palm(color: string) {
+      const stations = [
+        { y: -0.258, width: 0.012, depth: 0.011, center: 0, knuckle: 0 },
+        { y: -0.279, width: 0.017, depth: 0.015, center: -0.001, knuckle: 0 },
+        { y: -0.308, width: 0.025, depth: 0.018, center: -0.003, knuckle: 0 },
+        { y: -0.333, width: 0.033, depth: 0.018, center: 0, knuckle: 0.003 },
+        { y: -0.352, width: 0.037, depth: 0.016, center: 0.001, knuckle: 0.007 },
+        { y: -0.369, width: 0.032, depth: 0.014, center: 0, knuckle: 0.003 },
+      ];
+      const radialSegments = 20;
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i < stations.length; i++) {
+        const station = stations[i];
+        for (let j = 0; j < radialSegments; j++) {
+          const angle = 2 * pi * j / radialSegments;
+          const across = Math.cos(angle);
+          const knuckles = [-0.62, -0.21, 0.21, 0.62].reduce((sum, center) =>
+            sum + Math.exp(-Math.pow((across - center) / 0.18, 2)), 0);
+          const width = station.width * (1 + 0.06 * Math.sin(3 * angle + i * 0.55));
+          const depth = station.depth * (1 + 0.08 * Math.cos(2 * angle + i * 0.4));
+          positions.push(
+            station.center + width * across,
+            station.y - station.knuckle * knuckles,
+            depth * Math.sin(angle),
+          );
+        }
+      }
+      const top = positions.length / 3;
+      positions.push(0, stations[0].y, 0);
+      const bottom = positions.length / 3;
+      positions.push(0, stations[stations.length - 1].y - 0.002, 0);
+      for (let i = 0; i < stations.length - 1; i++) {
+        for (let j = 0; j < radialSegments; j++) {
+          const next = (j + 1) % radialSegments;
+          const a = i * radialSegments + j;
+          const b = (i + 1) * radialSegments + j;
+          const c = (i + 1) * radialSegments + next;
+          const d = i * radialSegments + next;
+          indices.push(a, d, b, b, d, c);
+        }
+      }
+      const last = (stations.length - 1) * radialSegments;
+      for (let j = 0; j < radialSegments; j++) {
+        const next = (j + 1) % radialSegments;
+        indices.push(top, next, j, bottom, last + j, last + next);
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      add(geometry, color, [0, 0, 0], [1, 1, 1]);
+    }
     return {
       add,
       ball: (c: string, p: Point, s: Point, angle = 0) => add(new SphereGeometry(1, 14, 10), c, p, s, [0, 0, angle]),
       box: (c: string, p: Point, s: Point, angle = 0) => add(new BoxGeometry(), c, p, s, [0, 0, angle]),
       ring: (c: string, p: Point, r: number, thickness: number, angle = 0) =>
         add(new TorusGeometry(r, thickness, 6, 32), c, p, [1, 1, 1], [pi / 2, 0, angle]),
+      finger, palm,
     };
   }
   build(tools());
@@ -104,20 +204,28 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   const limbs = [-1, 1].map(s => {
     const tool = painterTool(id, s);
     const palmY = -0.314;
-    const arm = sculpt(material, ({ add, ball, ring }) => {
+    const arm = sculpt(material, ({ add, ball, finger, palm, ring }) => {
       ball(hand, [0, -0.243, 0], [0.022, 0.085, 0.022]);
       if (look.Wristwatch && s === -1) {
         ring(ink, [0, -0.272, 0], 0.024, 0.01);
       }
       // Only the Boxing orientation uses Arm Color in the final 750.
       if (look["Arm Color"]) return sculptBoxingGlove(s, palmY, add);
-      ball(hand, [0, palmY, 0], [0.041, 0.036, 0.025]);
+      const m = (x: number) => s * x;
+      palm(hand);
       if (tool) return; // The curled fingers are modeled around the tool.
-      for (let i = -2; i <= 2; i++) {
-        ball(hand, [i * 0.024, -0.365 + i * i * 0.006, 0], [0.008, 0.045, 0.01], i * 0.25);
+      const digits: { path: Point[]; radius: number }[] = [
+        { path: [[m(-0.027), -0.331, 0], [m(-0.043), -0.348, 0.003], [m(-0.071), -0.382, 0.006], [m(-0.084), -0.414, 0.004]], radius: 0.011 },
+        { path: [[m(-0.009), -0.337, 0], [m(-0.019), -0.36, 0.004], [m(-0.039), -0.401, 0], [m(-0.031), -0.433, -0.006]], radius: 0.0115 },
+        { path: [[m(0.009), -0.338, 0], [m(0.01), -0.369, 0.005], [m(-0.002), -0.419, -0.004], [m(0.013), -0.452, -0.01]], radius: 0.0125 },
+        { path: [[m(0.027), -0.332, 0], [m(0.039), -0.36, 0.004], [m(0.06), -0.395, 0], [m(0.07), -0.428, -0.008]], radius: 0.011 },
+        { path: [[m(0.027), -0.31, 0], [m(0.045), -0.301, 0.005], [m(0.071), -0.306, 0.01], [m(0.091), -0.326, 0.006]], radius: 0.013 },
+      ];
+      for (const digit of digits) {
+        finger(hand, digit.path, digit.radius);
       }
     });
-    if (look["Arm Color"]) arm.name = "Boxing glove";
+    arm.name = look["Arm Color"] ? "Boxing glove" : s === -1 ? "Left hand" : "Right hand";
     if (look["Hand Color"] === "Multicolor" && arm instanceof Mesh) {
       const { position, color } = arm.geometry.attributes;
       const inks = ["#e78424", "#e78424", "#dc3854", "#3289bc", "#9a438b", "#efb632"].map(c => new Color(c));

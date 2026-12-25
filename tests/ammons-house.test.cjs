@@ -37,6 +37,27 @@ test("V2 boxing gloves replace both hands and keep the wristwatch on the moving 
   }
 });
 
+test("standard hands have short, crooked fingers and a broad irregular palm", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(146);
+  for (const name of ["Left hand", "Right hand"]) {
+    const hand = avatar.group.getObjectByName(name);
+    assert.ok(hand instanceof THREE.Mesh);
+    hand.geometry.computeBoundingBox();
+    assert.ok(hand.geometry.boundingBox.min.y > -0.47);
+    assert.ok(hand.geometry.boundingBox.min.y < -0.43);
+    assert.ok(hand.geometry.boundingBox.min.x < -0.08);
+    assert.ok(hand.geometry.boundingBox.max.x > 0.08);
+    const { position } = hand.geometry.attributes;
+    const palmBand = [];
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) > -0.356 && position.getY(i) < -0.342) palmBand.push(position.getX(i));
+    }
+    assert.ok(Math.max(...palmBand) - Math.min(...palmBand) > 0.065);
+  }
+  avatar.dispose();
+});
+
 test("V2 painters carry their tools through the arm swing, with only a brush on #288", t => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { painterTool } = require("../src/lib/ammons-painter.ts");
