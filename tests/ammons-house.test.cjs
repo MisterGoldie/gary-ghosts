@@ -1047,6 +1047,10 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
     urls.add(url);
     const art = await sharp(path.join(__dirname, "../public", url)).metadata();
     assert.deepEqual([art.format, art.width, art.height], ["webp", 960, 1344]);
+    const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /float sheetSpots\(vec2 uv\)/);
+    assert.match(shader.fragmentShader, /sheetSpots\(vMapUv\) \* paint\.a/);
     const parts = [];
     avatar.group.traverse(o => { if (o.material === material) parts.push(o); });
     assert.equal(parts.length, 3);

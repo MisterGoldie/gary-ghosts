@@ -188,6 +188,31 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
         float aa = max(0.0001, 0.55 * fwidth(d));
         return smoothstep(-aa, aa, d + width) - smoothstep(-aa, aa, d - width);
       }
+      float sheetHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float sheetSpots(vec2 uv) {
+        vec2 grid = uv * vec2(80.0, 112.0);
+        vec2 cell = floor(grid);
+        vec2 local = fract(grid);
+        float spots = 0.0;
+        for (int y = -1; y <= 1; y++) {
+          for (int x = -1; x <= 1; x++) {
+            vec2 neighbor = vec2(float(x), float(y));
+            vec2 seed = cell + neighbor;
+            float present = step(0.996, sheetHash(seed));
+            vec2 jitter = vec2(
+              sheetHash(seed + vec2(17.23, 41.71)),
+              sheetHash(seed + vec2(73.19, 29.13))
+            );
+            vec2 delta = neighbor + jitter - local;
+            float radius = mix(0.07, 0.2, sheetHash(seed + vec2(11.9, 91.7)));
+            float spot = 1.0 - smoothstep(radius - 0.035, radius + 0.035, length(delta));
+            spots = max(spots, spot * present);
+          }
+        }
+        return spots;
+      }
       float foldLines() {
         float h = ink.z;
         float t = clamp(h / ink.w, 0.0, 1.0);
@@ -213,6 +238,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       #ifdef USE_MAP
         vec4 paint = texture2D(map, vMapUv);
         diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), sheetSpots(vMapUv) * paint.a);
       #endif
       // Shift both crops and their clipping bounds together on the taller hood.
       float faceY = clothPosition.y - 0.035;
