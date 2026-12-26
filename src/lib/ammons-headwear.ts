@@ -336,14 +336,34 @@ export function createHeadwear(look: Record<string, string>) {
   }
   if (look.Antennae) {
     const base = finish("#726657","Antennae");
-    volume(base,322,368,[227,1.352,0],0.00083,[
-      [214,220,220,0],[245,161,312,56],[273,149,298,65],[309,143,255,47],[338,156,190,11]]);
-    for (const end of [[-0.192,1.302,0],[0.015,1.358,0]] as Point[]) {
-      const start: Point = [end[0] < 0 ? -0.049 : 0.001,1.141,0];
-      line("#4b4d51",0.0055,start,end);
-      add(new SphereGeometry(0.012,12,8),finish("#353238"),end);
+    // Follow the slanted panel seams in the original 322 x 368 layer.
+    // The lower lip beds directly into the front-left slope of the crown.
+    const point = (x: number, y: number, z = 0.057): Point =>
+      [(x - 278) * 0.00094, 1.157 + (238 - y) * 0.0008, z];
+    const rows = [
+      [212,215,212,215,0], [179,239,235,221,25], [166,258,263,218,39],
+      [143,285,309,248,54], [144,322,297,272,53], [140,332,295,281,48],
+      [148,350,285,291,39], [224,321,224,321,0],
+    ];
+    add(surface(rows.length,48,(j,t) => {
+      const [left,ly,right,ry,depth] = rows[j];
+      const angle = (t-0.5)*2*pi;
+      const u = (1+Math.sin(angle))/2;
+      const x = MathUtils.lerp(left,right,u), y = MathUtils.lerp(ly,ry,u);
+      return [...point(x,y,0.057 + depth*0.001*Math.cos(angle)),x/322, y/368];
+    }),base).name = "Antenna Housing";
+    const metal = finish("#4b4d51");
+    for (const [start, joint, tip] of [
+      [point(178,250),point(69,142),point(10,92)],
+      [point(213,234),point(228,116),point(241,11)],
+    ]) {
+      line("#4b4d51",0.006,start,joint);
+      line("#4b4d51",0.0038,joint,tip);
+      add(new SphereGeometry(0.007,12,8),metal,tip);
     }
-    line("#51362a",0.004,[0.03,1.14,0],[0.072,1.197,0],[0.089,1.164,0],[0.068,1.143,0]);
+    line("#302b27",0.003,point(241,229),point(251,201),point(274,192),
+      point(277,209),point(264,204),point(277,182),point(298,187),
+      point(290,215),point(288,203),point(308,201),point(300,256));
   }
   return { group, layers, materials: [...materials.values()], update(stride = 0, phase = 0,
     facingStep = 0, dt = 0.016, reduced = false) {
