@@ -11,7 +11,7 @@ import { handPose } from "./ammons-hands";
 import { createHeadwear } from "./ammons-headwear";
 import { addRandomItems, handColor } from "./ammons-items";
 import { attachPet, hasPetGhost } from "./ammons-pet";
-import { painterTool, sculptPainterTool } from "./ammons-painter";
+import { attachBrushPaint, painterTool, sculptPainterTool } from "./ammons-painter";
 import { createJunior } from "./ammons-junior";
 import { createSheet } from "./ammons-sheet";
 import rarity from "@/data/v2-rarity.json";
@@ -62,7 +62,7 @@ function sculpt(material: MeshLambertMaterial, build: (part: ReturnType<typeof t
 
 // Facing and stride belong to the walker, independent of the selected model.
 export function createPlayerMotion() {
-  return { last: new Vector3(), facing: 0, heading: 0, phase: 0, stride: 0, initialized: false };
+  return { last: new Vector3(), facing: 0, heading: 0, phase: 0, clothTravel: 0, stride: 0, initialized: false };
 }
 
 export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { floorShadow = true } = {}) {
@@ -171,6 +171,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     arm.scale.y = 1 / stretch;
     arm.position.set(s * 0.174, 0.741, 0);
     arm.rotation.z = angle;
+    let paint;
     if (tool) {
       const prop = sculpt(material, parts => sculptPainterTool(tool, parts, hand));
       prop.name = tool;
@@ -181,6 +182,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       grip.scale.y = stretch;
       grip.add(prop);
       arm.add(grip);
+      if (tool === "Paintbrush") paint = attachBrushPaint(group, prop);
     }
     const leg = new Group();
     // Pivot the trouser leg at the ankle so the sole can stay level on the floor.
@@ -199,7 +201,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     leg.rotation.y = s * 0.38;
     body.add(arm);
     group.add(leg);
-    return { arm, leg, trouser, boot, s, grip: pose?.grip };
+    return { arm, leg, trouser, boot, s, grip: pose?.grip, paint };
   });
   junior?.follow(limbs[1].arm);
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
@@ -216,6 +218,8 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       ball("#09080b", [0, 0.004, 0.077], [0.009, 0.012, 0.005]);
     }), petMaterial, limbs[1].grip!, material) : undefined;
   if (petMaterial) accessories.push(petMaterial);
+  const paint = limbs[1].paint;
+  if (paint) accessories.push(paint.material);
   const shade = new Mesh(new SphereGeometry(1, 24, 8), new MeshBasicMaterial({
     color: "#160d22", transparent: true, opacity: 0.38, depthWrite: false,
   }));
@@ -245,6 +249,8 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         motion.heading = Math.atan2(dx, dz);
         // One footfall every 60 cm, independent of frame rate or direction.
         motion.phase += travel * pi / 0.6;
+        // Keep the drape continuous when the feet reset to their idle stance.
+        motion.clothTravel = (motion.clothTravel + travel * pi / 0.6 * 0.45) % (2 * pi);
         motion.stride = MathUtils.damp(motion.stride, 1, 13, dt);
       } else {
         motion.stride = MathUtils.damp(motion.stride, 0, 12, dt);
@@ -260,7 +266,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const walking = reduced || gallery ? 0 : motion.stride;
       const swing = Math.sin(motion.phase) * walking;
       const passing = Math.cos(motion.phase);
-      const clothPhase = reduced ? 0 : time * 0.85 + motion.phase * 0.45;
+      const clothPhase = reduced ? 0 : time * 0.85 + motion.clothTravel;
       sheet.mesh.morphTargetInfluences![0] = reduced ? 0 : Math.cos(clothPhase);
       sheet.mesh.morphTargetInfluences![1] = reduced ? 0 : Math.sin(clothPhase);
       const onSteps = !pose.downstairs && pose.x > stairs.wallX && pose.z < stairs.topZ;
@@ -319,11 +325,13 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         }
       }
       junior?.follow(limbs[1].arm);
+      paint?.update(dt, reduced || opacity <= 0, reset);
       items.update(time, reduced, motion.stride, motion.phase, torsoTurn, dt);
       headwear.update(motion.stride, motion.phase, torsoTurn, dt, reduced);
       updatePet?.(time, dt, motion.stride, reduced, reset);
     },
     dispose() {
+      paint?.dispose();
       group.traverse(child => { if (child instanceof Mesh) child.geometry.dispose(); });
       accessories.forEach(part => part.dispose());
       sheet.material.dispose();

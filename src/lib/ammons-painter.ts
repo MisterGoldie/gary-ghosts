@@ -1,11 +1,13 @@
 import {
   CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Path,
-  Shape, TubeGeometry, Vector2, Vector3, type BufferGeometry,
+  InstancedMesh, Matrix4, MeshPhongMaterial, Object3D, Shape, SphereGeometry,
+  TubeGeometry, Vector2, Vector3, type BufferGeometry,
 } from "three";
 import painterIds from "@/data/v2-painters.json";
 
 // Painter is an orientation in the final shuffle-source-map, absent from the traits.
 const painters = new Set(painterIds);
+const paintPink = "#ff00c9";
 export function painterTool(id: number | undefined, side: number) {
   if (id === 288 && side > 0) return "Paintbrush"; // Cropped side portrait
   if (id !== undefined && painters.has(id)) return side > 0 ? "Paintbrush" : "Paint palette";
@@ -76,5 +78,92 @@ export function sculptPainterTool(tool: NonNullable<ReturnType<typeof painterToo
     brush(shape, color, 0);
   }
   tuft("#67452e", [0.013, 0.136], [0.027, 0.159], [0.029, 0.18], [0, 0.195]);
-  tuft("#ff00c9", [0.026, 0.16], [0.031, 0.17], [0.029, 0.189], [0.017, 0.211], [0, 0.237]);
+  tuft(paintPink, [0.026, 0.16], [0.031, 0.17], [0.029, 0.189], [0.017, 0.211], [0, 0.237]);
+}
+
+export function attachBrushPaint(root: Object3D, brush: Object3D) {
+  const material = new MeshPhongMaterial({
+    color: paintPink, emissive: "#950067", specular: "#ffd4f4", shininess: 55,
+  });
+  const drops = Array.from({length: 8}, () => ({
+    position: new Vector3(), velocity: new Vector3(), age: 0, life: 0, radius: 0,
+  }));
+  const mesh = new InstancedMesh(new SphereGeometry(1, 10, 8), material, drops.length + 1);
+  mesh.name = "Wet brush paint";
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  root.add(mesh);
+  const inverse = new Matrix4(), shape = new Object3D();
+  const bead = new Vector3(), tip = new Vector3(), last = new Vector3(), velocity = new Vector3();
+  const up = new Vector3(0,1,0), direction = new Vector3();
+  const dripSize = 0.010;
+  const nextDrip = () => 3 + Math.random()*3;
+  const nextFlick = () => 8 + Math.random()*6;
+  let clock = 0, next = 0, drip = nextDrip(), flick = nextFlick();
+  function draw(position: Vector3, axis: Vector3, radius: number, stretch: number) {
+    shape.position.copy(position);
+    shape.scale.set(radius, radius*stretch, radius);
+    shape.quaternion.setFromUnitVectors(up, axis);
+    shape.updateMatrix();
+    mesh.setMatrixAt(mesh.count++, shape.matrix.premultiply(inverse));
+  }
+  function release(origin: Vector3, jump: boolean) {
+    const drop = drops[next++ % drops.length];
+    drop.age = 0;
+    drop.life = jump ? 0.58 : 0.43;
+    drop.radius = jump ? 0.005 + Math.random()*0.004 : dripSize;
+    drop.position.copy(origin);
+    drop.velocity.copy(velocity).multiplyScalar(0.65);
+    drop.velocity.x += (Math.random()-0.5)*(jump ? 1.3 : 0.13);
+    drop.velocity.z += (Math.random()-0.5)*(jump ? 1.3 : 0.13);
+    drop.velocity.y += jump ? 0.65 + Math.random()*0.66 : -0.09;
+  }
+  return {
+    material,
+    dispose: () => mesh.dispose(),
+    update(dt: number, hidden: boolean, reset: boolean) {
+      mesh.count = 0;
+      if (reset || hidden) {
+        for (const drop of drops) drop.life = 0;
+        clock = 0;
+        if (hidden) return;
+      }
+      // Only attached paint follows the bristles. Detached drops keep their
+      // world-space velocity even when the character turns or swings its arm.
+      brush.updateWorldMatrix(true,false);
+      inverse.copy(root.matrixWorld).invert();
+      tip.set(0.022,0.237,0.036).applyMatrix4(brush.matrixWorld);
+      velocity.subVectors(tip,last).divideScalar(Math.max(dt,0.001)).clampLength(0,2.5);
+      if (!clock) velocity.setScalar(0);
+      last.copy(tip);
+      clock += dt;
+      drip -= dt;
+      flick -= dt * (1 + 0.15*velocity.length());
+      const growth = Math.max(0,1-drip/0.56);
+      bead.set(0.071,0.166,0.045).applyMatrix4(brush.matrixWorld);
+      bead.y -= 0.016*growth*growth;
+      if (drip <= 0) {
+        release(bead,false);
+        drip = nextDrip();
+        flick = Math.max(flick, 1.5);
+      } else if (growth > 0) draw(bead,up,dripSize*growth,1+growth);
+      if (flick <= 0 && growth === 0) {
+        const count = 1 + Math.floor(Math.random()*2);
+        for (let i=0;i<count;i++) release(tip,true);
+        flick = nextFlick();
+        drip = Math.max(drip, 1.5);
+      }
+      for (const drop of drops) {
+        if (drop.age >= drop.life) continue;
+        drop.position.addScaledVector(drop.velocity,dt);
+        drop.velocity.y -= 5.8*dt;
+        drop.age += dt;
+        const scale = Math.min(1,(drop.life-drop.age)/0.14);
+        if (scale <= 0) continue;
+        draw(drop.position,direction.copy(drop.velocity).normalize(),drop.radius*scale,
+          1+Math.min(1,drop.velocity.length()*0.4));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
