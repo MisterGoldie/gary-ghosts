@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  LatheGeometry, Mesh, MeshPhongMaterial, SphereGeometry, Vector2, Vector3,
+  LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
@@ -324,27 +324,56 @@ function backItem(name: string, material: MeshPhongMaterial) {
     for(let i=0;i<15;i++) rod(steel,pos(638+i*36,612+i*42,-0.282),pos(676+i*36,570+i*42,-0.282),0.003);
     for(let i=-2;i<=2;i++) rod("#eed49c",pos(581+i*8,502,-0.295),pos(1321+i*8,1350,-0.295),0.0016);
   }
-  if (name==="Backpack") {
-    box("#2c4485",[0,0.638,-0.236],[0.384,0.424,0.123]);
-    box("#18204d",[0,0.63,-0.308],[0.216,0.282,0.035]);
-    for (const x of [-0.088,0.088]) for (const y of [0.508,0.754]) {
-      ball(steel,[x,y,-0.327],[0.008,0.008,0.004]);
-    }
-    for(let i=0;i<6;i++) box(steel,[0,0.544+i*0.031,-0.328],[0.146,0.011,0.006]);
-    for(const s of [-1,1]) {
-      const x=s<0 ? 710 : 1217;
-      box("#354fac",pos(x,975,-0.231),[0.09,0.49,0.15],0,art);
-      for(const y of [645,1322]) box("#182652",pos(x,y,-0.232),[0.098,0.039,0.16],0,art);
-      rod(steel,pos(x,634,-0.25),pos(x-s*15,493,-0.25),0.012,art);
-      ball(steel,pos(x-s*15,493,-0.25),[0.017,0.022,0.017],art);
-      profile("#ff931c",-0.272,[[1320,x-45,x+45,0.039],[1390,x-39,x+32,0.029],
-        [1460,x+s*26-21,x+s*26+21,0.018],[s<0 ? 1618 : 1512,x+s*71,x+s*71,0]]);
-      const hose=pos(x+s*88,932,-0.237);
-      rod(ink,pos(x,719,-0.237),hose,0.03,art);
-      rod(ink,hose,pos(x,1174,-0.237),0.03,art);
+  return mesh(material);
+}
+
+function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
+  const group = new Group();
+  group.name = "Backpack";
+  // In the rear view, screen right points toward negative local X.
+  const point = (u: number, v: number, z: number): Point =>
+    [(990-u)*0.00078, 1.127-(v-280)*0.00065, z];
+  const frontUV: UV = (x,y) => [(x/0.00082+770)/1500,((1.127-y)/0.00065-20)/1400];
+  const { box, loft, mesh } = builder();
+  box("#233980", point(990,1010,-0.244), [0.227,0.272,0.099]);
+  const tanks = [[768,-0.072],[1202,0.099]];
+  for (const [cx, tilt] of tanks) {
+    const ring = (v: number, radius: number, depth: number, x: number, z: number) =>
+      point(cx + (v-940)*tilt + radius*x, v, -0.24 + depth*z);
+    const rows = [[1390,0,0],[1370,69,0.047],[1300,58,0.045],[1260,81,0.059],
+      [1200,107,0.07],[760,95,0.07],[690,81,0.06],[653,52,0.04],[645,0,0]];
+    loft("#293e91",rows.length,(i,x,z) => ring(rows[i][0],rows[i][1],rows[i][2],x,z),frontUV);
+    for (const v of [940,1090]) {
+      loft("#78777e",4,(i,x,z) => ring(v+[28,22,-22,-28][i],i===0||i===3?94:108,
+        i===0||i===3?0.064:0.074,x,z),frontUV);
     }
   }
-  return mesh(material);
+  group.add(mesh(front));
+
+  // Fit the illustration over both cylinders and the raised pressure dial.
+  // Keep the thin cables, sparks and exhaust on the transparent margins.
+  const wrap = new PlaneGeometry(1,1,80,96);
+  const { position, uv } = wrap.attributes;
+  for (let i=0; i<position.count; i++) {
+    const u = 540 + uv.getX(i)*910, v = 1700 - uv.getY(i)*1300;
+    const dial = Math.hypot(u-993,v-858);
+    let depth = (0.065 + 0.035 * (1-MathUtils.smoothstep(dial,50,65)))
+      * (1-MathUtils.smoothstep(Math.abs(u-990),114,180));
+    for (const [cx, tilt] of tanks) {
+      const dx = (u-cx-(v-940)*tilt)/116;
+      depth = Math.max(depth, 0.084*Math.sqrt(Math.max(0,1-dx*dx)));
+    }
+    const edge = Math.min(v-594,1430-v,u-600,1380-u);
+    position.setXYZ(i,...point(u,v,-0.24-depth*MathUtils.smoothstep(edge,0,75)));
+    uv.setXY(i,u/2000,1-v/2000);
+  }
+  wrap.computeVertexNormals();
+  rear.visible = false;
+  rear.alphaTest = 0.36;
+  const cover = new Mesh(wrap,rear);
+  cover.name = "Backpack rear artwork";
+  group.add(cover);
+  return group;
 }
 
 export function createEquipment(shoe: string, color: string, back?: string) {
@@ -358,6 +387,14 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       const grip = paint(1, true);
       layers.push({ material: grip, url: "/ghost-backs/skateboard-back.webp" });
       group.add(skateboard(material, grip));
+    } else if (back === "Backpack") {
+      const rear = new MeshPhongMaterial({ side: DoubleSide, emissive: "#ffffff", emissiveIntensity: 0.35 });
+      rear.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
+          "totalEmissiveRadiance *= diffuseColor.rgb;");
+      };
+      layers.push({ material: rear, url: "/ghost-backs/backpack-back.webp" });
+      group.add(backpack(material, rear));
     } else group.add(backItem(back, material));
   }
   return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear) };

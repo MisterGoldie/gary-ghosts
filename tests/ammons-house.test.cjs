@@ -1374,6 +1374,26 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
   }
 });
 
+test("the backpack rear wraps the supplied art around both tanks with the dial facing out", async () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const avatar = createPlayerGhost(292);
+  const pack = avatar.group.getObjectByName("Backpack");
+  const layer = avatar.layers.find(item => item.url === "/ghost-backs/backpack-back.webp");
+  const image = await require("sharp")(require("node:path").join(__dirname, "../public", layer.url)).metadata();
+  assert.deepEqual([image.width, image.height, image.hasAlpha], [2000, 2000, true]);
+  const sample = (u, v) => {
+    const ray = new THREE.Raycaster(new THREE.Vector3((990-u)*0.00078, 1.127-(v-280)*0.00065, -1),
+      new THREE.Vector3(0,0,1));
+    const hit = ray.intersectObject(pack)[0];
+    assert.equal(hit.object.material, layer.material);
+    assert.ok(hit.uv.distanceTo(new THREE.Vector2(u/2000, 1-v/2000)) < 0.0001);
+    return hit.distance;
+  };
+  assert.ok(sample(993,858) < sample(993,1050));
+  for (const x of [765,1200]) assert.ok(sample(x,940) < sample(x+72,940));
+  avatar.dispose();
+});
+
 test("the skateboard's rear deck uses the supplied grip-side artwork", async () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const sharp = require("sharp");

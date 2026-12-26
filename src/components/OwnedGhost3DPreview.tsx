@@ -9,7 +9,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { previewBackground } from "@/lib/v2-preview-background";
 import { createPlayerGhost } from "@/lib/ammons-player";
 
-export default function OwnedGhost3DPreview({ tokenId, name }: { tokenId: number; name: string }) {
+export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }: {
+  tokenId: number; name: string; rearView?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState("");
 
@@ -29,7 +31,7 @@ export default function OwnedGhost3DPreview({ tokenId, name }: { tokenId: number
     let disposed = false;
     const scene = new Scene();
     const camera = new PerspectiveCamera(38, 1, 0.05, 20);
-    camera.position.set(0.16, 1.02, 2.95);
+    camera.position.set(0.16, 1.02, rearView ? -2.95 : 2.95);
     camera.lookAt(0, 0.81, 0);
     scene.add(new AmbientLight(0xffffff, 2.1));
     const keyLight = new DirectionalLight(0xffedcf, 3.2);
@@ -139,7 +141,7 @@ export default function OwnedGhost3DPreview({ tokenId, name }: { tokenId: number
       avatar.dispose();
       renderer.dispose();
     };
-  }, [tokenId]);
+  }, [tokenId, rearView]);
 
   return (
     <figure className="overflow-hidden rounded-xl bg-panel-2">
