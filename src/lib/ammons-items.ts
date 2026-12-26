@@ -68,6 +68,60 @@ export function handColor(look: Record<string, string>, id?: number) {
   return hands[look["Hand Color"]] ?? arms[look["Arm Color"]] ?? "#fff8e8";
 }
 
+function clipOnTie(sheet: Mesh, material: MeshLambertMaterial, stretch: number) {
+  // The clip starts at (475, 550) in the 960 x 1344 sheet crop. Keep the
+  // knot rigid down to row 685, then bend the blade in unstretched units.
+  const geometry = new PlaneGeometry(1, 1, 8, 24);
+  const { position, uv } = geometry.attributes;
+  const tie = new Mesh(geometry, material);
+  tie.name = "Clip On Tie";
+  tie.position.set(0, 0.715, 0.179);
+  tie.scale.y = 1 / stretch;
+  sheet.add(tie);
+  const pixel = 0.00083;
+  const rows = Array.from({ length: 25 }, (_, i) => {
+    const y = 535 + i * 21.5;
+    for (let j = 0; j <= 8; j++) uv.setXY(i*9+j, (380+j*25)/960, 1-y/1344);
+    return { y, length: Math.max(0, y-685)*pixel };
+  });
+  let angle = 0, speed = 0, lift = 0, liftSpeed = 0;
+  function pose() {
+    rows.forEach(({ y, length }, i) => {
+      const bend = MathUtils.smoothstep(length, 0, 0.09);
+      const swing = angle * bend;
+      const sin = Math.sin(swing), cos = Math.cos(swing);
+      const down = (Math.min(y,685)-550)*pixel + length*cos*Math.cos(lift);
+      for (let j = 0; j <= 8; j++) {
+        const across = (380+j*25-480)*pixel;
+        const x = across*cos + length*sin;
+        // Bow across the chest and leave room for the moving hem.
+        const z = 0.15*down + length*Math.sin(lift) - 1.25*across*across;
+        position.setXYZ(i*9+j, x, across*sin-down, z);
+      }
+    });
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
+  pose();
+  return (stride: number, phase: number, turnRate: number, dt: number, reset: boolean) => {
+    const idle = stride < 0.001 && Math.abs(turnRate) < 0.001;
+    const motion = Math.abs(angle) + Math.abs(speed) + Math.abs(lift) + Math.abs(liftSpeed);
+    if (reset || (idle && motion < 0.001)) {
+      if (motion === 0) return;
+      angle = speed = lift = liftSpeed = 0;
+    } else {
+      // A damped pendulum lags turns and swings back through vertical on stops.
+      const drive = stride*0.23*Math.sin(phase) - MathUtils.clamp(turnRate*0.065,-0.45,0.45);
+      speed += (49*(drive-Math.sin(angle)) - 6*speed)*dt;
+      angle = MathUtils.clamp(angle + speed*dt,-0.56,0.56);
+      const outward = stride*0.08*(1+Math.sin(2*phase)) + 0.22*Math.abs(angle);
+      [lift,liftSpeed] = spring(lift,liftSpeed,outward,dt);
+    }
+    pose();
+  };
+}
+
 export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   left: Object3D, right: Object3D, solid: MeshLambertMaterial, stretch: number) {
   const layers: { material: MeshLambertMaterial; url: string }[] = [];
@@ -91,9 +145,11 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     sheet.add(chainPivot);
   }
 
+  const updateTie = look["Clip On Tie"] ? clipOnTie(sheet, art("Clip On Tie"), stretch) : undefined;
+
   // These layers share the generator coordinates of the cloak. Keep only the
   // front triangles so the artwork never repeats across the character's back.
-  for (const name of ["Boy Scout Belt", "Breasts", "Clip On Tie", "Nose"]) {
+  for (const name of ["Boy Scout Belt", "Breasts", "Nose"]) {
     if (!look[name]) continue;
     const geo = sheet.geometry.clone();
     const index = geo.getIndex()!;
@@ -182,6 +238,7 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
   let balloonVelocityX = 0, balloonVelocityY = 0, balloonVelocityZ = 0;
   return { layers, materials, chain, update(time: number, reduced: boolean, stride = 0, phase = 0,
     facingStep = 0, dt = 0.016) {
+    updateTie?.(stride, phase, facingStep / Math.max(dt, 0.001), MathUtils.clamp(dt, 0, 0.05), reduced);
     if (chainPivot) {
       if (reduced) {
         chainTiltX = chainTiltY = chainTiltZ = 0;
