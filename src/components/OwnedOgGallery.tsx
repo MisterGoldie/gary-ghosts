@@ -192,7 +192,7 @@ function GhostDetails({ token, collection, preview, onClose }: { token: OwnedOgT
             </div>
           )}
           {artworkView === "3d" && has3DModel
-            ? <OwnedGhost3DPreview tokenId={token.tokenId} name={name} />
+            ? <OwnedGhost3DPreview tokenId={token.tokenId} name={name} poseOnIdle />
             : <GhostArtwork token={token} metadata={metadata} preview={preview} background={has3DModel ? previewBackground(token.tokenId) : undefined} expanded allowRetry />}
         </div>
         <div>

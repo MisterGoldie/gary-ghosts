@@ -15,6 +15,7 @@ import { painterTool, sculptPainterTool } from "./ammons-painter";
 import { createSheet } from "./ammons-sheet";
 import rarity from "@/data/v2-rarity.json";
 import { floorHeight, stairs, type Walker } from "./ammons-interior";
+import type { GalleryPose } from "./gallery-poses";
 
 type Point = [number, number, number];
 const pi = Math.PI, ink = "#211929", red = "#d02b32";
@@ -228,7 +229,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers],
     reset() { motion.initialized = false; },
-    update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number) {
+    update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose) {
       sheet.updateFace(dt, reduced);
       const floor = floorHeight(pose);
       const dx = pose.x - last.x, dz = pose.z - last.z;
@@ -279,8 +280,31 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         arm.rotation.x = swing * s * 0.39;
         leg.rotation.x = -swing * s * 0.49;
       }
-      items.update(time, reduced, motion.stride, motion.phase, facingStep, dt);
-      headwear.update(motion.stride, motion.phase, facingStep, dt, reduced);
+      let torsoTurn = facingStep;
+      if (gallery) {
+        const { step, turn, reach, weight, bow, wave, shrug, shuffle, lean } = gallery;
+        const side = wave && updatePet ? 1 : gallery.side;
+        const yaw = side * turn * 0.68;
+        torsoTurn += yaw - body.rotation.y;
+        body.rotation.y = yaw;
+        body.rotation.x = bow;
+        body.rotation.z = side * (0.055*reach - 0.035*weight + lean);
+        body.position.x = side * (0.039*weight - 0.021*turn);
+        body.position.y -= 0.022*weight;
+        body.position.z = 0.042*turn - 0.42*Math.sin(bow);
+        for (const { arm, leg, s } of limbs) {
+          const lead = s === -side;
+          const lift = lead ? Math.sin(Math.PI*(step+shuffle)) : 0;
+          leg.position.set(s*(0.092 + (lead ? 0.024*step + 0.083*shuffle : 0)), 0.41 + 0.065*lift, lead ? 0.115*step : 0);
+          leg.rotation.x = -0.12*lift;
+          leg.rotation.y = s*0.38 + (lead ? side*0.32*step : 0);
+          arm.position.y = 0.741 + 0.034*shrug;
+          arm.rotation.z = s*(0.66 + (lead ? 0.48 : -0.16)*reach + (lead ? wave : 0) + 0.62*shrug - bow);
+          arm.rotation.x = (lead ? -0.52 : 0.24)*reach - 0.24*shrug - bow;
+        }
+      }
+      items.update(time, reduced, motion.stride, motion.phase, torsoTurn, dt);
+      headwear.update(motion.stride, motion.phase, torsoTurn, dt, reduced);
       updatePet?.(time, dt, motion.stride, reduced, reset);
     },
     dispose() {

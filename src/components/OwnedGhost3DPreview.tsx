@@ -8,9 +8,10 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { previewBackground } from "@/lib/v2-preview-background";
 import { createPlayerGhost } from "@/lib/ammons-player";
+import { createGalleryPoses } from "@/lib/gallery-poses";
 
-export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }: {
-  tokenId: number; name: string; rearView?: boolean;
+export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, poseOnIdle = false }: {
+  tokenId: number; name: string; rearView?: boolean; poseOnIdle?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState("");
@@ -119,6 +120,13 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }:
     const pose = { x: 0, z: 0, yaw: Math.PI, pitch: 0, downstairs: false };
     let animationFrame = 0;
     let previous = performance.now();
+    let interacting = false;
+    let pause = 0;
+    const nextPose = poseOnIdle && !reducedMotion ? createGalleryPoses(tokenId) : undefined;
+    const startOrbit = () => { interacting = true; };
+    const endOrbit = () => { interacting = false; pause = 1.5; };
+    controls.addEventListener("start", startOrbit);
+    controls.addEventListener("end", endOrbit);
     if (reducedMotion) {
       avatar.update(pose, 0, 0, true, 1);
       render();
@@ -126,7 +134,9 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }:
       const animate = (time: number) => {
         const dt = Math.min((time - previous) / 1000, 0.05);
         previous = time;
-        avatar.update(pose, time / 1000, dt, false, 1);
+        pause = Math.max(0, pause-dt);
+        const gesture = nextPose?.(interacting || pause > 0 ? 0 : dt, camera.position.distanceTo(controls.target) <= 2.55);
+        avatar.update(pose, time / 1000, dt, false, 1, gesture);
         controls.update();
         render();
         animationFrame = requestAnimationFrame(animate);
@@ -139,13 +149,15 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }:
       cancelAnimationFrame(animationFrame);
       resize.disconnect();
       controls.removeEventListener("change", render);
+      controls.removeEventListener("start", startOrbit);
+      controls.removeEventListener("end", endOrbit);
       controls.dispose();
       canvas.removeEventListener("webglcontextlost", contextLost);
       textures.forEach(texture => texture.dispose());
       avatar.dispose();
       renderer.dispose();
     };
-  }, [tokenId, rearView]);
+  }, [tokenId, rearView, poseOnIdle]);
 
   return (
     <figure className="overflow-hidden rounded-xl bg-panel-2">
