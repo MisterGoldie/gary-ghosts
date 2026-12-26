@@ -193,7 +193,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
     return { arm, leg, s, grip: pose?.grip };
   });
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
-  const accessories = [...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
+  const accessories = [...headwear.materials, pants.material, ...gear.materials, ...gear.layers.map(layer => layer.material),
     ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
   if (items.chain) accessories.push(items.chain.material);
   const petMaterial = hasPetGhost(id) ? material.clone() : undefined;
