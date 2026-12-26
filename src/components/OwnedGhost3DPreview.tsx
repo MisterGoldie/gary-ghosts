@@ -89,6 +89,10 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false }:
     for (const layer of avatar.layers) {
       loadLayer(layer.url, texture => {
         layer.material.map = texture;
+        if (layer.material === avatar.sheet.material && avatar.glitchMaterial) {
+          avatar.glitchMaterial.map = texture;
+          avatar.glitchMaterial.visible = true;
+        }
         layer.material.visible = true;
         layer.material.needsUpdate = true;
       });

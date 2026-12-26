@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, Color, Float32BufferAttribute,
-  Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
+  BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, PlaneGeometry,
+  DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
   TorusGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -98,36 +98,40 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   if (look["Sheet Color"] === "Glitch White") {
     const fragments = new Group();
     fragments.name = "Glitch Fragments";
-    const palette = new Map<string, MeshBasicMaterial>();
-    const chips: { position: Point; size: Point; color: string; rotationY?: number; rotationZ?: number }[] = [
-      { position: [-0.08, 0.72, -0.162], size: [0.026, 0.022, 0.006], color: "#283ef0", rotationZ: 0.05 },
-      { position: [0.07, 0.68, -0.16], size: [0.014, 0.033, 0.006], color: "#e52b31", rotationZ: -0.07 },
-      { position: [-0.14, 0.62, -0.154], size: [0.064, 0.019, 0.007], color: "#23d34c", rotationZ: -0.04 },
-      { position: [0.14, 0.59, -0.166], size: [0.018, 0.018, 0.006], color: "#283ef0", rotationZ: 0.06 },
-      { position: [-0.18, 0.5, -0.17], size: [0.02, 0.042, 0.007], color: "#e52b31", rotationZ: -0.1 },
-      { position: [0.18, 0.47, -0.184], size: [0.039, 0.026, 0.007], color: "#23d34c", rotationZ: 0.05 },
-      { position: [-0.16, 0.41, -0.218], size: [0.022, 0.038, 0.007], color: "#283ef0", rotationZ: -0.06 },
-      { position: [0.12, 0.38, -0.246], size: [0.056, 0.027, 0.007], color: "#e52b31", rotationZ: 0.04 },
-      { position: [-0.14, 0.58, 0.137], size: [0.034, 0.018, 0.006], color: "#e52b31", rotationZ: -0.06 },
-      { position: [0.13, 0.45, 0.168], size: [0.017, 0.035, 0.006], color: "#23d34c", rotationZ: 0.05 },
-      { position: [-0.035, 1.08, -0.105], size: [0.021, 0.024, 0.006], color: "#e52b31", rotationZ: -0.06 },
-      { position: [0.048, 1.04, -0.125], size: [0.015, 0.036, 0.006], color: "#23d34c", rotationZ: 0.05 },
-      { position: [-0.085, 0.99, -0.128], size: [0.044, 0.014, 0.006], color: "#283ef0", rotationZ: -0.04 },
-      { position: [0.09, 0.96, -0.135], size: [0.018, 0.019, 0.006], color: "#e52b31", rotationZ: 0.08 },
-      { position: [-0.03, 0.92, -0.16], size: [0.028, 0.04, 0.006], color: "#23d34c", rotationZ: -0.05 },
+    // Cut the displaced pixels from the sheet itself. Coordinates are
+    // [center x, y, z, source left, top, width, height, yaw] in the 960x1344 crop.
+    const patches = [
+      [-0.202,0.72,-0.103, 260,318,48,48,-0.85],
+      [0.193,0.67,-0.11, 644,288,11,30,0.95],
+      [-0.223,0.55,-0.115, 68,704,40,46,-0.8],
+      [0.227,0.51,-0.112, 788,702,48,48,0.86],
+      [-0.25,0.41,-0.126, 116,942,48,48,-0.62],
+      [0.247,0.395,-0.137, 644,1086,48,48,0.65],
+      [-0.124,0.307,-0.168, 337,1182,20,14,-0.3],
+      [0.063,0.315,-0.22, 404,1230,88,48,0.2],
+      [-0.218,0.45,0.13, 164,990,100,48,-0.7],
+      [0.219,0.392,0.135, 788,894,48,48,0.7],
+      [-0.057,1.108,-0.104, 356,114,48,60,-0.5],
+      [0.074,1.067,-0.112, 513,36,36,42,0.48],
+      [-0.146,1.008,-0.105, 284,126,24,48,-0.85],
+      [0.151,0.963,-0.108, 566,212,48,10,0.95],
+      [-0.18,0.907,-0.105, 308,414,40,48,-1.04],
     ];
-    for (const chip of chips) {
-      let chipMaterial = palette.get(chip.color);
-      if (!chipMaterial) {
-        chipMaterial = new MeshBasicMaterial({ color: chip.color, toneMapped: false });
-        palette.set(chip.color, chipMaterial);
-        glitchMaterials.push(chipMaterial);
+    const pixels = new MeshBasicMaterial({ side: DoubleSide, alphaTest: 0.35, toneMapped: false });
+    glitchMaterials.push(pixels);
+    for (const [x,y,z,left,top,w,h,yaw] of patches) {
+      const patch = new PlaneGeometry(w*0.00094, h*0.0008);
+      const uv = patch.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i,(left + w*uv.getX(i))/960,1-(top + h*(1-uv.getY(i)))/1344);
       }
-      const fragment = new Mesh(new BoxGeometry(...chip.size), chipMaterial);
-      fragment.position.set(...chip.position);
-      fragment.rotation.set(0, chip.rotationY ?? 0, chip.rotationZ ?? 0);
+      const fragment = new Mesh(patch, pixels);
+      fragment.position.set(x,y,z);
+      fragment.rotation.y = yaw;
       fragments.add(fragment);
     }
+    // Share the texture loaded by either viewer, including its lifetime.
+    pixels.visible = false;
     body.add(fragments);
   }
   // Match the long sheet and exposed shins in the 2000px generator frame.
@@ -216,6 +220,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   return {
     group,
     sheet,
+    glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers],
     reset() { motion.initialized = false; },
     update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number) {

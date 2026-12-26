@@ -163,6 +163,10 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       loadLayer(mouthUrl, texture => { mouthArt.value = texture; }),
       ...avatar.layers.map(({ url, material }) => loadLayer(url, texture => {
         material.map = texture;
+        if (material === avatar.sheet.material && avatar.glitchMaterial) {
+          avatar.glitchMaterial.map = texture;
+          avatar.glitchMaterial.visible = true;
+        }
         material.visible = true;
         material.needsUpdate = true;
       })),

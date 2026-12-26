@@ -206,7 +206,15 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
   const gold = finish === "24K";
   const sheen = gold || finish === "Metallic";
   const glitchWrapFade = finish === "Glitch White"
-    ? "if (clothPosition.y > 0.3) paint.a *= smoothstep(0.0, 0.11, clothPosition.z);"
+    ? `
+      // Carry only the colored print around the back. Leave the source
+      // drawing's front-facing gray shadows and outlines on the front.
+      float chroma = max(paint.r,max(paint.g,paint.b)) - min(paint.r,min(paint.g,paint.b));
+      float colorInk = smoothstep(0.018,0.09,chroma);
+      float originalAlpha = paint.a;
+      if (clothPosition.y > 0.3) paint.a *= smoothstep(0.0, 0.11, clothPosition.z);
+      paint.a = mix(paint.a,originalAlpha,colorInk);
+    `
     : "";
   const material = new MeshPhongMaterial({
     color: new Color(finish ? sheetColors[finish] : "#383540"),
