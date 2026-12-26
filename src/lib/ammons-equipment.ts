@@ -46,13 +46,13 @@ function paint(wobbleScale = 1, gripTape = false) {
 // Batch the detailed parts of each rigid object into one draw call.
 function builder() {
   const parts: BufferGeometry[] = [];
-  function add(shape: BufferGeometry, tint: string, project?: UV) {
+  function add(shape: BufferGeometry, tint: string, project?: (x:number,y:number,z:number,index:number) => [number,number]) {
     const geo = shape.index ? shape.toNonIndexed() : shape;
     const p = geo.attributes.position, rgb = new Color(tint);
     const colors: number[] = [], uv: number[] = [];
     for (let i = 0; i < p.count; i++) {
       colors.push(rgb.r, rgb.g, rgb.b);
-      const [u,v] = project ? project(p.getX(i), p.getY(i), p.getZ(i)) : [0,0];
+      const [u,v] = project ? project(p.getX(i), p.getY(i), p.getZ(i), shape.index?.getX(i) ?? i) : [0,0];
       uv.push(u,1-v);
     }
     geo.setAttribute("color", new Float32BufferAttribute(colors,3));
@@ -72,7 +72,8 @@ function builder() {
     geo.lookAt(end.sub(start));
     add(geo.translate(center.x,center.y,center.z), color, uv);
   }
-  function loft(color: string, rows: number, sample: (row: number, x: number, z: number) => Point, uv?: UV) {
+  function loft(color: string, rows: number, sample: (row: number, x: number, z: number) => Point,
+    uv?: (x:number,y:number,z:number,row:number) => [number,number]) {
     const vertices: number[] = [], indices: number[] = [];
     const sides = 36;
     for (let j=0; j<rows; j++) for (let i=0; i<sides; i++) {
@@ -86,7 +87,7 @@ function builder() {
     geo.setAttribute("position",new Float32BufferAttribute(vertices,3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    add(geo,color,uv);
+    add(geo,color,uv && ((x,y,z,index) => uv(x,y,z,Math.floor(index/sides))));
   }
   return { add, box, ball, rod, loft, mesh: (mat: MeshPhongMaterial) => new Mesh(mergeGeometries(parts),mat) };
 }
@@ -130,43 +131,90 @@ export function createPants(name: string | undefined, color: string) {
 }
 
 function boot(side: number, name: string, color: string, material: MeshPhongMaterial) {
-  const { box, rod, loft, mesh } = builder();
+  const { add, ball, box, rod, loft, mesh } = builder();
   const lights = name === "Light Ups";
   const dark = name === "Bred" || name === "Army";
   const sole = lights ? "#87ffee" : name === "Bred" ? "#871322" : name === "Outside Clothes" ? "#568fc0" :
     name === "White N Grey" ? "#aba7a5" : new Color(color).multiplyScalar(0.39).getStyle();
-  // Rows run up from the sole. The elongated toe tapers into the ankle.
+  // Trace the outsole, welt, toe box, instep and rolled collar in that order.
+  // Each ring gives height, half width, heel, toe, then the two image rows
+  // at the heel and toe. The toe recedes sharply above the instep.
   const rows = [
-    [-0.361,0,0.05,0],[-0.36,0.082,0.054,0.131],[-0.348,0.091,0.057,0.144],
-    [-0.32,0.092,0.056,0.145],[-0.313,0.087,0.057,0.14],[-0.29,0.086,0.054,0.136],
-    [-0.271,0.081,0.047,0.126],[-0.26,0.076,0.022,0.101],[-0.237,0.071,0.005,0.082],
-    [-0.205,0.07,0,0.076],[-0.176,0.074,0,0.076],[-0.172,0.054,0,0.055],[-0.21,0.041,0,0.041],
+    [-0.377,0,0.08,0.08,180,240],
+    [-0.377,0.084,-0.072,0.239,183,239],
+    [-0.370,0.089,-0.076,0.244,180,232],
+    [-0.348,0.09,-0.076,0.245,166,221],
+    [-0.340,0.089,-0.075,0.242,158,212],
+    [-0.336,0.084,-0.07,0.235,156,206],
+    [-0.320,0.083,-0.069,0.234,147,194],
+    [-0.298,0.081,-0.067,0.225,130,178],
+    [-0.283,0.078,-0.065,0.207,119,164],
+    [-0.274,0.075,-0.064,0.176,112,154],
+    [-0.266,0.071,-0.063,0.135,105,143],
+    [-0.252,0.067,-0.063,0.105,97,131],
+    [-0.230,0.064,-0.064,0.084,84,110],
+    [-0.196,0.063,-0.065,0.070,67,84],
+    [-0.164,0.067,-0.068,0.073,51,61],
+    [-0.148,0.072,-0.072,0.078,40,48],
+    [-0.144,0.065,-0.065,0.070,39,48],
+    [-0.153,0.057,-0.057,0.060,46,54],
+    [-0.206,0.049,-0.049,0.051,64,84],
   ];
-  const project: UV = (x,y,z) => {
-    const height = (y+0.36)/0.19;
-    const toe = (z+0.087)/0.29;
-    const along = 0.05 + toe*0.89 + side*x*0.65;
-    const px = lights ? (side<0 ? 297-265*along : 376+265*along) : (side<0 ? 277-240*along : 345+240*along);
-    const py = (lights ? 203 : 196) + 55*toe - height*(lights ? 171 : 184);
-    return [px/(lights ? 690 : 630),py/300];
-  };
-  function section(start: number, end: number, tint: string) {
-    loft(tint,end-start+1,(j,x,z) => {
-      const [y,w,center,length] = rows[j+start];
-      return [x*w,y,center+z*length];
-    },project);
+  const round = (n: number, power: number) => Math.sign(n)*Math.abs(n)**power;
+  const arch = (z: number) => 0.016*Math.exp(-(((z-0.054)/0.037)**2));
+  function profile(j:number, x:number, z:number): Point {
+    const [height,width,heel,toe] = rows[j];
+    const foot = 1-MathUtils.smoothstep(j,8,13);
+    const v = (1+round(z,1-0.30*foot))/2;
+    const depth = MathUtils.lerp(heel,toe,v);
+    const taper = 1-foot*(0.19*(1-v) + 0.09*Math.exp(-(((depth-0.05)/0.045)**2)));
+    const across = width*round(x,1-0.34*foot)*taper;
+    const cuff = MathUtils.smoothstep(j,12,15);
+    const rise = foot*(arch(depth) + 0.015*MathUtils.smoothstep(depth,0.18,0.245));
+    const y = height + rise + cuff*(0.009*z*z - 0.006*z + (lights ? -0.041 : 0));
+    return [across,y,depth];
   }
-  section(0,3,sole);
-  section(3,12,color);
-  for (let i=0;i<6;i++) box(sole,[0,-0.362,-0.05+i*0.04],[i===0||i===5 ? 0.095 : 0.134,0.014,0.023]);
-  if (!lights) for (const s of [-1,1]) {
-    rod(ink,[s*0.041,-0.18,0.062],[s*0.045,-0.256,0.106],0.007);
-    for (let j=0;j<4;j++) {
-      const y=-0.19-j*0.018, z=0.069+j*0.01;
-      rod(dark ? ink : "#e8ddc7",[s*0.037,y,z],[-s*0.037,y-0.015,z+0.01],lights ? 0.013 : 0.004);
+  function section(start: number, end: number, tint: string) {
+    // Anchor each row to the painted heel and toe, including the raised arch.
+    loft(tint,end-start+1,(j,x,z) => profile(j+start,x,z),(x,_y,z,row) => {
+      const [,,heel,toe,backRow,frontRow] = rows[start+row];
+      const v = toe === heel ? 0.5 : MathUtils.clamp((z-heel)/(toe-heel),0,1);
+      const along = MathUtils.clamp((z+0.076)/0.321 + side*x*0.72,0,1);
+      const px = lights ? (side<0 ? 286-239*along : 391+241*along)
+        : (side<0 ? 260-220*along : 348+222*along);
+      const py = MathUtils.lerp(backRow,frontRow,v) + (lights ? 13 : 0);
+      return [px/(lights ? 690 : 630),py/300];
+    });
+  }
+  section(0,4,sole);
+  section(4,16,color);
+  loft(ink,3,(j,x,z) => profile(j+16,x,z));
+  // Separate heel and forefoot lugs leave a notch beneath the arch.
+  if (!lights) for (const [z,w] of [[-0.046,0.092],[-0.009,0.116],[0.027,0.112],
+    [0.091,0.129],[0.128,0.143],[0.165,0.14],[0.2,0.114],[0.226,0.074]]) {
+    box(sole,[0,-0.382+arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245),z],[w,0.021,0.026]);
+  }
+  function cord(tint:string, radius:number, points:Point[]) {
+    add(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),12,radius,6),tint);
+  }
+  if (lights) {
+    for (const [y,z] of [[-0.216,0.081],[-0.256,0.119]]) {
+      cord("#ddd8c4",0.014,[[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]]);
+    }
+  } else {
+    const lace = dark ? "#49404a" : ink;
+    // Sit the eyelets on the actual instep and bow the laces over its center.
+    const eyelets = [14,13,12,11,10,9].map(row => profile(row,0.49,Math.sqrt(1-0.49**2)));
+    for (const s of [-1,1]) {
+      for (const [x,y,z] of eyelets) ball(ink,[s*x,y,z],[0.0055,0.0055,0.0055]);
+      for (let i=0;i<eyelets.length-1;i++) {
+        const [x,y,z] = eyelets[i], [nx,ny,nz] = eyelets[i+1];
+        const middle = (rows[14-i][3]+rows[13-i][3])/2;
+        cord(lace,0.0033,[[s*x,y,z],[0,(y+ny)/2+0.005,middle+0.004+s*0.002],
+          [-s*nx,ny,nz]]);
+      }
     }
   }
-  box(ink,[0,-0.183,-0.076],[0.023,0.047,0.009]);
   if (name==="All Hallows Eve") {
     rod(ink,[side*0.05,-0.18,0.026],[side*0.095,-0.234,0.055],0.004);
     box("#91caed",[side*0.093,-0.242,0.055],[0.053,0.025,0.006],side*0.4);

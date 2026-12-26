@@ -188,7 +188,11 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
     }
     const leg = pants.leg(s);
     const boot = gear.boot(s);
-    boot.scale.x = 1.13;
+    const bootScale = 0.855;
+    boot.scale.setScalar(bootScale);
+    boot.position.y = (bootScale - 1) * (shoe === "Light Ups" ? 0.377 : 0.3925);
+    // Turn the toes outward independently of the pant legs.
+    boot.rotation.y = s * 0.48;
     leg.add(boot);
     leg.position.set(s * 0.092, 0.41, 0);
     leg.rotation.y = s * 0.38;
