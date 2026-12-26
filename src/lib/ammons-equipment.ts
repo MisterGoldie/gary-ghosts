@@ -136,11 +136,12 @@ export function createPants(name: string | undefined, color: string) {
   return { material, url, leg };
 }
 
-function boot(side: number, name: string, color: string, material: MeshPhongMaterial) {
+function boot(side: number, name: string, color: string, material: MeshPhongMaterial, tread?: MeshPhongMaterial) {
   const { add, ball, box, rod, loft, mesh } = builder();
   const lights = name === "Light Ups";
+  const outside = name === "Outside Clothes";
   const dark = name === "Bred" || name === "Army";
-  const sole = lights ? "#87ffee" : name === "Bred" ? "#871322" : name === "Outside Clothes" ? "#568fc0" :
+  const sole = lights ? "#87ffee" : name === "Bred" ? "#871322" : outside ? "#ad6047" :
     name === "White N Grey" ? "#aba7a5" : new Color(color).multiplyScalar(0.39).getStyle();
   // Trace the outsole, welt, toe box, instep and rolled collar in that order.
   // Each ring gives height, half width, heel, toe, then the two image rows
@@ -166,6 +167,16 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     [-0.153,0.057,-0.057,0.060,46,54],
     [-0.206,0.049,-0.049,0.051,64,84],
   ];
+  if (outside) {
+    // Wider forefoot, low rounded toe and a longer slope up into the high shaft.
+    rows[6] = [-0.323,0.085,-0.069,0.238];
+    rows[7] = [-0.307,0.084,-0.068,0.229];
+    rows[8] = [-0.295,0.082,-0.066,0.205];
+    rows[9] = [-0.287,0.079,-0.065,0.171];
+    rows[10] = [-0.274,0.075,-0.064,0.137];
+    rows[11] = [-0.254,0.071,-0.064,0.109];
+    rows[12] = [-0.23,0.068,-0.064,0.087];
+  }
   const round = (n: number, power: number) => Math.sign(n)*Math.abs(n)**power;
   const arch = (z: number) => 0.016*Math.exp(-(((z-0.054)/0.037)**2));
   function profile(j:number, x:number, z:number): Point {
@@ -174,13 +185,25 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     const v = (1+round(z,1-0.30*foot))/2;
     const depth = MathUtils.lerp(heel,toe,v);
     const taper = 1-foot*(0.19*(1-v) + 0.09*Math.exp(-(((depth-0.05)/0.045)**2)));
-    const across = width*round(x,1-0.34*foot)*taper;
+    const across = width*round(x,1-(outside ? 0.25 : 0.34)*foot)*taper;
     const cuff = MathUtils.smoothstep(j,12,15);
     const rise = foot*(arch(depth) + 0.015*MathUtils.smoothstep(depth,0.18,0.245));
     const y = height + rise + cuff*(0.009*z*z - 0.006*z + (lights ? -0.041 : 0));
     return [across,y,depth];
   }
   function section(start: number, end: number, tint: string) {
+    if (outside) {
+      // Keep the stitching aligned across the upper and the sole as the toe lifts.
+      const levels = [639,632,599,530,500,480,437,392,348,314,282,242,195,127,65,28,16];
+      loft(tint,end-start+1,(j,x,z)=>profile(j+start,x,z),(x,_y,z,row)=>{
+        const u = MathUtils.clamp((z+0.076)/0.321,0.004,0.996);
+        const v = levels[start+row];
+        // The cream medial wedge extends lower than the blue lateral insert.
+        const medial = MathUtils.smoothstep(-side*x,0,0.04);
+        return [u,(v - medial*Math.max(0,v-500)*0.64)/640];
+      },64);
+      return;
+    }
     // Anchor each row to the painted heel and toe, including the raised arch.
     loft(tint,end-start+1,(j,x,z) => profile(j+start,x,z),(x,_y,z,row) => {
       const [,,heel,toe,backRow,frontRow] = rows[start+row];
@@ -192,11 +215,20 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       return [px/(lights ? 690 : 630),py/300];
     });
   }
-  section(0,4,sole);
-  section(4,16,color);
+  section(tread ? 1 : 0,4,sole);
+  section(4,outside ? 14 : 16,color);
+  if (outside) {
+    loft("#62b1de",3,(i,x,z)=>profile(14+i,x,z));
+    // Soft padded tongue sits just above the collar, behind the crossed cords.
+    ball("#efb89e",[0,-0.169,0.071],[0.045,0.038,0.016]);
+    for (const s of [-1,1]) {
+      const [x,y,z] = profile(14,s*0.49,Math.sqrt(1-0.49**2));
+      ball("#36b77d",[x,y,z+0.006],[0.015,0.009,0.005]);
+    }
+  }
   loft(ink,3,(j,x,z) => profile(j+16,x,z));
   // Separate heel and forefoot lugs leave a notch beneath the arch.
-  if (!lights) for (const [z,w] of [[-0.046,0.092],[-0.009,0.116],[0.027,0.112],
+  if (!lights && !tread) for (const [z,w] of [[-0.046,0.092],[-0.009,0.116],[0.027,0.112],
     [0.091,0.129],[0.128,0.143],[0.165,0.14],[0.2,0.114],[0.226,0.074]]) {
     box(sole,[0,-0.382+arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245),z],[w,0.021,0.026]);
   }
@@ -208,15 +240,18 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       cord("#ddd8c4",0.014,[[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]]);
     }
   } else {
-    const lace = dark ? "#49404a" : ink;
+    const lace = outside ? "#ffd0c3" : dark ? "#49404a" : ink;
     // Sit the eyelets on the actual instep and bow the laces over its center.
     const eyelets = [14,13,12,11,10,9].map(row => profile(row,0.49,Math.sqrt(1-0.49**2)));
     for (const s of [-1,1]) {
-      for (const [x,y,z] of eyelets) ball(ink,[s*x,y,z],[0.0055,0.0055,0.0055]);
+      for (const [x,y,z] of eyelets) ball(ink,[s*x,y,z+(outside ? 0.008 : 0)],[0.0055,0.0055,0.0055]);
       for (let i=0;i<eyelets.length-1;i++) {
         const [x,y,z] = eyelets[i], [nx,ny,nz] = eyelets[i+1];
         const middle = (rows[14-i][3]+rows[13-i][3])/2;
-        cord(lace,0.0033,[[s*x,y,z],[0,(y+ny)/2+0.005,middle+0.004+s*0.002],
+        if (outside) {
+          cord(lace,0.0047,[[s*x,y,z+0.01],[0,(y+ny)/2+0.008,middle+0.012+s*0.004],
+            [-s*nx,ny,nz+0.01]]);
+        } else cord(lace,0.0033,[[s*x,y,z],[0,(y+ny)/2+0.005,middle+0.004+s*0.002],
           [-s*nx,ny,nz]]);
       }
     }
@@ -225,7 +260,36 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     rod(ink,[side*0.05,-0.18,0.026],[side*0.095,-0.234,0.055],0.004);
     box("#91caed",[side*0.093,-0.242,0.055],[0.053,0.025,0.006],side*0.4);
   }
-  return mesh(material);
+  const shoe = mesh(material);
+  if (tread) {
+    const underside = builder();
+    // Inset the photo's white perimeter. Each station runs from outer to inner
+    // rubber in the 1250 x 487 reference, narrowing at the instep.
+    const edges = [
+      [32,251,270],[75,193,344],[142,142,401],[236,111,437],[388,111,426],
+      [515,132,383],[604,113,377],[730,76,414],[844,39,441],[988,50,418],
+      [1100,108,380],[1160,151,345],[1202,208,305],[1216,246,270],
+    ];
+    // Concentric rings close the exact same 64-point welt as the upper.
+    underside.loft("#c77551",19,(i,x,z)=>{
+      const [edgeX,,edgeZ] = profile(1,x,z);
+      const r = i===18 ? 1 : i/17*0.967;
+      const depth = MathUtils.lerp(0.0835,edgeZ,r);
+      const lift = arch(depth)+0.015*MathUtils.smoothstep(depth,0.18,0.245);
+      return [edgeX*r,(i===18 ? -0.377 : i===17 ? -0.390 : -0.3925)+lift,depth];
+    },(x,_y,z)=>{
+      const t = MathUtils.clamp((z+0.072)/0.311,0,1);
+      const px = 32+1184*t;
+      const j = Math.max(1,edges.findIndex(e=>e[0]>=px));
+      const a=edges[j-1], b=edges[j], f=(px-a[0])/(b[0]-a[0]);
+      const limit = Math.sqrt(Math.max(0,1-Math.abs(2*t-1)**(2/0.7)));
+      const width = Math.max(0.001,profile(1,limit,round(2*t-1,1/0.7))[0]);
+      const across = MathUtils.clamp(0.5-side*x/(2*width),0,1);
+      return [px/1250,MathUtils.lerp(MathUtils.lerp(a[1],b[1],f),MathUtils.lerp(a[2],b[2],f),across)/487];
+    },64);
+    shoe.add(underside.mesh(tread));
+  }
+  return shoe;
 }
 
 // Local units follow the illustration. +Y points up the deck and +Z faces
@@ -638,7 +702,10 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
 
 export function createEquipment(shoe: string, color: string, back?: string) {
   const footwear = paint(0.65);
-  const layers = [{ material: footwear, url: "/ghost-shoes/"+slug(shoe)+".webp" }];
+  const layers = [{ material: footwear, url: shoe === "Outside Clothes"
+    ? "/ghost-shoes/outside-clothes-boot.svg" : "/ghost-shoes/"+slug(shoe)+".webp" }];
+  const tread = shoe === "Outside Clothes" ? paint(0.35) : undefined;
+  if (tread) layers.push({ material: tread, url: "/ghost-shoes/outside-clothes-tread.webp" });
   const group = new Group();
   if (back) {
     const material = paint();
@@ -657,5 +724,5 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       group.add(guitar(material,rear));
     } else group.add(backItem(back, material));
   }
-  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear) };
+  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear,tread) };
 }

@@ -1,0 +1,44 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640">
+  <defs>
+    <pattern id="knit" width="14" height="10" patternUnits="userSpaceOnUse">
+      <rect width="14" height="10" fill="#61b6e1"/>
+      <path d="M0 1l7 5 7-5" stroke="#3175a6" stroke-width="3" fill="none"/>
+      <path d="M0 5l7 5 7-5" stroke="#97d7ee" stroke-width="2" fill="none"/>
+    </pattern>
+    <pattern id="perfs" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="3" fill="#6d4643"/>
+    </pattern>
+    <path id="badge" d="M362 383L478 251 526 267 515 378 602 281 646 300 522 439 475 422 485 310 403 399Z"/>
+    <path id="toe" d="M765 510Q807 430 909 420T1080 368L1205 306V510Z"/>
+    <path id="heel" d="M-8 200Q81 250 166 347L333 495H-8Z"/>
+  </defs>
+  <rect width="1200" height="640" fill="#de9d7f"/>
+  <g stroke="#35242b" stroke-width="5" stroke-linejoin="round">
+    <path fill="url(#knit)" d="M0 0H1200V340L777 300 427 114Q250 183 0 126Z"/>
+    <path fill="#c47e77" d="M-5 131Q156 146 355 91L542 42 646 225 403 255 28 293Z"/>
+    <path fill="url(#perfs)" d="M38 145L414 93 456 211 27 257Z" stroke="none"/>
+    <path fill="url(#knit)" d="M177 210Q180 186 399 142Q434 138 411 176L356 215Q321 236 177 210ZM152 298Q161 276 315 271Q355 269 324 307L284 333Q253 354 152 298ZM548 441L616 370Q627 357 643 372L752 449Q749 470 564 460Z"/>
+    <path fill="#ebb294" d="M316 121Q346 75 414 40L507 6 711 210 908 311 834 360 660 310 486 201Q298 174 316 121Z"/>
+    <path fill="#31ba80" d="M365 128Q419 74 502 88L472 121 388 143Z"/>
+    <circle cx="402" cy="119" r="9" fill="#28232c"/>
+    <path fill="#bd7c77" d="M669 331Q752 271 886 314L1203 245V441L944 438Q707 435 669 331Z"/>
+    <path fill="url(#knit)" d="M690 352Q705 300 791 320Q855 327 931 410Q734 432 690 352ZM827 291L1076 218 1190 301Q1090 395 947 348ZM963 377L1041 378 981 401Z"/>
+    <use href="#heel" fill="#e9bb9f"/>
+    <path fill="#29bb78" d="M-5 437L237 473 136 500H-5Z"/>
+    <path fill="#32b979" d="M65 299L173 403 61 330Z" stroke="none"/>
+    <use href="#toe" fill="#f2c9af"/>
+    <use href="#badge" fill="#6ac9e4" stroke-width="32"/>
+    <use href="#badge" fill="#6ac9e4" stroke="#f9d7b5" stroke-width="23"/>
+    <g fill="none" stroke="#784e43" stroke-dasharray="8 7" stroke-width="3">
+      <use href="#badge"/>
+      <use href="#toe" transform="translate(16 7)"/>
+      <use href="#heel" transform="translate(-16 4)"/>
+      <path d="M219 353Q469 477 780 481M340 135Q367 176 486 188L647 284M698 376Q754 430 908 422"/>
+    </g>
+    <path fill="#f4e3cb" d="M-5 488Q420 476 650 495T1205 482V650H-5Z"/>
+    <path fill="#935841" d="M-8 477Q257 461 425 527L764 640H-8Z"/>
+    <path fill="#387fc0" d="M447 540Q612 568 813 554T1190 521L1206 572 1120 619 697 634Z"/>
+    <path fill="#b36c50" d="M-5 602Q114 541 234 610Q361 562 509 610L1205 590V650H-5Z"/>
+    <path fill="#4d9dcc" d="M183 514Q302 483 412 534Z"/>
+  </g>
+</svg>
