@@ -131,7 +131,7 @@ function cord(material: Material) {
   return { mesh, bend };
 }
 
-export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: Object3D, material: Material) {
+export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: Object3D, material: Material, pinch: Vector3) {
   addPetSpots(material);
   const pet = new Mesh(sheet(), material);
   pet.name = "Pet Ghost";
@@ -148,7 +148,7 @@ export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: 
     arm.updateMatrix();
     body.updateMatrix();
     pet.updateMatrix();
-    grip.set(0.009, -0.331, 0.014).applyMatrix4(arm.matrix).applyMatrix4(body.matrix);
+    grip.copy(pinch).applyMatrix4(arm.matrix).applyMatrix4(body.matrix);
     hem.set(-0.021, -0.1, 0).applyMatrix4(pet.matrix);
     leash.bend(grip, hem);
   };

@@ -37,23 +37,24 @@ test("V2 boxing gloves replace both hands and keep the wristwatch on the moving 
   }
 });
 
-test("standard hands have short, crooked fingers and a broad irregular palm", () => {
+test("standard hands follow the two different finger fans in the front artwork", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const avatar = createPlayerGhost(146);
   for (const name of ["Left hand", "Right hand"]) {
     const hand = avatar.group.getObjectByName(name);
     assert.ok(hand instanceof THREE.Mesh);
-    hand.geometry.computeBoundingBox();
-    assert.ok(hand.geometry.boundingBox.min.y > -0.47);
-    assert.ok(hand.geometry.boundingBox.min.y < -0.43);
-    assert.ok(hand.geometry.boundingBox.min.x < -0.08);
-    assert.ok(hand.geometry.boundingBox.max.x > 0.08);
-    const { position } = hand.geometry.attributes;
-    const palmBand = [];
-    for (let i = 0; i < position.count; i++) {
-      if (position.getY(i) > -0.356 && position.getY(i) < -0.342) palmBand.push(position.getX(i));
+    hand.updateWorldMatrix(true, false);
+    const { position, normal } = hand.geometry.attributes;
+    assert.ok(position.array.every(Number.isFinite) && normal.array.every(Number.isFinite));
+    const center = hand.localToWorld(new THREE.Vector3(0,-0.314,0));
+    // Test the spread in the visible pose, after sleeve rotation and body scaling.
+    const tips = name === "Left hand"
+      ? [[-0.078,0],[-0.06,-0.092],[-0.004,-0.127],[0.05,-0.108],[0.073,-0.051]]
+      : [[0.08,0.055],[0.102,-0.036],[0.07,-0.079],[0.037,-0.085],[-0.005,-0.085]];
+    for (const [x,y] of tips) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(center.x+x,center.y+y,1),new THREE.Vector3(0,0,-1));
+      assert.ok(ray.intersectObject(hand,false).length, name + " fingertip " + x + "," + y);
     }
-    assert.ok(Math.max(...palmBand) - Math.min(...palmBand) > 0.065);
   }
   avatar.dispose();
 });
