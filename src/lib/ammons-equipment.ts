@@ -331,6 +331,20 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     loft("#fff1cc",2,(i,x,z)=>profile(15+i,x,z));
   }
   const shoe = mesh(material);
+  // Lower the whole cuff together, blending through the shaft above the instep.
+  // Work on the merged mesh so the laces, tongue and heel tab stay attached.
+  const { position, normal } = shoe.geometry.attributes;
+  const drop = lights ? 0.015 : 0.02;
+  const shaft = lights ? 0.078 : 0.1;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y <= -0.25) continue;
+    const t = Math.min(1, (y + 0.25) / shaft);
+    position.setY(i, y - drop * t * t * (3 - 2*t));
+    // Inverse slope preserves the smooth normals on the curved leather.
+    normal.setY(i, normal.getY(i) / (1 - 6*t*(1-t)*drop/shaft));
+  }
+  shoe.geometry.normalizeNormals();
   if (tread) {
     const underside = builder();
     // Inset the photo's white perimeter. Each station runs from outer to inner
