@@ -1211,6 +1211,22 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
   avatar.dispose();
 });
 
+test("Dumbo ears show the correct artwork and left/right orientation from either side", () => {
+  const { createHeadwear } = require("../src/lib/ammons-headwear.ts");
+  const { group, layers } = createHeadwear({ "Head Item": "Dumbo Ears" });
+  for (const side of [1, -1]) {
+    const url = side === 1 ? "/ghost-heads/dumbo-ears.webp" : "/ghost-heads/dumbo-ears-back.webp";
+    const material = layers.find(layer => layer.url === url).material;
+    const u = [-0.25, -0.22, 0.22, 0.25].map(x => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(side * x, 0.99, side), new THREE.Vector3(0, 0, -side));
+      const [hit] = ray.intersectObject(group);
+      assert.equal(hit.object.material, material);
+      return hit.uv.x;
+    });
+    assert.ok(u[0] < u[1] && u[1] < 0.5 && u[2] > 0.5 && u[2] < u[3]);
+  }
+});
+
 test("head items, headbands and antennae stack independently for every V2 combination", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
@@ -1222,6 +1238,7 @@ test("head items, headbands and antennae stack independently for every V2 combin
     combinations.add(names.join());
     const avatar = createPlayerGhost(ghost.id);
     const layers = avatar.layers.filter(layer => layer.url?.startsWith("/ghost-heads/"));
+    if (names.includes("Dumbo Ears")) names.push("Dumbo Ears Back");
     assert.deepEqual(layers.map(layer => layer.url).sort(),
       names.map(name => "/ghost-heads/" + name.toLowerCase().replaceAll(" ", "-") + ".webp").sort());
     avatar.update(atRoom("living"), 0, 0.03, false, 0.4);
@@ -1232,7 +1249,7 @@ test("head items, headbands and antennae stack independently for every V2 combin
     }
     avatar.dispose();
   }
-  assert.equal(files.size, 13);
+  assert.equal(files.size, 14);
 });
 
 test("transparent Santa Hat texture pixels do not reveal the red base material", () => {

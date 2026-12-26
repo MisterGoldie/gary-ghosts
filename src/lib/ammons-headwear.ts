@@ -74,8 +74,8 @@ export function createHeadwear(look: Record<string, string>) {
   // Trace horizontal sections of each cropped layer in source pixels.
   // The fourth value supplies depth independently of the illustrated width.
   function volume(mat: MeshPhongMaterial, width: number, height: number, origin: Point, scale: number,
-    sections: Section[], ripple = 0) {
-    return add(surface(sections.length, 36, (j, t) => {
+    sections: Section[], ripple = 0, earBack?: [row: number, left: number, right: number][]) {
+    function sample(j: number, t: number, rear = false): Vertex {
       const [row, left, right, depth] = sections[j];
       const a = t * 2 * pi + pi;
       const fold = 1 + ripple * (Math.sin(7 * a + j * 0.7) + 0.55 * Math.cos(11 * a));
@@ -84,9 +84,20 @@ export function createHeadwear(look: Record<string, string>) {
       // Inset the profile UVs so the ink outline doesn't stretch into a
       // broad black stripe when looking straight across the character.
       const inset = 1 - 0.12 * Math.sin(a) ** 6;
-      return [(mid + dx * fold - origin[0]) * scale, origin[1] - row * scale,
-        origin[2] + depth * Math.cos(a) * scale * fold, (mid + dx * inset) / width, row / height];
-    }), mat);
+      const x = (mid + dx * fold - origin[0]) * scale;
+      const y = origin[1] - row * scale;
+      const z = origin[2] + depth * Math.cos(a) * scale * fold;
+      if (rear && earBack) {
+        // From behind, increasing model X runs left across the supplied artwork.
+        const [v, l, r] = earBack[j];
+        return [x, y, z, (l + r - (r - l) * Math.sin(a) * inset) / (2 * 640), v / 360];
+      }
+      return [x, y, z, (mid + dx * inset) / width, row / height];
+    }
+    if (!earBack) return add(surface(sections.length, 36, sample), mat);
+    add(surface(sections.length, 18, (j, t) => sample(j, 0.75 + t / 2, true)),
+      finish("#e98a94", "Dumbo Ears Back"));
+    return add(surface(sections.length, 18, (j, t) => sample(j, 0.25 + t / 2)), mat);
   }
 
   const head = look["Head Item"];
@@ -102,9 +113,13 @@ export function createHeadwear(look: Record<string, string>) {
     const ear = finish("#e98a94", head);
     const origin: Point = [305, 1.09, -0.005];
     volume(ear, 611, 342, origin, 0.00099, [
-      [26,53,53,0],[36,29,72,20],[64,7,102,31],[101,3,134,38],[127,8,141,42],[168,30,134,39],[209,48,122,29],[245,46,118,22],[282,35,103,27],[306,39,73,17],[315,51,51,0]]);
+      [26,53,53,0],[36,29,72,20],[64,7,102,31],[101,3,134,38],[127,8,141,42],[168,30,134,39],[209,48,122,29],[245,46,118,22],[282,35,103,27],[306,39,73,17],[315,51,51,0]],
+      0, [[35,581,581],[44,550,611],[72,522,626],[110,493,629],[134,483,623],[175,494,603],
+        [216,505,587],[253,508,584],[290,524,594],[312,546,592],[322,575,575]]);
     volume(ear, 611, 342, origin, 0.00099, [
-      [2,565,565,0],[18,524,592,20],[52,491,602,31],[97,460,605,38],[126,457,603,42],[160,472,590,39],[207,480,557,29],[245,484,542,22],[286,496,553,27],[309,501,560,17],[323,533,533,0]]);
+      [2,565,565,0],[18,524,592,20],[52,491,602,31],[97,460,605,38],[126,457,603,42],[160,472,590,39],[207,480,557,29],[245,484,542,22],[286,496,553,27],[309,501,560,17],[323,533,533,0]],
+      0, [[6,56,56],[22,23,95],[57,11,130],[103,5,159],[133,13,159],[168,28,148],
+        [217,56,138],[256,70,133],[298,59,122],[321,56,115],[338,81,81]]);
     const metal = finish("#493726");
     add(new TorusGeometry(0.019,0.006,8,22), metal,[0.229,0.775,0.008]).rotation.y = 0.56;
   }
