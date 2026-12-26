@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Quaternion, TubeGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, SphereGeometry, Vector2, Vector3,
+  ExtrudeGeometry, LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
@@ -313,18 +313,106 @@ function backItem(name: string, material: MeshPhongMaterial) {
     ball("#824c31",[0,0.638,-0.259],[0.053,0.057,0.038]);
     ball(brass,[0,0.638,-0.298],[0.021,0.021,0.007]);
   }
-  if (name==="Guitar") {
-    profile("#ac3d38",-0.247,[[1070,1095,1095,0],[1106,1042,1153,0.018],[1140,1032,1358,0.041],
-      [1210,1048,1470,0.045],[1300,1011,1522,0.048],[1390,1134,1512,0.048],[1490,1190,1452,0.04],
-      [1580,1248,1382,0.025],[1610,1311,1311,0]]);
-    rod("#654126",pos(566,463,-0.255),pos(1315,1330,-0.255),0.051,art);
-    profile("#bc813b",-0.257,[[384,558,558,0],[413,521,572,0.018],[500,526,630,0.023],
-      [583,552,644,0.025],[623,583,660,0.019],[640,627,627,0]]);
-    for(let i=0;i<6;i++) ball(steel,pos(495+i*10,447+i*31,-0.26),[0.013,0.013,0.016],art);
-    for(let i=0;i<15;i++) rod(steel,pos(638+i*36,612+i*42,-0.282),pos(676+i*36,570+i*42,-0.282),0.003);
-    for(let i=-2;i<=2;i++) rod("#eed49c",pos(581+i*8,502,-0.295),pos(1321+i*8,1350,-0.295),0.0016);
-  }
   return mesh(material);
+}
+
+function guitar(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
+  const face = builder(), back = builder();
+  const frontUV: UV = (x,y) => [(x-200)/1500,(-y-300)/1400];
+  const rearUV: UV = (x,y) => [1-x/2000,-y/2000];
+  // Work in the generator frame, with up along positive Y. Each carved
+  // piece has two independent painted caps and a continuous bevelled rim.
+  function carve(shape: Shape, color: string, depth: number, bevel: number, reverse = rearUV) {
+    const solid = new ExtrudeGeometry(shape, {
+      depth, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 12,
+    }).translate(0,0,-depth/2);
+    const { position, normal } = solid.attributes;
+    const caps = [[],[]] as number[][];
+    for (let i=0; i<position.count; i+=3) {
+      const cap = caps[position.getZ(i)+position.getZ(i+1)+position.getZ(i+2)<0 ? 1 : 0];
+      cap.push(i,i+1,i+2);
+    }
+    for (const side of [0,1]) {
+      const surface = new BufferGeometry();
+      surface.setAttribute("position",position);
+      surface.setAttribute("normal",normal);
+      surface.setIndex(caps[side]);
+      (side ? back : face).add(surface,color,side ? reverse : frontUV);
+      surface.dispose();
+    }
+    solid.dispose();
+  }
+
+  const body = new Shape();
+  body.moveTo(1050,-1092);
+  body.bezierCurveTo(1070,-1050,1162,-1148,1231,-1142);
+  body.bezierCurveTo(1296,-1137,1308,-1087,1342,-1097);
+  body.bezierCurveTo(1376,-1110,1319,-1191,1372,-1254);
+  body.bezierCurveTo(1470,-1302,1551,-1342,1511,-1450);
+  body.bezierCurveTo(1480,-1546,1351,-1630,1287,-1603);
+  body.bezierCurveTo(1188,-1572,1187,-1455,1142,-1400);
+  body.bezierCurveTo(1103,-1354,1037,-1363,1019,-1315);
+  body.bezierCurveTo(1002,-1274,1099,-1320,1111,-1254);
+  body.bezierCurveTo(1124,-1199,1025,-1131,1050,-1092);
+  carve(body,"#a73a35",58,7);
+
+  const neck = new Shape();
+  neck.moveTo(592,-613);
+  neck.lineTo(640,-575);
+  neck.lineTo(1196,-1200);
+  neck.lineTo(1123,-1260);
+  neck.closePath();
+  carve(neck,"#c28949",33,3);
+
+  const head = new Shape();
+  head.moveTo(598,-620);
+  head.bezierCurveTo(580,-610,568,-620,560,-595);
+  head.lineTo(503,-432);
+  head.bezierCurveTo(483,-371,577,-363,562,-431);
+  head.bezierCurveTo(551,-464,633,-491,635,-519);
+  head.quadraticCurveTo(630,-556,645,-580);
+  head.closePath();
+  // The reverse drawing angles the row of tuners toward the upper edge.
+  // Register it at the rounded tip, the nut and the first tuning post.
+  carve(head,"#ce934e",26,3,(x,y) => {
+    const dx=x-532, dy=-y-414;
+    return [(1530-0.86*dy-0.08*dx)/2000,(467+0.69*dx+0.36*dy)/2000];
+  });
+  for(let i=0;i<6;i++) {
+    const x=518+i*11, y=-437-i*29;
+    face.rod(steel,[x,y,0],[x-30,y-10,0],7);
+    face.ball("#899197",[x-32,y-10,0],[10,12,8],frontUV);
+    face.ball(brass,[x,y,17],[7,7,3],frontUV);
+  }
+
+  // Complete the neck hidden by the sheet in both source layers.
+  const at = (t:number, lateral:number, z:number):Point =>
+    [616+544*t+0.77*lateral,-594-636*t+0.64*lateral,z];
+  face.add(new ExtrudeGeometry(neck,{depth:3,bevelEnabled:false}).translate(0,0,17),
+    "#56402d",frontUV);
+  for(let i=0;i<21;i++) {
+    const t=i/22;
+    const half=30+15*t;
+    face.rod(steel,at(t,-half,21),at(t,half,21),2.5,frontUV);
+  }
+  for(let i=0;i<6;i++) {
+    const lane=i-2.5;
+    face.rod("#ebd8ad",at(0,lane*8,23),at(1,lane*12,23),1.4,frontUV);
+  }
+  back.rod("#663c24",at(0.16,0,-18),at(0.91,0,-18),8,rearUV);
+  back.box("#c4b18e",[1120,-1184,-38],[89,102,6],0.71);
+  for(const x of [-1,1]) for(const y of [-1,1]) {
+    back.ball(ink,[1120+x*25-y*26,-1184+x*21+y*30,-42],[4,4,2]);
+  }
+  const group = new Group();
+  group.name = "Guitar";
+  group.scale.set(0.00082,0.00065,0.00082);
+  group.position.set(-970*0.00082,1.127+280*0.00065,-0.265);
+  const strings = face.mesh(front), shell = back.mesh(rear);
+  strings.name = "Guitar front";
+  shell.name = "Guitar rear";
+  group.add(strings,shell);
+  return group;
 }
 
 function backpackArt() {
@@ -459,6 +547,10 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       const rear = backpackArt();
       layers.push({ material: rear, url: "/ghost-backs/backpack-back.webp" });
       group.add(backpack(material, rear));
+    } else if (back === "Guitar") {
+      const rear = paint();
+      layers.push({ material: rear, url: "/ghost-backs/guitar-back.webp" });
+      group.add(guitar(material,rear));
     } else group.add(backItem(back, material));
   }
   return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear) };
