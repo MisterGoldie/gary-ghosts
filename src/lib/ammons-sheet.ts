@@ -218,6 +218,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     // Project only onto the front of the curved sheet. The sleeve geometry
     // shares this material but its local height never reaches the face.
     shader.uniforms.eyeArt = eyeArt;
+    shader.uniforms.sketchSeed = { value: (id ?? 0) * 0.137 };
     Object.assign(shader.uniforms, eyeMotion.uniforms);
     shader.uniforms.mouthArt = mouthArt;
     if (drools) shader.uniforms.droolTime = droolTime;
@@ -227,6 +228,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       varying vec4 ink;
       varying vec3 clothPosition;
       uniform sampler2D eyeArt;
+      uniform float sketchSeed;
       uniform float eyeBlink[7];
       uniform float eyeRotation;
       uniform float eyeGlance;
@@ -272,6 +274,37 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
           }
         }
         return spots;
+      }
+      // Scatter short pen marks around the resting cloth so the pattern
+      // follows the folds without sliding as the ghost moves or turns.
+      float sketchMarks() {
+        bool sleeve = clothPosition.y < 0.2;
+        float columns = sleeve ? 6.0 : 13.0;
+        float angle = atan(clothPosition.x, clothPosition.z + 0.000001);
+        vec2 grid = vec2((angle / 6.2831853 + 0.5) * columns,
+                         clothPosition.y * (sleeve ? 12.0 : 9.0));
+        vec2 cell = floor(grid);
+        cell.x = mod(cell.x, columns);
+        cell += vec2(sketchSeed, sleeve ? 19.0 : 0.0);
+        float choice = sheetHash(cell);
+        float tilt = sheetHash(cell + 17.0) * 2.0 - 1.0;
+        float lengthScale = sheetHash(cell + 43.0);
+        vec2 p = fract(grid) - 0.5 - vec2(tilt, lengthScale - 0.5) * 0.12;
+        float along = p.y / (0.12 + 0.19 * lengthScale);
+        float taper = max(0.0, 1.0 - along * along);
+        float d = p.x + tilt * p.y * 0.58 + 0.016 * sin(4.0 * along + choice * 8.0);
+        float mark = pen(d, 0.021 * taper);
+        float pair = pen(d - 0.069 + p.y * 0.11, 0.015 * taper)
+                   * (1.0 - smoothstep(0.4, 0.8, abs(along + 0.2)));
+        mark = max(mark, pair * step(0.81, choice));
+        float fabric = smoothstep(0.01, 0.045, ink.z);
+        // Keep the front of the hood and the animated mouth clear.
+        float face = smoothstep(0.01, 0.09, clothPosition.z)
+                   * smoothstep(0.48, 0.62, clothPosition.y)
+                   * (1.0 - smoothstep(0.13, 0.18, abs(clothPosition.x)));
+        float top = 1.0 - smoothstep(1.03, 1.12, clothPosition.y);
+        return mark * step(0.57, choice) * fabric * top * (1.0 - face)
+             * (1.0 - smoothstep(0.30, 0.38, abs(p.x)));
       }
       float foldLines() {
         float h = ink.z;
@@ -329,7 +362,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       float rim = abs(dot(normal, normalize(vViewPosition)));
       outgoingLight *= mix(0.1, 1.0, smoothstep(0.035, 0.23, rim));
       if (!gl_FrontFacing) outgoingLight *= 0.22;
-      outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), foldLines());
+      outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), max(foldLines(), sketchMarks()));
       #include <opaque_fragment>
     `);
     applyInkOutline(shader, "wobble", 0.85);
