@@ -1586,26 +1586,29 @@ test("random items stack independently and match the original hand and boxing pa
   }
 });
 
-test("the balloon maps its full transparent-art silhouette onto the closed sphere", () => {
+test("the balloon projects the drawing onto one solid skin with a knot at the tether", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const avatar = createPlayerGhost(44);
   const balloon = avatar.layers.find(layer => layer.url === "/ghost-items/balloon.webp");
   assert.ok(balloon);
-  assert.equal(balloon.material.alphaTest, 0.35);
+  assert.equal(balloon.material.alphaTest, 0);
   const mesh = avatar.group.getObjectByName("Balloon");
   assert.ok(mesh);
   assert.equal(mesh.material, balloon.material);
-  const core = avatar.group.getObjectByName("Balloon Core");
-  assert.ok(core);
-  assert.ok(core.scale.x < mesh.scale.x && core.scale.x / mesh.scale.x > 0.97);
-  assert.ok(core.scale.y < mesh.scale.y && core.scale.y / mesh.scale.y > 0.97);
-  const { uv } = mesh.geometry.attributes;
-  const bounds = new THREE.Box2();
-  for (let i = 0; i < uv.count; i++) bounds.expandByPoint(new THREE.Vector2(uv.getX(i), uv.getY(i)));
-  assert.ok(Math.abs(bounds.min.x - 0.2) < 0.001);
-  assert.ok(Math.abs(bounds.max.x - 0.952) < 0.001);
-  assert.ok(Math.abs(bounds.min.y - 0.026) < 0.001);
-  assert.ok(Math.abs(bounds.max.y - 0.996) < 0.001);
+  assert.equal(avatar.group.getObjectByName("Balloon Core"), undefined);
+  const { uv, position } = mesh.geometry.attributes;
+  const widths = new Map();
+  for (let i = 0; i < uv.count; i++) {
+    const row = (1 - uv.getY(i)) * 310;
+    assert.ok(Math.abs(position.getY(i) * 1000 + row - 270) < 0.001);
+    assert.ok(Math.abs(position.getX(i) * 1000 + 167 - uv.getX(i) * 250) < 0.001);
+    const y = Math.round(row);
+    widths.set(y, Math.max(widths.get(y) || 0, Math.abs(position.getZ(i))));
+  }
+  assert.ok(widths.get(110) > 0.08 && widths.get(270) < 0.006);
+  assert.ok(widths.get(290) > widths.get(270));
+  const string = mesh.parent.children.find(child => child.geometry.type === "TubeGeometry");
+  assert.ok(mesh.position.equals(string.geometry.parameters.path.getPoint(1)));
   avatar.dispose();
 });
 

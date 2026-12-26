@@ -137,26 +137,43 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     string.setAttribute("color", new Float32BufferAttribute(new Float32Array(string.attributes.position.count * 3).fill(0.009), 3));
     const line = new Mesh(string, solid);
     tether.add(line);
-    const globe = new SphereGeometry(1, 32, 24);
+    // Rows of the 250 x 310 illustration, including the pinched neck and flared knot.
+    // Project the same artwork onto both halves of a single closed skin.
+    const profile = [
+      [14,143,143],[16,127,162],[21,113,176],[32,97,189],[50,77,203],
+      [70,65,214],[90,60,222],[110,57,226],[130,60,226],[150,62,224],
+      [170,67,221],[190,76,214],[210,88,206],[230,105,195],[245,125,184],
+      [259,146,176],[267,159,173],[270,162,172],[274,161,175],[281,156,184],
+      [290,151,194],[294,150,191],[297,149,176],[303,149,156],[305,150,150],
+    ];
+    const sides = 48;
+    const globe = new SphereGeometry(1, sides, profile.length - 1);
     const { position, uv } = globe.attributes;
     for (let i = 0; i < position.count; i++) {
-      const y = position.getY(i);
-      const sourceX = position.getX(i);
-      const x = sourceX * (1 + 0.12*y);
-      uv.setXY(i, 0.576 + 0.376*sourceX, 0.511 + 0.485*y);
-      position.setXYZ(i, x, y, position.getZ(i) * (1 + 0.12*y));
+      const [row, left, right] = profile[Math.floor(i / (sides + 1))];
+      const angle = (i % (sides + 1)) * 2 * Math.PI / sides;
+      const radius = (right - left) / 2;
+      const x = left + radius * (1 - Math.cos(angle));
+      const depth = radius * Math.sin(angle) * (row > 270 ? 0.42 : 1);
+      position.setXYZ(i, (x - 167) * 0.001, (270 - row) * 0.001, depth * 0.001);
+      uv.setXY(i, x / 250, 1 - row / 310);
     }
-    const coreMaterial = new MeshLambertMaterial({ color: "#c92320" });
-    materials.push(coreMaterial);
-    const core = new Mesh(globe.clone(), coreMaterial);
-    core.name = "Balloon Core";
-    core.scale.set(0.085, 0.109, 0.085);
-    core.position.set(0.14, 0.75, 0);
-    tether.add(core);
-    const balloon = new Mesh(globe, art("Balloon"));
+    globe.computeVertexNormals();
+    const latex = art("Balloon");
+    latex.alphaTest = 0;
+    latex.color.set("#c42d28");
+    latex.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+        #ifdef USE_MAP
+          vec4 paint = texture2D(map, vMapUv);
+          diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
+        #endif
+      `);
+      applyInkOutline(shader, "wobble", 0.55);
+    };
+    const balloon = new Mesh(globe, latex);
     balloon.name = "Balloon";
-    balloon.scale.set(0.087, 0.111, 0.087);
-    balloon.position.set(0.14, 0.75, 0);
+    balloon.position.copy(curve.getPoint(1));
     tether.add(balloon);
   }
   let chainTiltX = 0, chainTiltY = 0, chainTiltZ = 0;
