@@ -28,14 +28,23 @@ export function createEyeMotion(style = "") {
   let elapsed = 0;
   let glanceAt = delay();
   let direction = 1;
+  let spinSpeed = 0.65, targetSpeed = 0.65, changeSpeedAt = 0;
   function update(dt: number, reduced: boolean) {
     if (reduced) {
       blink.value.fill(0);
       rotation.value = glance.value = 0;
       return;
     }
-    elapsed += Math.min(dt, 0.1);
-    if (style === "Spiral") rotation.value = elapsed * 0.65;
+    const step = Math.min(dt, 0.1);
+    elapsed += step;
+    if (style === "Spiral") {
+      if (elapsed >= changeSpeedAt) {
+        targetSpeed = 0.4 + Math.random() * 1.8;
+        changeSpeedAt = elapsed + 1.5 + Math.random() * 3;
+      }
+      spinSpeed += (targetSpeed - spinSpeed) * (1 - Math.exp(-3 * step));
+      rotation.value = (rotation.value + spinSpeed * step) % (2 * Math.PI);
+    }
     if (style === "Googly") {
       const t = elapsed - glanceAt;
       glance.value = direction * Math.max(0, Math.min(1, t / 0.09, (0.55 - t) / 0.14));
@@ -87,7 +96,8 @@ export function createEyeMotion(style = "") {
       vec2 center = leftEye ? vec2(111.0,156.0) : vec2(265.0,151.0);
       vec2 radius = vec2(52.0,71.0);
       vec2 q = (eyePixel-center)/radius;
-      float a = eyeRotation * (leftEye ? 1.0 : -1.0);
+      // Sample backwards in y-down pixels so both drawings turn clockwise.
+      float a = -eyeRotation;
       vec2 spun = mat2(cos(a),sin(a),-sin(a),cos(a))*q;
       samplePixel = center + radius*spun;
     ` : style === "Googly" ? `
