@@ -182,7 +182,12 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       grip.add(prop);
       arm.add(grip);
     }
-    const leg = pants.leg(s);
+    const leg = new Group();
+    // Pivot the trouser leg at the ankle so the sole can stay level on the floor.
+    const trouser = pants.leg(s);
+    trouser.geometry.translate(0, 0.19, 0);
+    trouser.position.y = -0.19;
+    leg.add(trouser);
     const boot = gear.boot(s);
     const bootScale = 0.855;
     boot.scale.setScalar(bootScale);
@@ -194,7 +199,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     leg.rotation.y = s * 0.38;
     body.add(arm);
     group.add(leg);
-    return { arm, leg, s, grip: pose?.grip };
+    return { arm, leg, trouser, boot, s, grip: pose?.grip };
   });
   junior?.follow(limbs[1].arm);
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
@@ -238,9 +243,13 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         motion.initialized = true;
       } else if (travel > 0.0001) {
         motion.heading = Math.atan2(dx, dz);
-        motion.phase += travel * 7;
-        motion.stride = 1;
-      } else motion.stride = MathUtils.damp(motion.stride, 0, 10, dt);
+        // One footfall every 60 cm, independent of frame rate or direction.
+        motion.phase += travel * pi / 0.6;
+        motion.stride = MathUtils.damp(motion.stride, 1, 13, dt);
+      } else {
+        motion.stride = MathUtils.damp(motion.stride, 0, 12, dt);
+        if (motion.stride < 0.001) motion.stride = motion.phase = 0;
+      }
       last.set(pose.x, floor, pose.z);
       const previousFacing = motion.facing;
       const turning = motion.heading - motion.facing;
@@ -248,7 +257,9 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const facingStep = reset ? 0 : Math.atan2(
         Math.sin(motion.facing - previousFacing), Math.cos(motion.facing - previousFacing));
       group.rotation.y = motion.facing;
-      const swing = reduced ? 0 : Math.sin(motion.phase) * motion.stride;
+      const walking = reduced || gallery ? 0 : motion.stride;
+      const swing = Math.sin(motion.phase) * walking;
+      const passing = Math.cos(motion.phase);
       const clothPhase = reduced ? 0 : time * 0.85 + motion.phase * 0.45;
       sheet.mesh.morphTargetInfluences![0] = reduced ? 0 : Math.cos(clothPhase);
       sheet.mesh.morphTargetInfluences![1] = reduced ? 0 : Math.sin(clothPhase);
@@ -271,11 +282,18 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       }
       shade.visible = floorShadow && !onSteps;
       shade.material.opacity = 0.38 * opacity;
-      body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) + 0.023 * Math.abs(swing));
-      body.rotation.z = swing * 0.042;
-      for (const { arm, leg, s } of limbs) {
-        arm.rotation.x = swing * s * 0.39;
-        leg.rotation.x = -swing * s * 0.49;
+      body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) * (1-walking)
+        + 0.012 * passing * passing * walking);
+      body.rotation.z = passing * walking * 0.012;
+      for (const { arm, leg, trouser, boot, s } of limbs) {
+        // Only the advancing foot clears the floor. Ease into both contacts.
+        const lift = Math.max(0, s * passing) ** 2 * walking;
+        const reach = s * swing * (onSteps ? 0.085 : 0.205);
+        arm.rotation.x = swing * s * 0.29;
+        leg.position.set(s*0.092, 0.41 + lift * (onSteps ? 0.095 : 0.065), reach);
+        leg.rotation.set(0, s * 0.38 * (1-walking), 0);
+        boot.rotation.y = s * (0.48 - 0.36 * walking);
+        trouser.rotation.x = -Math.atan2(reach, 0.32);
       }
       let torsoTurn = facingStep;
       if (gallery) {
