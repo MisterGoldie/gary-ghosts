@@ -73,9 +73,9 @@ function builder() {
     add(geo.translate(center.x,center.y,center.z), color, uv);
   }
   function loft(color: string, rows: number, sample: (row: number, x: number, z: number) => Point,
-    uv?: (x:number,y:number,z:number,row:number) => [number,number]) {
+    uv?: (x:number,y:number,z:number,row:number) => [number,number], sides = 36, frontOnly = false) {
     const vertices: number[] = [], indices: number[] = [];
-    const sides = 36;
+
     for (let j=0; j<rows; j++) for (let i=0; i<sides; i++) {
       const a = 2*Math.PI*i/sides;
       vertices.push(...sample(j,Math.sin(a),Math.cos(a)));
@@ -87,7 +87,13 @@ function builder() {
     geo.setAttribute("position",new Float32BufferAttribute(vertices,3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    add(geo,color,uv && ((x,y,z,index) => uv(x,y,z,Math.floor(index/sides))));
+    if (frontOnly && uv) {
+      // Split the UV seam per triangle, including the coincident vertices at each tip.
+      add(geo.toNonIndexed(),color,(x,y,z,index) => {
+        const sector = Math.floor(index/6)%sides;
+        return sector>=sides/4 && sector<3*sides/4 ? [0,0] : uv(x,y,z,Math.floor(indices[index]/sides));
+      });
+    } else add(geo,color,uv && ((x,y,z,index) => uv(x,y,z,Math.floor(index/sides))));
   }
   return { add, box, ball, rod, loft, mesh: (mat: MeshPhongMaterial) => new Mesh(mergeGeometries(parts),mat) };
 }
@@ -320,33 +326,83 @@ function skateboard(front: MeshPhongMaterial, back: MeshPhongMaterial) {
 }
 
 function backItem(name: string, material: MeshPhongMaterial) {
-  const { box, ball, rod, loft, mesh } = builder();
+  const { add, ball, rod, loft, mesh } = builder();
   // Convert coordinates in the original generator frame into body space.
   const pos = (x: number, y: number, z: number): Point => [(x-970)*0.00082,1.127-(y-280)*0.00065,z];
   const art: UV = (x,y) => [(x/0.00082+770)/1500,((1.127-y)/0.00065-20)/1400];
-  ball(name==="Wings" ? "#d9ac54" : ink,[0,0.68,-0.196],[0.052,0.05,0.047]);
-  function profile(color: string, z: number, rows: number[][], bend=0) {
-    loft(color,rows.length,(i,x,d) => {
-      const [y,l,r,depth] = rows[rows.length-1-i];
-      const px = (l+r+(r-l)*x)/2;
-      return pos(px,y,z+d*depth+bend*Math.abs(px-970)/680);
-    },art);
-  }
   if (name==="Wings") {
-    const feather = "#edcf79";
-    profile(feather,-0.21,[[490,536,536,0],[516,445,630,0.044],[602,414,766,0.071],
-      [710,395,860,0.083],[870,393,892,0.078],[1000,382,747,0.06],[1130,370,671,0.046],
-      [1250,344,537,0.033],[1360,301,408,0.017],[1420,275,275,0]],-0.085);
-    profile(feather,-0.21,[[465,1310,1310,0],[510,1228,1370,0.041],[611,1115,1417,0.062],
-      [760,1025,1428,0.072],[898,1030,1436,0.065],[1060,1141,1463,0.05],[1210,1293,1509,0.03],
-      [1366,1465,1550,0.014],[1440,1600,1600,0]],-0.085);
-    for(const s of [-1,1]) {
-      rod("#be903f",[0,0.74,-0.204],[s*0.245,0.873,-0.239],0.063);
-      for(let j=0;j<7;j++) {
-        const x=s*(0.039+j*0.043);
-        ball("#fadc89",[x,0.702+0.04*Math.sin(j*0.56),-0.264-j*0.008],[0.043,0.071+j*0.008,0.025],art);
+    // Draw in the generator's frame, measuring outwards from the spine.
+    // Primaries sweep out to points. The two rows of coverts end in soft lobes.
+    for (const side of [-1,1]) {
+      const scale = side < 0 ? 1 : 0.91;
+      const depth = (x:number) => -0.216 - x*0.00012;
+      function feather(layer:number, order:number, tint:string,
+        root:number, top:number, bow:number, tip:number, bottom:number, width:number) {
+        const long = layer===0;
+        const steps = long ? 22 : 15;
+        const offset = layer*0.032 + order*0.004;
+        const surface = (t:number,u:number,d:number):Point => {
+          const a = 1-t;
+          const span = long ? Math.sqrt(t)*a*2.6 : Math.sqrt(t*a)*2;
+          const center = a*a*root + 2*a*t*bow + t*t*tip;
+          const x = scale*(center + span*(width*u + 2*Math.sin(13*t+order)));
+          const y = top + (bottom-top)*t + (side>0 ? 34*t-19 : 0);
+          return pos(970+side*x,y,depth(x)-offset + d*span*(long ? 0.018 : 0.024));
+        };
+        // Only the forward half samples the NFT. The back has its own relief and ink.
+        loft(tint,steps+1,(i,u,d)=>surface((1+Math.cos(Math.PI*i/steps))/2,side*u,d),
+          art,16,true);
+
+        // Taper the pen marks along the curved surface so they follow the feather in profile.
+        function stroke(from:number,to:number,u0:number,u1:number,size:number,color:string) {
+          const vertices:number[]=[], indices:number[]=[];
+          const count = Math.ceil((to-from)*steps)+2;
+          for (let i=0;i<=count;i++) {
+            const f=i/count, t=from+(to-from)*f;
+            const u=u0+(u1-u0)*f;
+            const [x,y,z]=surface(t,u,-Math.sqrt(1-u*u));
+            const w=size*(0.15+Math.sin(f*Math.PI))*0.00041;
+            vertices.push(x-w,y,z-0.0016,x+w,y,z-0.0016);
+            const k=2*i;
+            if (i) indices.push(k-2,k-1,k,k,k-1,k+1);
+          }
+          const line=new BufferGeometry();
+          line.setAttribute("position",new Float32BufferAttribute(vertices,3));
+          line.setIndex(indices);
+          line.computeVertexNormals();
+          add(line,color);
+        }
+        const variation = Math.sin(order*7.9+side+layer);
+        stroke(0.19,0.99,0.94,0.95,6,ink);
+        stroke(0.59+0.1*variation,0.99,-0.92,-0.95,5,ink);
+        stroke((long ? 0.38 : 0.22)+0.14*variation,0.87,0.13,-0.12,5,"#b78d42");
+        for (let i=0;i<2+variation;i++) {
+          const t=0.68+i*0.046;
+          stroke(t,t+0.105,0.76,0.42,2.4,ink);
+        }
       }
+
+      feather(0,0,"#f7df88",425,507,445,692,1418,110);
+      feather(0,1,"#edce75",378,543,401,604,1380,108);
+      feather(0,2,"#f9e28c",326,575,341,524,1321,105);
+      feather(0,3,"#f1d47b",264,621,278,436,1244,102);
+      feather(0,4,"#ffe797",184,672,230,351,1150,99);
+      feather(0,5,"#e9cb70",86,726,146,258,1060,94);
+      feather(1,0,"#f2d37b",424,501,555,505,947,77);
+      feather(1,1,"#ffe693",405,519,465,436,988,82);
+      feather(1,2,"#f5d981",360,545,377,354,1008,82);
+      feather(1,3,"#ffe693",303,582,284,271,1002,81);
+      feather(1,4,"#f1d17a",221,641,198,184,982,79);
+      feather(1,5,"#fae18b",146,698,100,99,948,77);
+      feather(2,0,"#ffe899",414,488,508,459,768,93);
+      feather(2,1,"#f9df89",401,503,397,374,819,102);
+      feather(2,2,"#ffe899",350,532,295,287,847,93);
+      feather(2,3,"#f8dc81",277,589,190,201,877,88);
+      feather(2,4,"#ffe693",194,650,93,113,904,84);
+      feather(2,5,"#f5d77d",109,710,24,40,900,63);
     }
+  } else {
+    ball(ink,[0,0.68,-0.196],[0.052,0.05,0.047]);
   }
   if (name==="Swords") {
     for (const s of [-1,1]) {
