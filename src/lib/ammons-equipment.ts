@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
-  Mesh, MeshPhongMaterial, SphereGeometry, Vector3,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
+  LatheGeometry, Mesh, MeshPhongMaterial, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
@@ -12,12 +12,23 @@ const slug = (value: string) => value.toLowerCase().replaceAll(" ", "-");
 
 // The generator paints only exposed parts. Use the artwork wherever it has
 // coverage, and the sculpt's own colors for surfaces hidden in the original.
-function paint(wobbleScale = 1) {
+function paint(wobbleScale = 1, gripTape = false) {
   const material = new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, specular: "#202020" });
+  if (gripTape) material.defines = { GRIP_TAPE: 1 };
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "")
       .replace("#include <color_fragment>", `
         #include <color_fragment>
+        #ifdef GRIP_TAPE
+          // Continue the worn grit across the missing middle of the rear layer.
+          vec2 p = vInkPosition.xy;
+          float dust = inkNoise(p * 0.018);
+          float grit = inkHash(floor(p * 0.46));
+          float middle = 1.0 - smoothstep(320.0, 420.0, abs(p.y));
+          float wear = middle * (1.0 - smoothstep(109.0, 115.0, abs(p.x)));
+          diffuseColor.rgb *= 1.0 + wear * (0.36 * (dust - 0.5) + 0.38 * (grit - 0.5));
+          diffuseColor.rgb += wear * smoothstep(0.94, 1.0, grit) * dust * vec3(0.18, 0.095, 0.04);
+        #endif
         #ifdef USE_MAP
           vec4 art = texture2D(map, vMapUv);
           if (vMapUv.x > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
@@ -77,7 +88,7 @@ function builder() {
     geo.computeVertexNormals();
     add(geo,color,uv);
   }
-  return { box, ball, rod, loft, mesh: (mat: MeshPhongMaterial) => new Mesh(mergeGeometries(parts),mat) };
+  return { add, box, ball, rod, loft, mesh: (mat: MeshPhongMaterial) => new Mesh(mergeGeometries(parts),mat) };
 }
 
 export function createPants(name: string | undefined, color: string) {
@@ -163,9 +174,105 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
   return mesh(material);
 }
 
-function backItem(name: string, material: MeshPhongMaterial, skateboardBackMaterial?: MeshPhongMaterial) {
+// Local units follow the illustration. +Y points up the deck and +Z faces
+// the ghost. The reference shows only the two ends of the grip tape.
+function skateboard(front: MeshPhongMaterial, back: MeshPhongMaterial) {
+  const { add, box, mesh } = builder();
+  const group = new Group();
+  group.name = "Skateboard";
+  group.position.set(0.011, 0.65, -0.28);
+  group.rotation.z = Math.atan2(0.65, 0.76);
+  group.scale.setScalar(0.00079);
+
+  const rows = [
+    [0, 121], [360, 121], [510, 120], [575, 119], [610, 116], [640, 110],
+    [663, 100], [683, 86], [699, 67], [710, 43], [716, 20], [718, 0],
+  ];
+  const outline = [...rows.slice(1).reverse().map(([y,w]) => [-y,w]), ...rows];
+  const kick = (y: number) => -38 * (Math.max(0, Math.abs(y)-535)/183) ** 2;
+  const wood = "#b78a5d";
+  const grip = new Color("#414042");
+  const edge = new Color(wood);
+  const columns = [-1,-0.94,-0.93,-0.5,0,0.5,0.93,0.94,1];
+  const frontUV: UV = (x,y) => [(783 + 0.76*x - 0.65*y)/1500, (728 - 0.65*x - 0.76*y)/1400];
+  function face(rear: boolean) {
+    const vertices: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = [];
+    const stride = columns.length;
+    outline.forEach(([y, width], row) => {
+      columns.forEach((fraction, col) => {
+        const x = width * fraction;
+        vertices.push(x, y, kick(y) + (rear ? -9 : 9));
+        if (rear) {
+          const rim = Math.abs(fraction) >= 0.94 || Math.abs(y) >= 710;
+          colors.push(...(rim ? edge : grip).toArray());
+          // The rear camera reverses X on the 2048px reference.
+          const dx = 0.76*x - 0.65*y, dy = 0.65*x + 0.76*y;
+          uv.push((1041 - dx*1.02)/2048, 1-(1054 - dy*1.02)/2048);
+        }
+        if (!row || !col) return;
+        const i = row*stride + col;
+        indices.push(i-stride-1, i-stride, i, i-stride-1, i, i-1);
+      });
+    });
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new Float32BufferAttribute(vertices,3));
+    if (rear) {
+      geo.setAttribute("uv", new Float32BufferAttribute(uv,2));
+      geo.setAttribute("color", new Float32BufferAttribute(colors,3));
+    }
+    geo.setIndex(rear ? indices.reverse() : indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const tape = new Mesh(face(true), back);
+  tape.name = "Skateboard Back Artwork";
+  group.add(tape);
+  const sides: number[] = [];
+  for (const side of [-1,1]) {
+    for (let i=1; i<outline.length; i++) {
+      const [a,wa] = outline[i-1], [b,wb] = outline[i];
+      const start = [side*wa,a,kick(a)], end = [side*wb,b,kick(b)];
+      for (const [x,y,z] of [start,end]) sides.push(x,y,z-9,x,y,z+9);
+    }
+  }
+  const wall = new BufferGeometry();
+  const triangles: number[] = [];
+  for (let i=0; i<sides.length/3; i+=4) triangles.push(i,i+1,i+2,i+2,i+1,i+3);
+  wall.setAttribute("position", new Float32BufferAttribute(sides,3));
+  wall.setIndex(triangles);
+  wall.computeVertexNormals();
+  const deck = builder();
+  deck.add(wall, wood);
+  deck.add(face(false), wood, frontUV);
+  const underside = deck.mesh(front);
+  underside.name = "Skateboard underside";
+  group.add(underside);
+
+  function cylinder(x: number, y: number, radius: number, length: number, color: string, uv?: UV) {
+    add(new CylinderGeometry(radius,radius,length,24).rotateZ(Math.PI/2).translate(x,y,65), color, uv);
+  }
+  const tire = [[0,-28],[30,-28],[37,-24],[40,-17],[40,17],[37,24],[30,28],[0,28]]
+    .map(([radius,offset]) => new Vector2(radius,offset));
+  for (const end of [-1,1]) {
+    const y = end*504;
+    box(ink,[0,y,14],[74,92,10],0,frontUV);
+    box(steel,[0,y,38],[38,43,46],0,frontUV);
+    cylinder(0,y,12,218,steel,frontUV);
+    for (const side of [-1,1]) {
+      const rubber = side===end ? "#61988b" : end>0 ? "#e4ac44" : "#efdcb4";
+      add(new LatheGeometry(tire,24).rotateZ(Math.PI/2).translate(side*119,y,65),rubber);
+      cylinder(side*148,y,15,5,ink);
+      cylinder(side*151,y,8,5,steel);
+    }
+  }
+  const hardware = mesh(front);
+  hardware.name = "Skateboard trucks and wheels";
+  group.add(hardware);
+  return group;
+}
+
+function backItem(name: string, material: MeshPhongMaterial) {
   const { box, ball, rod, loft, mesh } = builder();
-  let skateboardBack: Mesh | undefined;
   // Convert coordinates in the original generator frame into body space.
   const pos = (x: number, y: number, z: number): Point => [(x-970)*0.00082,1.127-(y-280)*0.00065,z];
   const art: UV = (x,y) => [(x/0.00082+770)/1500,((1.127-y)/0.00065-20)/1400];
@@ -217,42 +324,6 @@ function backItem(name: string, material: MeshPhongMaterial, skateboardBackMater
     for(let i=0;i<15;i++) rod(steel,pos(638+i*36,612+i*42,-0.282),pos(676+i*36,570+i*42,-0.282),0.003);
     for(let i=-2;i<=2;i++) rod("#eed49c",pos(581+i*8,502,-0.295),pos(1321+i*8,1350,-0.295),0.0016);
   }
-  if (name==="Skateboard") {
-    const deck = "#b37a3e";
-    const rows = [[458,597,597,0],[480,543,655,0.015],[565,499,739,0.027],[658,522,798,0.029],
-      [785,597,889,0.028],[1100,889,1162,0.028],[1340,1094,1399,0.028],[1462,1188,1468,0.035],
-      [1551,1259,1421,0.026],[1588,1340,1340,0]];
-    profile(deck,-0.248,rows);
-    if (skateboardBackMaterial) {
-      const across = 32, stride = across + 1;
-      const vertices: number[] = [], uvs: number[] = [], indices: number[] = [];
-      rows.forEach(([y,left,right,depth], row) => {
-        for (let column=0; column<=across; column++) {
-          const acrossDeck = 2*column/across-1;
-          const backCurve = -Math.sqrt(Math.max(0,1-acrossDeck*acrossDeck));
-          const x = (left+right+(right-left)*acrossDeck)/2;
-          const [px,py,pz] = pos(x,y,-0.248+depth*backCurve-0.0006);
-          vertices.push(px,py,pz);
-          uvs.push(column/across,1-row/(rows.length-1));
-          if (!row || column===across) continue;
-          const a = (row-1)*stride+column, b = row*stride+column;
-          indices.push(a,b,a+1,b,b+1,a+1);
-        }
-      });
-      const geometry = new BufferGeometry();
-      geometry.setAttribute("position",new Float32BufferAttribute(vertices,3));
-      geometry.setAttribute("uv",new Float32BufferAttribute(uvs,2));
-      geometry.setIndex(indices);
-      geometry.computeVertexNormals();
-      skateboardBack = new Mesh(geometry,skateboardBackMaterial);
-      skateboardBack.name = "Skateboard Back Artwork";
-    }
-    for(const [x,y] of [[651,656],[1321,1380]]) {
-      rod(steel,pos(x-92,y+68,-0.294),pos(x+92,y-68,-0.294),0.026,art);
-      for(const side of [-1,1]) ball(side===1 ? "#318877" : brass,pos(x+side*96,y-side*68,-0.296),[0.033,0.034,0.038],art);
-    }
-    for(const dy of [-0.046,0,0.046]) box("#6f3925",[0,0.65+dy,-0.278],[0.164,0.011,0.005],0.76);
-  }
   if (name==="Backpack") {
     box("#2c4485",[0,0.638,-0.236],[0.384,0.424,0.123]);
     box("#18204d",[0,0.63,-0.308],[0.216,0.282,0.035]);
@@ -273,11 +344,7 @@ function backItem(name: string, material: MeshPhongMaterial, skateboardBackMater
       rod(ink,hose,pos(x,1174,-0.237),0.03,art);
     }
   }
-  const item = mesh(material);
-  if (!skateboardBack) return item;
-  const combined = new Group();
-  combined.add(item,skateboardBack);
-  return combined;
+  return mesh(material);
 }
 
 export function createEquipment(shoe: string, color: string, back?: string) {
@@ -286,13 +353,12 @@ export function createEquipment(shoe: string, color: string, back?: string) {
   const group = new Group();
   if (back) {
     const material = paint();
-    const skateboardBackMaterial = back==="Skateboard" ? paint() : undefined;
     layers.push({ material, url: "/ghost-backs/"+slug(back)+".webp" });
-    if (skateboardBackMaterial) {
-      skateboardBackMaterial.visible = false;
-      layers.push({ material: skateboardBackMaterial, url: "/ghost-backs/skateboard-back.webp" });
-    }
-    group.add(backItem(back,material,skateboardBackMaterial));
+    if (back === "Skateboard") {
+      const grip = paint(1, true);
+      layers.push({ material: grip, url: "/ghost-backs/skateboard-back.webp" });
+      group.add(skateboard(material, grip));
+    } else group.add(backItem(back, material));
   }
   return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear) };
 }

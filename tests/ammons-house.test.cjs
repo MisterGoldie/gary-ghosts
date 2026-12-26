@@ -1372,12 +1372,27 @@ test("the skateboard's rear deck uses the supplied grip-side artwork", async () 
   const artwork = avatar.group.getObjectByName("Skateboard Back Artwork");
   assert.ok(artLayer);
   assert.ok(artwork);
-  assert.equal(artLayer.material.visible, false, "show the overlay only after its texture loads");
+  assert.equal(artwork.material, artLayer.material);
+  assert.ok(artLayer.material.visible, "the solid grip covers the rear even before the texture loads");
+  const deck = avatar.group.getObjectByName("Skateboard underside");
+  const trucks = avatar.group.getObjectByName("Skateboard trucks and wheels");
+  avatar.group.updateMatrixWorld(true);
+  const rear = new THREE.Box3().setFromObject(artwork);
+  const front = new THREE.Box3().setFromObject(deck);
+  const hardware = new THREE.Box3().setFromObject(trucks);
+  assert.ok(hardware.min.z >= front.max.z - 1e-6, "trucks sit on the forward side");
+  assert.ok(rear.max.z < front.max.z, "grip faces away from the ghost");
+  const bolts = [[1370,627],[1413,660],[714,1393],[754,1426]];
+  const { uv } = artwork.geometry.attributes;
+  for (const [x,y] of bolts) {
+    assert.ok(Array.from({length: uv.count}, (_,i) => Math.hypot(
+      uv.getX(i)*2048-x, (1-uv.getY(i))*2048-y)).some(d => d < 60), "both grip ends map to the supplied artwork");
+  }
   assert.ok(artwork.geometry.index.count > 0);
   assert.ok(artwork.geometry.attributes.uv.array.every(value => value >= 0 && value <= 1));
   assert.ok(artwork.geometry.attributes.position.array.every(Number.isFinite));
   const image = await sharp(path.join(__dirname, "../public/ghost-backs/skateboard-back.webp")).metadata();
-  assert.deepEqual([image.format, image.width, image.height, image.hasAlpha], ["webp", 384, 450, true]);
+  assert.deepEqual([image.format, image.width, image.height, image.hasAlpha], ["webp", 2048, 2048, true]);
   avatar.dispose();
 });
 
