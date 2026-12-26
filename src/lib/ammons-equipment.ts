@@ -73,7 +73,8 @@ function builder() {
     add(geo.translate(center.x,center.y,center.z), color, uv);
   }
   function loft(color: string, rows: number, sample: (row: number, x: number, z: number) => Point,
-    uv?: (x:number,y:number,z:number,row:number) => [number,number], sides = 36, frontOnly = false) {
+    uv?: (x:number,y:number,z:number,row:number) => [number,number], sides = 36, frontOnly = false,
+    sideUV?: (z:number,row:number,face:number) => [number,number]) {
     const vertices: number[] = [], indices: number[] = [];
 
     for (let j=0; j<rows; j++) for (let i=0; i<sides; i++) {
@@ -87,7 +88,11 @@ function builder() {
     geo.setAttribute("position",new Float32BufferAttribute(vertices,3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    if (frontOnly && uv) {
+    if (sideUV) {
+      // Split at the heel and toe without changing the shared lighting normals.
+      add(geo.toNonIndexed(),color,(_x,_y,z,index) =>
+        sideUV(z,Math.floor(indices[index]/sides),Math.floor(index/6)%sides < sides/2 ? 1 : -1));
+    } else if (frontOnly && uv) {
       // Split the UV seam per triangle, including the coincident vertices at each tip.
       add(geo.toNonIndexed(),color,(x,y,z,index) => {
         const sector = Math.floor(index/6)%sides;
@@ -137,9 +142,10 @@ export function createPants(name: string | undefined, color: string) {
 }
 
 function boot(side: number, name: string, color: string, material: MeshPhongMaterial, tread?: MeshPhongMaterial) {
-  const { add, ball, box, rod, loft, mesh } = builder();
+  const { add, ball, box, loft, mesh } = builder();
   const lights = name === "Light Ups";
   const outside = name === "Outside Clothes";
+  const hallows = name === "All Hallows Eve";
   const dark = name === "Bred" || name === "Army";
   const sole = lights ? "#87ffee" : name === "Bred" ? "#871322" : outside ? "#ad6047" :
     name === "White N Grey" ? "#aba7a5" : new Color(color).multiplyScalar(0.39).getStyle();
@@ -177,8 +183,19 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     rows[11] = [-0.254,0.071,-0.064,0.109];
     rows[12] = [-0.23,0.068,-0.064,0.087];
   }
+  if (hallows) {
+    // Flat vulcanized sidewall and shallow toe, rising into a straight canvas shaft.
+    rows[5] = [-0.332,0.085,-0.071,0.237];
+    rows[6] = [-0.322,0.082,-0.069,0.224];
+    rows[7] = [-0.314,0.079,-0.067,0.203];
+    rows[8] = [-0.308,0.076,-0.066,0.178];
+    rows[9] = [-0.298,0.072,-0.065,0.153];
+    rows[10] = [-0.281,0.069,-0.065,0.121];
+    rows[11] = [-0.255,0.067,-0.065,0.096];
+    rows[12] = [-0.226,0.066,-0.066,0.077];
+  }
   const round = (n: number, power: number) => Math.sign(n)*Math.abs(n)**power;
-  const arch = (z: number) => 0.016*Math.exp(-(((z-0.054)/0.037)**2));
+  const arch = (z: number) => (hallows ? 0.003 : 0.016)*Math.exp(-(((z-0.054)/0.037)**2));
   function profile(j:number, x:number, z:number): Point {
     const [height,width,heel,toe] = rows[j];
     const foot = 1-MathUtils.smoothstep(j,8,13);
@@ -192,6 +209,14 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     return [across,y,depth];
   }
   function section(start: number, end: number, tint: string) {
+    if (hallows) {
+      const levels = [597,579,561,493,468,447,427,401,385,367,338,286,211,134,62,30,16];
+      loft("#f3dfb5",end-start+1,(j,x,z)=>profile(j+start,x,z),undefined,64,false,(z,row,face)=>{
+        const panel = (side===face ? 0 : 2) + (face>0 ? 1 : 0);
+        return [MathUtils.clamp((z+0.076)/0.321,0.005,0.995),(panel+levels[start+row]/600)/4];
+      });
+      return;
+    }
     if (outside) {
       // Keep the stitching aligned across the upper and the sole as the toe lifts.
       const levels = [639,632,599,530,500,480,437,392,348,314,282,242,195,127,65,28,16];
@@ -216,7 +241,7 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     });
   }
   section(tread ? 1 : 0,4,sole);
-  section(4,outside ? 14 : 16,color);
+  section(4,outside ? 14 : hallows ? 15 : 16,color);
   if (outside) {
     loft("#62b1de",3,(i,x,z)=>profile(14+i,x,z));
     // Soft padded tongue sits just above the collar, behind the crossed cords.
@@ -240,15 +265,15 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       cord("#ddd8c4",0.014,[[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]]);
     }
   } else {
-    const lace = outside ? "#ffd0c3" : dark ? "#49404a" : ink;
+    const lace = hallows ? "#fff1cf" : outside ? "#ffd0c3" : dark ? "#49404a" : ink;
     // Sit the eyelets on the actual instep and bow the laces over its center.
-    const eyelets = [14,13,12,11,10,9].map(row => profile(row,0.49,Math.sqrt(1-0.49**2)));
+    const eyelets = (hallows ? [14,13,12,11,10,9,8] : [14,13,12,11,10,9]).map(row => profile(row,0.49,Math.sqrt(1-0.49**2)));
     for (const s of [-1,1]) {
       for (const [x,y,z] of eyelets) ball(ink,[s*x,y,z+(outside ? 0.008 : 0)],[0.0055,0.0055,0.0055]);
       for (let i=0;i<eyelets.length-1;i++) {
         const [x,y,z] = eyelets[i], [nx,ny,nz] = eyelets[i+1];
         const middle = (rows[14-i][3]+rows[13-i][3])/2;
-        if (outside) {
+        if (outside || hallows) {
           cord(lace,0.0047,[[s*x,y,z+0.01],[0,(y+ny)/2+0.008,middle+0.012+s*0.004],
             [-s*nx,ny,nz+0.01]]);
         } else cord(lace,0.0033,[[s*x,y,z],[0,(y+ny)/2+0.005,middle+0.004+s*0.002],
@@ -256,22 +281,28 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       }
     }
   }
-  if (name==="All Hallows Eve") {
-    rod(ink,[side*0.05,-0.18,0.026],[side*0.095,-0.234,0.055],0.004);
-    box("#91caed",[side*0.093,-0.242,0.055],[0.053,0.025,0.006],side*0.4);
+  if (hallows) {
+    loft("#f1deb3",5,(i,x,z)=>[x*[0.033,0.045,0.045,0.04,0][i],
+      [-0.206,-0.156,-0.119,-0.111,-0.109][i],0.072+0.011*z-0.002*i]);
+    cord("#ff9034",0.0018,[[-0.038,-0.135,0.073],[0,-0.133,0.08],[0.038,-0.135,0.073]]);
+    loft("#fff1cc",2,(i,x,z)=>profile(15+i,x,z));
   }
   const shoe = mesh(material);
   if (tread) {
     const underside = builder();
     // Inset the photo's white perimeter. Each station runs from outer to inner
-    // rubber in the 1250 x 487 reference, narrowing at the instep.
-    const edges = [
+    // rubber in each reference, narrowing at the instep.
+    const edges = hallows ? [
+      [24,193,242],[54,146,281],[102,119,298],[211,101,285],[315,88,266],
+      [416,68,250],[526,34,266],[631,23,295],[738,30,283],[825,70,247],
+      [860,112,203],[873,144,173],
+    ] : [
       [32,251,270],[75,193,344],[142,142,401],[236,111,437],[388,111,426],
       [515,132,383],[604,113,377],[730,76,414],[844,39,441],[988,50,418],
       [1100,108,380],[1160,151,345],[1202,208,305],[1216,246,270],
     ];
     // Concentric rings close the exact same 64-point welt as the upper.
-    underside.loft("#c77551",19,(i,x,z)=>{
+    underside.loft(hallows ? "#caa570" : "#c77551",19,(i,x,z)=>{
       const [edgeX,,edgeZ] = profile(1,x,z);
       const r = i===18 ? 1 : i/17*0.967;
       const depth = MathUtils.lerp(0.0835,edgeZ,r);
@@ -279,13 +310,14 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       return [edgeX*r,(i===18 ? -0.377 : i===17 ? -0.390 : -0.3925)+lift,depth];
     },(x,_y,z)=>{
       const t = MathUtils.clamp((z+0.072)/0.311,0,1);
-      const px = 32+1184*t;
+      const px = MathUtils.lerp(edges[0][0],edges[edges.length-1][0],t);
       const j = Math.max(1,edges.findIndex(e=>e[0]>=px));
       const a=edges[j-1], b=edges[j], f=(px-a[0])/(b[0]-a[0]);
       const limit = Math.sqrt(Math.max(0,1-Math.abs(2*t-1)**(2/0.7)));
       const width = Math.max(0.001,profile(1,limit,round(2*t-1,1/0.7))[0]);
       const across = MathUtils.clamp(0.5-side*x/(2*width),0,1);
-      return [px/1250,MathUtils.lerp(MathUtils.lerp(a[1],b[1],f),MathUtils.lerp(a[2],b[2],f),across)/487];
+      const py = MathUtils.lerp(MathUtils.lerp(a[1],b[1],f),MathUtils.lerp(a[2],b[2],f),across);
+      return hallows ? [px/900,py/337] : [px/1250,py/487];
     },64);
     shoe.add(underside.mesh(tread));
   }
@@ -702,10 +734,11 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
 
 export function createEquipment(shoe: string, color: string, back?: string) {
   const footwear = paint(0.65);
-  const layers = [{ material: footwear, url: shoe === "Outside Clothes"
-    ? "/ghost-shoes/outside-clothes-boot.svg" : "/ghost-shoes/"+slug(shoe)+".webp" }];
-  const tread = shoe === "Outside Clothes" ? paint(0.35) : undefined;
-  if (tread) layers.push({ material: tread, url: "/ghost-shoes/outside-clothes-tread.webp" });
+  const detailed = shoe === "Outside Clothes" || shoe === "All Hallows Eve";
+  const base = "/ghost-shoes/"+slug(shoe);
+  const layers = [{ material: footwear, url: base+(detailed ? "-boot.svg" : ".webp") }];
+  const tread = detailed ? paint(0.35) : undefined;
+  if (tread) layers.push({ material: tread, url: base+"-tread.webp" });
   const group = new Group();
   if (back) {
     const material = paint();

@@ -1,0 +1,49 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="2400" viewBox="0 0 900 2400">
+  <defs>
+    <pattern id="canvas" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#f5e5c3"/>
+      <path d="M0 1H6M1 0V6" stroke="#dfc9a2"/>
+    </pattern>
+    <g id="upper" stroke="#997a56" stroke-width="2">
+      <rect width="900" height="600" fill="url(#canvas)" stroke="none"/>
+      <path fill="#ead5ab" d="M0 14H343L315 227 116 326 189 489H0Z"/>
+      <path fill="#f9efd7" d="M0 183H58Q76 180 76 151V25H94V161Q92 202 53 202H0Z"/>
+      <path fill="#e9ce96" d="M240 0Q283 185 459 308T740 401L778 346 591 232 428 0Z"/>
+      <path fill="#f5e0b8" d="M0 377Q106 380 128 493H0Z"/>
+      <path fill="#fff1cd" d="M612 513Q728 349 900 350V575H612Z"/>
+      <path fill="#f3e0b4" d="M0 460Q480 500 900 429V600H0Z"/>
+      <path d="M0 564Q490 587 900 524" fill="none" stroke="#dcc49c" stroke-width="6"/>
+      <path fill="none" stroke-dasharray="4 4" stroke-width="3" d="M98 32V145Q100 212 51 212H0M312 215L106 320 176 475M254 3Q300 180 462 296T743 392M610 374L622 465M621 380L634 464M0 389Q95 398 115 465"/>
+    </g>
+    <path id="orange" fill="#ff8c22" stroke="#cc651e" stroke-width="3" d="M-3 315Q270 451 364 415Q411 399 391 331Q544 441 452 520Q369 588 158 455L-3 357Z"/>
+    <g id="lace">
+      <path d="M300 63Q321 41 325 84L324 431 313 460 300 429Z" fill="#fff0ce" stroke="#be9e68" stroke-width="3"/>
+      <path d="M313 456V511" stroke="#dfccae" stroke-width="10"/>
+      <text x="0" y="0" transform="translate(303 149) rotate(90)" font-family="Arial,sans-serif" font-weight="bold" font-size="26" fill="#242126">"SHOELACES"</text>
+    </g>
+    <text id="stamp" font-family="Arial,sans-serif" font-weight="bold" font-size="29" fill="#292429">
+      <tspan x="0" y="0">Off-White™ for NIKE</tspan>
+      <tspan x="0" dy="31">"NIKE BLAZER MID"</tspan>
+      <tspan x="0" dy="31">Beaverton, Oregon</tspan>
+      <tspan x="0" dy="31">c. 1972</tspan>
+    </text>
+    <g id="outer">
+      <use xlink:href="#upper"/>
+      <path d="M68 300L111 314 101 352 55 334Z" fill="#39d2cd"/>
+      <use xlink:href="#orange"/>
+    </g>
+  </defs>
+  <!-- Each side has its own lettering in the viewer's orientation. -->
+  <use xlink:href="#outer"/><use xlink:href="#lace"/>
+  <g transform="translate(0 600)">
+    <use xlink:href="#outer"/><use xlink:href="#lace" transform="translate(625 0) scale(-1 1)"/>
+  </g>
+  <g transform="translate(0 1200)">
+    <use xlink:href="#upper"/><use xlink:href="#stamp" transform="translate(98 277)"/>
+    <use xlink:href="#orange"/><use xlink:href="#lace"/>
+  </g>
+  <g transform="translate(0 1800)">
+    <use xlink:href="#upper"/><use xlink:href="#stamp" transform="translate(415 277) scale(-1 1)"/>
+    <use xlink:href="#orange"/><use xlink:href="#lace" transform="translate(625 0) scale(-1 1)"/>
+  </g>
+</svg>
