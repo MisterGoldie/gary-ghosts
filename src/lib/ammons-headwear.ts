@@ -215,16 +215,54 @@ export function createHeadwear(look: Record<string, string>) {
   }
   if (head === "Santa Hat") {
     const hat = finish("#ae2924", head);
-    const origin: Point = [246,1.274,0];
-    volume(hat,700,642,origin,0.00086,[
-      [5,349,349,0],[34,251,429,91],[70,191,472,134],[102,144,503,161],[143,120,551,185],[183,98,569,195],[215,69,459,198],[251,43,450,207],[286,43,450,211],[310,55,442,175],[321,129,357,111]],0.019);
-    const tail = volume(hat,700,642,origin,0.00086,[
-      [152,490,490,0],[186,410,565,99],[223,437,582,87],[267,480,584,62],[327,505,583,49],[383,518,590,39],[433,543,597,32],[473,572,610,21],[489,591,591,0]]);
+    // Trace the two curved fur seams independently. The right temple drops
+    // well below the center of the brow in the original drawing.
+    const cuff = [[0,0.144],[0.08,0.173],[0.26,0.186],[0.68,0.191],
+      [0.91,0.188],[1,0.18],[0.96,0.133]];
+    add(surface(cuff.length,72,(j,t) => {
+      const a = (t-0.5)*2*pi;
+      const x = Math.sin(a), z = Math.cos(a);
+      const [v,r] = cuff[j];
+      const tuft = Math.sin(21*a) + 0.6*Math.sin(35*a);
+      const y = 1.132 - 0.087*v - 0.028*x - 0.026*x*x
+        + 0.004*tuft*Math.abs(2*v-1);
+      const u = 0.92*x;
+      const top = 222 + 36*u + 37*u*u + 12*u**8;
+      const bottom = 304 + 37*u + 37*u*u;
+      return [x*r,y,z*r*0.88,(247+209*u)/700,MathUtils.lerp(top,bottom,v)/642];
+    }),hat).name = "Santa Hat Cuff";
+
+    // Sink the red fabric into the rolled cuff along its entire slope.
+    const crown = [[14,350,350,0],[22,305,396,49],[44,244,434,85],
+      [73,185,461,114],[108,142,486,135],[153,113,471,151],[197,92,455,160],
+      [225,82,450,163],[260,69,440,157]];
+    add(surface(crown.length,64,(j,t) => {
+      const [row,left,right,depth] = crown[j];
+      const a = (t-0.5)*2*pi;
+      const x = Math.sin(a), z = Math.cos(a);
+      const blend = MathUtils.smoothstep(row,108,260);
+      const px = (left+right)/2 + (right-left)*x/2;
+      const y = 1.305 - row*0.00081 - blend*(0.028*x+0.026*x*x);
+      return [(px-246)*0.00094,y,depth*z*0.00092,
+        (px-7*x**7)/700,Math.min(row,209+36*x+37*x*x)/642];
+    }),hat).name = "Santa Hat Crown";
+    const origin: Point = [246,1.305,0];
+    const tail = volume(hat,700,642,origin,0.00094,[
+      [103,461,461,0],[125,409,518,65],[155,395,547,87],[186,410,565,94],
+      [223,437,576,82],[249,455,577,66],[278,486,577,51],[327,506,578,40],
+      [383,529,581,30],[411,536,584,27],[447,563,600,21],[482,587,610,13],[493,601,601,0]]);
     tail.name = "Santa Hat Tail";
-    const pom = volume(hat,700,642,origin,0.00086,[
-      [458,600,600,0],[482,562,652,51],[515,544,669,71],[549,542,679,72],[583,559,659,54],[617,600,600,0]],0.074);
+    const pom = volume(hat,700,642,origin,0.00094,[
+      [467,624,624,0],[485,564,649,46],[515,544,669,68],[549,542,675,72],
+      [580,558,660,55],[601,574,641,33],[612,607,607,0]],0.065);
     pom.name = "Santa Hat Pom-Pom";
-    const pivot = new Vector3(0.21, 1.143, 0);
+    for (const part of [tail,pom]) {
+      // Compensate for the player's vertical stretch around the hat tip.
+      part.geometry.translate(0,-origin[1],0);
+      part.geometry.scale(1,0.00081/0.00094,1);
+      part.geometry.translate(0,origin[1],0);
+    }
+    const pivot = new Vector3(0.2, 1.177, 0);
     santaHatFlop = new Group();
     santaHatFlop.name = "Santa Hat Flop";
     santaHatFlop.position.copy(pivot);
