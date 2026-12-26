@@ -3,6 +3,7 @@ import {
   MeshPhongMaterial, type Texture,
 } from "three";
 import { applyInkOutline } from "./ammons-ink";
+import { createEyeMotion } from "./ammons-eyes";
 
 // Midtones sampled from the original layers. Also used behind transparent
 // flecks and at the silhouette where mipmaps include pixels outside the art.
@@ -162,6 +163,7 @@ function sleeve(side: number) {
 
 export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
   const eyeArt = { value: null as Texture | null };
+  const eyeMotion = createEyeMotion(eyes);
   const mouthArt = { value: null as Texture | null };
   const finish = finishFor(name, id);
   const gold = finish === "24K";
@@ -174,10 +176,12 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
     specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
   });
+  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}`;
   material.onBeforeCompile = shader => {
     // Project only onto the front of the curved sheet. The sleeve geometry
     // shares this material but its local height never reaches the face.
     shader.uniforms.eyeArt = eyeArt;
+    Object.assign(shader.uniforms, eyeMotion.uniforms);
     shader.uniforms.mouthArt = mouthArt;
     shader.vertexShader = "attribute vec4 foldInk; varying vec4 ink; varying vec3 clothPosition;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\nclothPosition = position; ink = foldInk;");
@@ -185,6 +189,9 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       varying vec4 ink;
       varying vec3 clothPosition;
       uniform sampler2D eyeArt;
+      uniform float eyeBlink[7];
+      uniform float eyeRotation;
+      uniform float eyeGlance;
       uniform sampler2D mouthArt;
 
       // Sample with continuous derivatives, even across the face boundary.
@@ -268,7 +275,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       // Shift both crops and their clipping bounds together on the taller hood.
       float faceY = clothPosition.y - 0.035;
       vec2 eyeUV = vec2(0.49 + clothPosition.x / 0.32, (faceY - 0.73) / 0.27);
-      vec4 eyes = faceLayer(eyeArt, eyeUV);
+      ${eyeMotion.shader}
       // Both layers share the generator frame. The mouth crop extends
       // farther down the sheet to include the drips on Insane Colors.
       vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
@@ -294,6 +301,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     mesh,
     material,
     eyeArt,
+    updateEyes: eyeMotion.update,
     mouthArt,
     mouthUrl: mouth ? "/ghost-mouths/" + mouth.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
     eyeUrl: eyes ? "/ghost-eyes/" + eyes.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,

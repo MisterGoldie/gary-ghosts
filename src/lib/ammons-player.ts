@@ -219,6 +219,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers],
     reset() { motion.initialized = false; },
     update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number) {
+      sheet.updateEyes(dt, reduced);
       const floor = floorHeight(pose);
       const dx = pose.x - last.x, dz = pose.z - last.z;
       const travel = Math.hypot(dx, dz);
