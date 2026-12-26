@@ -63,7 +63,7 @@ export function createPlayerMotion() {
   return { last: new Vector3(), facing: 0, heading: 0, phase: 0, stride: 0, initialized: false };
 }
 
-export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
+export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { floorShadow = true } = {}) {
   const token = ghosts.find(item => item.id === id);
   const look: Record<string, string> = {};
   for (const key of token?.traits ?? []) look[traits[key].category] = traits[key].value;
@@ -218,6 +218,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
   }));
   shade.scale.set(0.277, 0.003, 0.212);
   shade.position.y = 0.012;
+  shade.visible = floorShadow;
   group.add(shade);
   const { last } = motion;
   group.rotation.y = motion.facing;
@@ -270,7 +271,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
         }
         part.opacity = opacity;
       }
-      shade.visible = !onSteps;
+      shade.visible = floorShadow && !onSteps;
       shade.material.opacity = 0.38 * opacity;
       body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) + 0.023 * Math.abs(swing));
       body.rotation.z = swing * 0.042;

@@ -612,6 +612,14 @@ function bindShelfBooks({ assembly, box, shapes }: Kit, volumes: ShelfVolume[]) 
   }
   return {
     books, reset,
+    get busy() { return active !== null; },
+    avatarOpacity(now: number) {
+      if (!active) return 1;
+      const t = (now - active.start) / 1000;
+      // Clear the flight path before the book lifts and return as it docks.
+      return 1 - THREE.MathUtils.smootherstep(t, 0, 0.18)
+        + THREE.MathUtils.smootherstep(t, 2.76, 2.96);
+    },
     start(book: typeof books[number], now: number, family = "cursive") {
       reset();
       // Only the open volume needs writing. The plane geometry belongs to the room.

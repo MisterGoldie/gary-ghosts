@@ -144,7 +144,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   useLayoutEffect(() => {
     invalidate();
     if (!model || !thirdPerson || leaving || !playerMotion.current) return;
-    const avatar = createPlayerGhost(avatarId, playerMotion.current);
+    const avatar = createPlayerGhost(avatarId, playerMotion.current, { floorShadow: false });
     player.current = avatar;
     const loader = new TextureLoader();
     function loadLayer(url: string | undefined, apply: (texture: Texture) => void) {
@@ -367,6 +367,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
           return;
         }
         if (typeof target === "object") {
+          stop();
           model.bookLift.reset();
           if (reducedMotion.current) onReadBook(target.story);
           else model.bookcase.start(target, performance.now(), handwriting.style.fontFamily);
@@ -399,14 +400,14 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       gesture.cancel();
     }
     function startLook(event: PointerEvent) {
-      if (seatMotion.current) return;
+      if (seatMotion.current || model?.bookcase.busy) return;
       if (!gesture.start(event)) return;
       canvas.closest<HTMLElement>(".ammons-viewer")?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
     walkRef.current = {
       toggleSeat() {
-        if (seatMotion.current || currentRoom(walker.current) !== "living") return;
+        if (seatMotion.current || model.bookcase.busy || currentRoom(walker.current) !== "living") return;
         stop();
         const from = walker.current;
         if (standing.current) {
@@ -439,7 +440,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         invalidate();
       },
       press(key) {
-        if (seatMotion.current) return;
+        if (seatMotion.current || model.bookcase.busy) return;
         if (standing.current && key !== "ArrowLeft" && key !== "ArrowRight") return;
         if (held.has(key)) return;
         held.add(key);
@@ -517,7 +518,6 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       room.current = next;
       onRoomChange(next);
     }
-    if (next === "living" && model.bookcase.update(performance.now(), camera, onReadBook)) invalidate();
     if (next === "living" && model.bookLift.update(performance.now(), () => onReadNote(bookMessage))) invalidate();
     const motion = seatMotion.current;
     const avatar = player.current;
@@ -541,11 +541,13 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     if (avatar && follow.current && !standing.current) {
       const dt = Math.min(delta, 0.07);
       const opacity = follow.current.place(camera, pose, dt, reducedMotion.current);
-      avatar.update(pose, now / 1000, dt, reducedMotion.current, opacity);
+      avatar.update(pose, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now));
     } else {
       camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
       camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     }
+    // Aim at this frame's camera after the third-person follow adjustment.
+    if (next === "living" && model.bookcase.update(now, camera, onReadBook)) invalidate();
     const coffeeAnimating = model.coffee.update(now, camera, reducedMotion.current, onCoffeeSip);
     if (coffeeAnimating) invalidate();
     if (reducedMotion.current) ghost.current?.update(0, camera.position, true);
