@@ -33,7 +33,9 @@ function sheet() {
       const valley = 1 - MathUtils.smoothstep(fold, -0.95, -0.45);
       const shade = j >= 11 ? 1 : fall * (0.12 + 0.16 * (1 - fold) + 0.28 * valley);
       colors.push(...white.clone().lerp(ink, shade).toArray());
-      if (!j) continue;
+      // The duplicate UV endpoint closes the last quad. Starting another
+      // quad here would read past the final ring and invalidate the draw.
+      if (!j || i === count) continue;
       const k = j * ringSize + i;
       indices.push(k - ringSize, k, k + 1, k - ringSize, k + 1, k - ringSize + 1);
     }
@@ -131,12 +133,13 @@ function cord(material: Material) {
   return { mesh, bend };
 }
 
-export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: Object3D, material: Material, pinch: Vector3) {
+export function attachPet(owner: Object3D, body: Object3D, arm: Object3D, face: Object3D,
+  material: Material, pinch: Vector3, leashMaterial: Material) {
   addPetSpots(material);
   const pet = new Mesh(sheet(), material);
   pet.name = "Pet Ghost";
   pet.add(face);
-  const leash = cord(material);
+  const leash = cord(leashMaterial);
   owner.add(pet, leash.mesh);
   const grip = new Vector3(), hem = new Vector3();
   let lag = 0;

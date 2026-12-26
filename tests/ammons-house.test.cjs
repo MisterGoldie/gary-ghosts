@@ -1015,6 +1015,14 @@ test("Pet Ghost fabric uses the same black spot shader treatment as character sh
 
   const { position, petUv } = pet.geometry.attributes;
   assert.equal(petUv.count, position.count);
+  const indices = pet.geometry.index.array;
+  assert.equal(indices.length, 13 * 64 * 6, "one quad per segment between rings");
+  const last = Math.max(...indices);
+  for (const [name, attr] of Object.entries(pet.geometry.attributes)) {
+    assert.ok(last < attr.count, "WebGL must be able to fetch every " + name);
+  }
+  assert.notEqual(avatar.group.getObjectByName("Pet leash").material, pet.material,
+    "the cord has no petUv attribute");
   assert.ok(petUv.array.every(value => value >= 0 && value <= 1));
   const colors = pet.geometry.attributes.color;
   assert.ok(colors.getX(8 * 65 + 4) < colors.getX(8 * 65) - 0.18,
@@ -1292,6 +1300,12 @@ test("V2 eye layers follow the artwork, including complete faces and intentional
     assert.match(shader.vertexShader, /ink = foldInk/);
     assert.match(shader.fragmentShader, /foldLines\(\)/);
     assert.match(shader.fragmentShader, /clothPosition.z > 0.0/);
+    assert.match(shader.fragmentShader, /layer.a \*= coverage.x \* coverage.y/);
+    for (const layer of ["eyeArt", "mouthArt"]) {
+      const sample = shader.fragmentShader.indexOf("faceLayer(" + layer + ",");
+      assert.ok(sample >= 0 && sample < shader.fragmentShader.indexOf("if (clothPosition.z"),
+        "sample facial layers before divergent clipping for stable mip selection");
+    }
     avatar.dispose();
   }
   for (const id of [9, 52, 223, 242, 275, 432, 521, 675, 288, 484]) {

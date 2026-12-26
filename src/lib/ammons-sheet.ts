@@ -187,6 +187,16 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       uniform sampler2D eyeArt;
       uniform sampler2D mouthArt;
 
+      // Sample with continuous derivatives, even across the face boundary.
+      // Faded mip levels can otherwise smear a crop's edge down the cloth.
+      vec4 faceLayer(sampler2D art, vec2 uv) {
+        vec4 layer = texture2D(art, uv);
+        vec2 margin = min(uv, 1.0 - uv);
+        vec2 coverage = smoothstep(vec2(0.0), max(fwidth(uv), vec2(0.0001)), margin);
+        layer.a *= coverage.x * coverage.y;
+        return layer;
+      }
+
       // A pixel-wide transition keeps tapered strokes readable at orbit distance.
       float pen(float d, float width) {
         float aa = max(0.0001, 0.55 * fwidth(d));
@@ -257,15 +267,15 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       #endif
       // Shift both crops and their clipping bounds together on the taller hood.
       float faceY = clothPosition.y - 0.035;
+      vec2 eyeUV = vec2(0.49 + clothPosition.x / 0.32, (faceY - 0.73) / 0.27);
+      vec4 eyes = faceLayer(eyeArt, eyeUV);
+      // Both layers share the generator frame. The mouth crop extends
+      // farther down the sheet to include the drips on Insane Colors.
+      vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
+      vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
+      vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));
       if (clothPosition.z > 0.0 && faceY > 0.51 && faceY < 1.0) {
-        vec2 eyeUV = vec2(0.49 + clothPosition.x / 0.32, (faceY - 0.73) / 0.27);
-        vec4 eyes = texture2D(eyeArt, eyeUV);
         diffuseColor.rgb = mix(diffuseColor.rgb, eyes.rgb, eyes.a);
-        // Both layers share the generator frame. The mouth crop extends
-        // farther down the sheet to include the drips on Insane Colors.
-        vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
-        vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
-        vec4 mouth = texture2D(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));
         diffuseColor.rgb = mix(diffuseColor.rgb, mouth.rgb, mouth.a);
       }
     `).replace("#include <opaque_fragment>", `

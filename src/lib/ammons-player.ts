@@ -203,7 +203,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion()) {
         ball("#09080b", [side * 0.025, 0.049, 0.071], [0.012, 0.019, 0.007], -side * 0.13);
       }
       ball("#09080b", [0, 0.004, 0.077], [0.009, 0.012, 0.005]);
-    }), petMaterial, limbs[1].grip!) : undefined;
+    }), petMaterial, limbs[1].grip!, material) : undefined;
   if (petMaterial) accessories.push(petMaterial);
   const shade = new Mesh(new SphereGeometry(1, 24, 8), new MeshBasicMaterial({
     color: "#160d22", transparent: true, opacity: 0.38, depthWrite: false,
