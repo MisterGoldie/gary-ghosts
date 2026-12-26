@@ -161,9 +161,46 @@ function sleeve(side: number) {
   });
 }
 
+// Insane Colors has two long rainbow strands and a separate painted drop
+// centered at (144, 554) in the 448 × 592 mouth layer.
+const rainbowDrool = `
+  vec2 sizePx = vec2(448.0, 592.0);
+  vec2 pixel = mouthUV * sizePx;
+  float moving = step(0.0, droolTime);
+  float clockSec = max(0.0, droolTime);
+  float phase = fract(clockSec / 3.7);
+  float left = 1.0 - smoothstep(12.0, 23.0, abs(pixel.x - 107.0));
+  float right = 1.0 - smoothstep(12.0, 23.0, abs(pixel.x - 356.0));
+  float center = 1.0 - smoothstep(10.0, 17.0, abs(pixel.x - 144.0));
+  float grow = smoothstep(0.12, 0.67, phase);
+  float release = smoothstep(0.67, 0.76, phase);
+  float stretch = left * (9.0 + 16.0 * sin(clockSec * 2.1))
+                + right * (11.0 + 19.0 * sin(clockSec * 1.6 + 1.2))
+                + center * 24.0 * (grow - release);
+  vec2 source = pixel;
+  source.y -= moving * stretch * smoothstep(446.0, 492.0, pixel.y);
+  vec4 mouth = faceLayer(mouthArt, vec2(source.x / sizePx.x, 1.0 - source.y / sizePx.y));
+  // Lift the loose drop out of the original so it appears only once.
+  mouth.a *= 1.0 - moving * (1.0 - smoothstep(12.0, 18.0, abs(source.x - 144.0)))
+                       * smoothstep(513.0, 527.0, source.y);
+  float fall = smoothstep(0.67, 0.95, phase);
+  float tip = 482.0 + 29.0 * grow + 185.0 * fall * fall;
+  float scaleY = 0.45 + 0.55 * grow + 0.15 * fall;
+  vec2 delta = vec2(pixel.x - 144.0 - 3.0 * fall, (pixel.y - tip) / scaleY);
+  vec2 drop = (vec2(144.0, 554.0) + delta) / sizePx;
+  vec4 bead = faceLayer(mouthArt, vec2(drop.x, 1.0 - drop.y));
+  float visible = moving * smoothstep(0.18, 0.47, phase) * (1.0 - smoothstep(0.86, 0.95, phase));
+  bead.a *= visible * (1.0 - smoothstep(10.0, 16.0, abs(delta.x)))
+                    * (1.0 - smoothstep(23.0, 29.0, abs(delta.y)));
+  mouth.rgb = mix(mouth.rgb, bead.rgb, bead.a / max(0.001, bead.a + mouth.a * (1.0 - bead.a)));
+  mouth.a += bead.a * (1.0 - mouth.a);
+`;
+
 export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
   const eyeArt = { value: null as Texture | null };
   const eyeMotion = createEyeMotion(eyes);
+  const drools = mouth === "Insane Colors";
+  const droolTime = { value: -1 };
   const mouthArt = { value: null as Texture | null };
   const finish = finishFor(name, id);
   const gold = finish === "24K";
@@ -176,13 +213,14 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
     specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
   });
-  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}`;
+  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${drools}`;
   material.onBeforeCompile = shader => {
     // Project only onto the front of the curved sheet. The sleeve geometry
     // shares this material but its local height never reaches the face.
     shader.uniforms.eyeArt = eyeArt;
     Object.assign(shader.uniforms, eyeMotion.uniforms);
     shader.uniforms.mouthArt = mouthArt;
+    if (drools) shader.uniforms.droolTime = droolTime;
     shader.vertexShader = "attribute vec4 foldInk; varying vec4 ink; varying vec3 clothPosition;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\nclothPosition = position; ink = foldInk;");
     shader.fragmentShader = `
@@ -193,6 +231,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       uniform float eyeRotation;
       uniform float eyeGlance;
       uniform sampler2D mouthArt;
+      ${drools ? "uniform float droolTime;" : ""}
 
       // Sample with continuous derivatives, even across the face boundary.
       // Faded mip levels can otherwise smear a crop's edge down the cloth.
@@ -280,8 +319,8 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       // farther down the sheet to include the drips on Insane Colors.
       vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
       vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
-      vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));
-      if (clothPosition.z > 0.0 && faceY > 0.51 && faceY < 1.0) {
+      ${drools ? rainbowDrool : "vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));"}
+      if (clothPosition.z > 0.0 && faceY > ${drools ? "0.42" : "0.51"} && faceY < 1.0) {
         diffuseColor.rgb = mix(diffuseColor.rgb, eyes.rgb, eyes.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, mouth.rgb, mouth.a);
       }
@@ -301,7 +340,10 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     mesh,
     material,
     eyeArt,
-    updateEyes: eyeMotion.update,
+    updateFace(dt: number, reduced: boolean) {
+      eyeMotion.update(dt, reduced);
+      if (drools) droolTime.value = reduced ? -1 : Math.max(0, droolTime.value) + Math.min(dt, 0.1);
+    },
     mouthArt,
     mouthUrl: mouth ? "/ghost-mouths/" + mouth.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
     eyeUrl: eyes ? "/ghost-eyes/" + eyes.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
