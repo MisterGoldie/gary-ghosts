@@ -12,6 +12,7 @@ import { createHeadwear } from "./ammons-headwear";
 import { addRandomItems, handColor } from "./ammons-items";
 import { attachPet, hasPetGhost } from "./ammons-pet";
 import { painterTool, sculptPainterTool } from "./ammons-painter";
+import { createJunior } from "./ammons-junior";
 import { createSheet } from "./ammons-sheet";
 import rarity from "@/data/v2-rarity.json";
 import { floorHeight, stairs, type Walker } from "./ammons-interior";
@@ -86,14 +87,8 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       "outgoingLight += diffuseColor.rgb * 0.27;\n#include <opaque_fragment>");
     applyInkOutline(shader, "handDrawn");
   };
-  const body = sculpt(material, ({ ball }) => {
-    if (id === 675) {
-      for (const s of [-1, 1]) {
-        ball(ink, [s * 0.067, 0.9, 0.15], [0.038, 0.046, 0.012]);
-        ball(red, [s * 0.067, 0.9, 0.16], [0.019, 0.024, 0.006]);
-      }
-    }
-  });
+  const body = new Group();
+  const junior = id === 675 ? createJunior(body) : undefined;
   body.add(sheet.mesh, headwear.group, gear.group);
   const glitchMaterials: MeshBasicMaterial[] = [];
   if (look["Sheet Color"] === "Glitch White") {
@@ -147,7 +142,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     const tool = painterTool(id, s);
     const palmY = -0.314;
     const angle = s * 0.66;
-    const gesture = tool === "Paintbrush" ? "brush" : hasPetGhost(id) ? "leash" : "open";
+    const gesture = junior && s === 1 ? "brush" : tool === "Paintbrush" ? "brush" : hasPetGhost(id) ? "leash" : "open";
     const pose = tool === "Paint palette" || look["Arm Color"] ? undefined :
       handPose(s, gesture, stretch, angle, palmY, material);
     const arm = sculpt(material, ({ add, ball, ring }) => {
@@ -201,9 +196,11 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     group.add(leg);
     return { arm, leg, s, grip: pose?.grip };
   });
+  junior?.follow(limbs[1].arm);
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
   const accessories = [...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
     ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
+  if (junior) accessories.push(junior.green, ...junior.layers.map(layer => layer.material));
   if (items.chain) accessories.push(items.chain.material);
   const petMaterial = hasPetGhost(id) ? material.clone() : undefined;
   const updatePet = petMaterial ? attachPet(group, body, limbs[1].arm,
@@ -227,7 +224,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     group,
     sheet,
     glitchMaterial: glitchMaterials[0],
-    layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers],
+    layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],
     reset() { motion.initialized = false; },
     update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose) {
       sheet.updateFace(dt, reduced);
@@ -303,6 +300,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
           arm.rotation.x = (lead ? -0.52 : 0.24)*reach - 0.24*shrug - bow;
         }
       }
+      junior?.follow(limbs[1].arm);
       items.update(time, reduced, motion.stride, motion.phase, torsoTurn, dt);
       headwear.update(motion.stride, motion.phase, torsoTurn, dt, reduced);
       updatePet?.(time, dt, motion.stride, reduced, reset);

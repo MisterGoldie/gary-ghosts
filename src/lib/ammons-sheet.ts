@@ -63,7 +63,7 @@ export function crownRadiusAt(y: number) {
   return crownRadius * Math.sqrt(Math.max(0, 1 - ((y - 0.84) / 0.306) ** 2));
 }
 
-function cloak() {
+function cloak(junior: boolean) {
   // Height, radius, source row, source left/right and brightness. Turn the
   // bottom edge inward to expose a dark lining under the ragged hem.
   const profile = [
@@ -97,6 +97,7 @@ function cloak() {
     const t = (y - a[0]) / (b[0] - a[0]);
     profile.push([y, radius, ...[1, 2, 3].map(k => MathUtils.lerp(a[k], b[k], t)), 1]);
   }
+  if (junior) profile.splice(11);
   const geometry = fabric(profile.length, 96, (row, a) => {
     const [height, radius, py, left, right, shade] = profile[row];
     const x = Math.sin(a), z = Math.cos(a);
@@ -109,7 +110,7 @@ function cloak() {
     const hem = 0.071 * x + tear - 0.027 * Math.max(0, -z);
     const px = MathUtils.lerp(left, right, (x + 1) / 2);
     return [
-      x * r * (1 + 0.1 * drape), height + edge * hem, z * r * 0.87 - drape * 0.034,
+      x * r * (1 + 0.1 * drape), junior ? height - 0.205 * edge + edge * (tear * 1.7 + 0.023 * Math.cos(16*a)) : height + edge * hem, z * r * 0.87 - drape * 0.034,
       px, py - edge * (92 * x + 18 * Math.sin(3 * x)),
       shade * (1 + drape * 0.11 * crease),
       phase, row < 4 ? -0.01 : height - 0.329,
@@ -414,7 +415,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     `);
     applyInkOutline(shader, "wobble", 0.85);
   };
-  const mesh = new Mesh(cloak(), material);
+  const mesh = new Mesh(cloak(id === 675), material);
   mesh.name = finish ?? "Charcoal";
   return {
     mesh,

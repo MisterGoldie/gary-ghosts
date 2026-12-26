@@ -162,6 +162,18 @@ function falloffTexture() {
   return texture;
 }
 
+export function ghostHood(fabric: THREE.MeshLambertMaterial, neckPivot = false) {
+  const collar = new THREE.Mesh(surface(120, 16, 1072, 1360, collarPoint, neckPivot ? neck : hem), fabric);
+  collar.name = "Pleated collar";
+
+  const face = new THREE.Mesh(surface(128, 60, 400, 1040, hoodPoint, neck), fabric);
+  face.name = "Recessed hood";
+  const tip = new THREE.Mesh(surface(128, 20, 16, 368, tipPoint, neck), fabric);
+  tip.name = "Curled hood tip";
+  return { face, tip, collar };
+
+}
+
 export function createGhostModel(art: THREE.Texture) {
   const group = new THREE.Group();
   group.name = "Carolina Street ghost";
@@ -178,15 +190,9 @@ export function createGhostModel(art: THREE.Texture) {
   });
   const cloth = new THREE.Mesh(robe(), fabric);
   cloth.name = "Tattered robe";
-  const collar = new THREE.Mesh(surface(120, 16, 1072, 1360, collarPoint), fabric);
-  collar.name = "Pleated collar";
+  const { face, tip, collar } = ghostHood(fabric);
   body.add(cloth, collar);
-  const face = new THREE.Mesh(surface(128, 60, 400, 1040, hoodPoint, neck), fabric);
-  face.name = "Recessed hood";
-  const tip = new THREE.Mesh(surface(128, 20, 16, 368, tipPoint, neck), fabric);
-  tip.name = "Curled hood tip";
   head.add(face, tip);
-
   const glow = new THREE.MeshBasicMaterial({
     map: radial, color: "#ff1610", transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending, toneMapped: false,
