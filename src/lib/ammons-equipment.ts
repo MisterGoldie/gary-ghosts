@@ -4,6 +4,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
+import { bootLeather } from "./ammons-boot-leather";
 
 type Point = [number, number, number];
 type UV = (x: number, y: number, z: number) => [number, number];
@@ -35,6 +36,10 @@ function paint(wobbleScale = 1, gripTape = false) {
         #endif
       `).replace("#include <opaque_fragment>", `
         outgoingLight = outgoingLight * 0.8 + diffuseColor.rgb * 0.38;
+        #ifdef BOOT_ART
+          // Keep the illustrated midtones stable across the gallery and house lights.
+          outgoingLight = mix(diffuseColor.rgb, outgoingLight, 0.22);
+        #endif
         outgoingLight *= mix(0.23, 1.0, smoothstep(0.02, 0.18, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
@@ -141,14 +146,14 @@ export function createPants(name: string | undefined, color: string) {
   return { material, url, leg };
 }
 
-function boot(side: number, name: string, color: string, material: MeshPhongMaterial, tread?: MeshPhongMaterial) {
+function boot(side: number, name: string, color: string, material: MeshPhongMaterial,
+  leather: ReturnType<typeof bootLeather>, tread?: MeshPhongMaterial) {
   const { add, ball, box, loft, mesh } = builder();
   const lights = name === "Light Ups";
   const outside = name === "Outside Clothes";
   const hallows = name === "All Hallows Eve";
   const dark = name === "Bred" || name === "Army";
-  const sole = lights ? "#87ffee" : name === "Bred" ? "#871322" : outside ? "#ad6047" :
-    name === "White N Grey" ? "#aba7a5" : new Color(color).multiplyScalar(0.39).getStyle();
+  const sole = leather?.rubber ?? (outside ? "#ad6047" : "#f3dfb5");
   // Trace the outsole, welt, toe box, instep and rolled collar in that order.
   // Each ring gives height, half width, heel, toe, then the two image rows
   // at the heel and toe. The toe recedes sharply above the instep.
@@ -209,6 +214,14 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     return [across,y,depth];
   }
   function section(start: number, end: number, tint: string) {
+    if (leather) {
+      const levels = [634,623,593,533,500,476,435,389,345,316,286,249,197,132,73,32,14];
+      loft(tint,end-start+1,(j,x,z)=>profile(j+start,x,z),(_x,_y,z,row)=>{
+        const v = levels[start+row]/640;
+        return [MathUtils.clamp((z+0.076)/0.321,0.006,0.994),lights ? (v+(side>0 ? 1 : 0))/2 : v];
+      },48);
+      return;
+    }
     if (hallows) {
       const levels = [597,579,561,493,468,447,427,401,385,367,338,286,211,134,62,30,16];
       loft("#f3dfb5",end-start+1,(j,x,z)=>profile(j+start,x,z),undefined,64,false,(z,row,face)=>{
@@ -240,8 +253,8 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
       return [px/(lights ? 690 : 630),py/300];
     });
   }
-  section(tread ? 1 : 0,4,sole);
-  section(4,outside ? 14 : hallows ? 15 : 16,color);
+  section(tread || leather ? 1 : 0,4,sole);
+  section(4,outside ? 14 : hallows ? 15 : 16,leather?.upper ?? color);
   if (outside) {
     loft("#62b1de",3,(i,x,z)=>profile(14+i,x,z));
     // Soft padded tongue sits just above the collar, behind the crossed cords.
@@ -252,28 +265,58 @@ function boot(side: number, name: string, color: string, material: MeshPhongMate
     }
   }
   loft(ink,3,(j,x,z) => profile(j+16,x,z));
-  // Separate heel and forefoot lugs leave a notch beneath the arch.
-  if (!lights && !tread) for (const [z,w] of [[-0.046,0.092],[-0.009,0.116],[0.027,0.112],
-    [0.091,0.129],[0.128,0.143],[0.165,0.14],[0.2,0.114],[0.226,0.074]]) {
-    box(sole,[0,-0.382+arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245),z],[w,0.021,0.026]);
+  if (leather) {
+    // Keep the tread clear of the side artwork and follow the raised arch.
+    const lift = (z:number) => arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245);
+    loft(sole,7,(i,x,z)=>{
+      const [edge,,end] = profile(1,x,z);
+      const depth = MathUtils.lerp(0.0835,end,i/6);
+      return [edge*i/6,-0.377+lift(depth),depth];
+    },undefined,48);
+    if (!lights) {
+      const tread = [[-0.049,0.085],[-0.015,0.112],[0.018,0.106],[0.091,0.12],
+        [0.125,0.14],[0.159,0.142],[0.192,0.115],[0.22,0.074]];
+      for (const [z,w] of tread) for (const s of [-1,1]) {
+        const angle = s*(z<0.05 ? -0.24 : 0.24);
+        add(new BoxGeometry(w*0.46,0.02,0.022).rotateY(angle)
+          .translate(s*w*0.26,-0.3825+lift(z),z),sole);
+      }
+      box(leather.inset,[0,-0.364,0.055],[0.055,0.009,0.041]);
+    }
+    const drop = lights ? 0.041 : 0;
+    loft(leather.toe,5,(i,x,z)=>[x*[0.031,0.045,0.044,0.038,0][i],
+      [-0.217,-0.163,-0.137,-0.129,-0.127][i]-drop,0.068+0.013*z]);
+    cord(leather.piping,0.003,[[-0.038,-0.15-drop,0.074],[0,-0.147-drop,0.081],[0.038,-0.15-drop,0.074]]);
+    if (!lights) {
+      // Folded heel tab and contrasting edge on the padded collar.
+      cord(leather.inset,0.008,[[0,-0.189,-0.062],[0,-0.132,-0.085],[0,-0.123,-0.064],[0,-0.158,-0.052]]);
+      const rim = Array.from({length:33},(_,i)=>profile(15,Math.sin(i*Math.PI/16),Math.cos(i*Math.PI/16)));
+      add(new TubeGeometry(new CatmullRomCurve3(rim.slice(0,-1).map(p=>new Vector3(...p)),true),40,0.004,6,true),leather.piping);
+    }
   }
   function cord(tint:string, radius:number, points:Point[]) {
     add(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),12,radius,6),tint);
   }
   if (lights) {
     for (const [y,z] of [[-0.216,0.081],[-0.256,0.119]]) {
-      cord("#ddd8c4",0.014,[[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]]);
+      const strap: Point[] = [[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]];
+      cord(ink,0.016,strap);
+      cord(leather?.lace ?? "#c7c3b4",0.013,strap.map(([x,h,d])=>[x,h+0.004,d+0.005]));
+      box("#534f48",[side*0.05,y-0.008,z-0.021],[0.018,0.036,0.014]);
     }
   } else {
-    const lace = hallows ? "#fff1cf" : outside ? "#ffd0c3" : dark ? "#49404a" : ink;
+    const lace = leather?.lace ?? (hallows ? "#fff1cf" : outside ? "#ffd0c3" : dark ? "#49404a" : ink);
     // Sit the eyelets on the actual instep and bow the laces over its center.
     const eyelets = (hallows ? [14,13,12,11,10,9,8] : [14,13,12,11,10,9]).map(row => profile(row,0.49,Math.sqrt(1-0.49**2)));
     for (const s of [-1,1]) {
-      for (const [x,y,z] of eyelets) ball(ink,[s*x,y,z+(outside ? 0.008 : 0)],[0.0055,0.0055,0.0055]);
+      for (const [x,y,z] of eyelets) {
+        if (leather) ball(leather.piping,[s*x,y,z+0.004],[0.009,0.009,0.007]);
+        ball(ink,[s*x,y,z+(outside || leather ? 0.008 : 0)],[0.0055,0.0055,0.0055]);
+      }
       for (let i=0;i<eyelets.length-1;i++) {
         const [x,y,z] = eyelets[i], [nx,ny,nz] = eyelets[i+1];
         const middle = (rows[14-i][3]+rows[13-i][3])/2;
-        if (outside || hallows) {
+        if (outside || hallows || leather) {
           cord(lace,0.0047,[[s*x,y,z+0.01],[0,(y+ny)/2+0.008,middle+0.012+s*0.004],
             [-s*nx,ny,nz+0.01]]);
         } else cord(lace,0.0033,[[s*x,y,z],[0,(y+ny)/2+0.005,middle+0.004+s*0.002],
@@ -735,8 +778,10 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
 export function createEquipment(shoe: string, color: string, back?: string) {
   const footwear = paint(0.65);
   const detailed = shoe === "Outside Clothes" || shoe === "All Hallows Eve";
+  const leather = bootLeather(shoe);
+  if (leather) footwear.defines = { BOOT_ART: 1 };
   const base = "/ghost-shoes/"+slug(shoe);
-  const layers = [{ material: footwear, url: base+(detailed ? "-boot.svg" : ".webp") }];
+  const layers = [{ material: footwear, url: leather?.url ?? base+(detailed ? "-boot.svg" : ".webp") }];
   const tread = detailed ? paint(0.35) : undefined;
   if (tread) layers.push({ material: tread, url: base+"-tread.webp" });
   const group = new Group();
@@ -757,5 +802,5 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       group.add(guitar(material,rear));
     } else group.add(backItem(back, material));
   }
-  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear,tread) };
+  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear,leather,tread) };
 }
