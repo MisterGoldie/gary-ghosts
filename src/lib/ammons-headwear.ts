@@ -32,6 +32,17 @@ export function createHeadwear(look: Record<string, string>) {
   const layers: { url: string; material: MeshPhongMaterial }[] = [];
   const materials = new Map<string, MeshPhongMaterial>();
   const pi = Math.PI;
+  const hairMotion: { pivot: Group; side: number; angle: Vector3; speed: Vector3 }[] = [];
+  function hairPivot(side: number, at: Point) {
+    const pivot = new Group();
+    pivot.position.set(...at);
+    group.add(pivot);
+    hairMotion.push({ pivot, side, angle: new Vector3(), speed: new Vector3() });
+    return (part: Mesh) => {
+      part.position.sub(pivot.position);
+      pivot.add(part);
+    };
+  }
   let santaHatFlop: Group | undefined;
   let flopX = 0, flopY = 0, flopZ = 0;
   let flopVelocityX = 0, flopVelocityY = 0, flopVelocityZ = 0;
@@ -69,7 +80,7 @@ export function createHeadwear(look: Record<string, string>) {
     return mesh;
   }
   function line(color: string, radius: number, ...points: Point[]) {
-    add(new TubeGeometry(new CatmullRomCurve3(points.map(p => new Vector3(...p))), points.length * 4, radius, 7), finish(color));
+    return add(new TubeGeometry(new CatmullRomCurve3(points.map(p => new Vector3(...p))), points.length * 4, radius, 7), finish(color));
   }
   // Trace horizontal sections of each cropped layer in source pixels.
   // The fourth value supplies depth independently of the illustrated width.
@@ -129,6 +140,8 @@ export function createHeadwear(look: Record<string, string>) {
     // proportion after that stretch, with its part centered on the crown.
     const xAt = (px: number) => (px - 312) * 0.00096;
     const yAt = (py: number) => 1.39 - py * 0.000815;
+    const leftPuff = hairPivot(-1, [xAt(242), yAt(292), 0.014]);
+    const rightPuff = hairPivot(1, [xAt(396), yAt(294), 0.014]);
 
     // Radii traced every five degrees from the two separate curl clusters,
     // starting at the right edge. Round off the tops cropped by the NFT frame.
@@ -148,7 +161,9 @@ export function createHeadwear(look: Record<string, string>) {
         return [xAt(px), yAt(py), -0.008 + depth * 0.00096,
           px / 624, Math.max(0.5, py) / 440];
       });
-      add(geometry, hair).name = "Afro Puff";
+      const cluster = add(geometry, hair);
+      cluster.name = "Afro Puff";
+      (cx < 312 ? leftPuff : rightPuff)(cluster);
     }
     puff(152, 137, [
       119,124,126,127,121,113,123,131,140,146,150,150,152,150,146,151,155,151,
@@ -197,21 +212,34 @@ export function createHeadwear(look: Record<string, string>) {
       [[577,76],[597,56],[606,23],[620,25]], [[588,156],[616,165],[622,193]],
       [[548,265],[571,251],[584,260],[582,283]], [[133,286],[122,300],[127,318],[141,325]],
     ]) {
-      line("#100c09", 0.00145, ...curl.map(([x,y]): Point => [xAt(x), yAt(y), -0.008]));
+      const strand = line("#100c09", 0.00145, ...curl.map(([x,y]): Point => [xAt(x), yAt(y), -0.008]));
+      (curl[0][0] < 312 ? leftPuff : rightPuff)(strand);
     }
   }
   if (head === "Pigtails") {
     const hair = finish("#f58610", head);
-    for (const s of [-1, 1]) {
-      const tie: Point = [s * 0.14, 1.044, -0.014];
-      line("#ce6813", 0.026, [s * 0.025,1.105,-0.013], tie, [s * 0.2,1.08,-0.02]);
-      add(new SphereGeometry(0.032,16,10), finish("#6c3409"), tie).scale.x = 0.72;
+    // The bands sit at rows 115 and 109 of the generator crop. Compensate
+    // for the tall body's stretch so the tips finish beside the cheeks.
+    function pigtail(side: number, bandX: number, bandY: number, sections: Section[]) {
+      const tie: Point = [side*0.146, 1.144-bandY*0.00079, -0.012];
+      const band = add(new SphereGeometry(1,20,12), finish("#4a270e"), tie);
+      band.scale.set(0.019,0.038,0.044);
+      band.rotation.z = side*0.48;
+      const tail = volume(hair,768,420,[bandX,0,0],0.00095,sections,0.035);
+      tail.geometry.translate(0,bandY*0.00095,0);
+      tail.geometry.scale(1,0.00079/0.00095,1);
+      tail.position.set(...tie);
+      tail.name = "Pigtail";
+      hairPivot(side,tie)(tail);
     }
-    const origin: Point = [384,1.154,-0.04];
-    volume(hair,768,420,origin,0.00097,[
-      [29,177,177,0],[55,104,242,46],[88,87,265,77],[126,57,244,70],[173,51,207,65],[225,56,201,56],[276,56,189,46],[316,36,171,35],[356,45,133,23],[383,21,86,13],[406,5,5,0]],0.053);
-    volume(hair,768,420,origin,0.00097,[
-      [18,578,578,0],[45,518,638,46],[88,477,671,77],[126,504,688,70],[173,536,697,65],[225,548,687,56],[276,556,691,46],[316,582,723,35],[356,619,703,23],[383,654,722,13],[407,744,744,0]],0.053);
+    pigtail(-1,240,115,[
+      [40,192,192,0],[48,128,220,42],[69,98,243,67],[94,79,246,81],
+      [125,56,224,83],[169,54,208,75],[215,60,208,69],[266,60,191,60],
+      [304,47,167,49],[335,55,146,40],[363,39,115,30],[390,24,69,15],[398,26,26,0]]);
+    pigtail(1,505,109,[
+      [30,566,566,0],[41,524,623,42],[67,507,654,69],[96,507,675,82],
+      [128,524,689,84],[170,536,692,77],[217,546,684,67],[265,557,684,59],
+      [303,578,707,48],[334,603,693,37],[365,638,707,28],[389,686,722,12],[395,722,722,0]]);
   }
   if (head === "Santa Hat") {
     const hat = finish("#ae2924", head);
@@ -405,6 +433,29 @@ export function createHeadwear(look: Record<string, string>) {
   }
   return { group, layers, materials: [...materials.values()], update(stride = 0, phase = 0,
     facingStep = 0, dt = 0.016, reduced = false) {
+    for (const { pivot, side, angle, speed } of hairMotion) {
+      if (reduced) {
+        angle.setScalar(0);
+        speed.setScalar(0);
+      } else {
+        // Pendulum motion about each fixed band. Shorter puffs settle faster.
+        const puff = head === "Afro Puffs";
+        const step = MathUtils.clamp(dt,0,0.05);
+        const turn = MathUtils.clamp(facingStep / Math.max(dt,0.001),-5,5);
+        const gait = phase + side*0.24;
+        const stiffness = puff ? 122 : 65;
+        const damping = puff ? 13 : 7;
+        function swing(axis: "x" | "y" | "z", target: number) {
+          speed[axis] += (stiffness*(target-Math.sin(angle[axis])) - damping*speed[axis])*step;
+          angle[axis] += speed[axis]*step;
+        }
+        swing("x", stride*Math.sin(gait)*(puff ? 0.045 : 0.18));
+        swing("y", -turn*(puff ? 0.02 : 0.045));
+        swing("z", side*stride*Math.sin(2*gait)*(puff ? 0.046 : 0.075)
+          + side*Math.abs(turn)*(puff ? 0.006 : 0.018));
+      }
+      pivot.rotation.set(angle.x,angle.y,angle.z);
+    }
     if (!santaHatFlop) return;
     if (reduced) {
       flopX = flopY = flopZ = 0;
