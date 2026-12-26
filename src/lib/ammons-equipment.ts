@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Quaternion, TubeGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
   LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -339,7 +339,7 @@ function backpackArt() {
   return material;
 }
 
-function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial, casing: MeshPhongMaterial) {
+function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   const group = new Group();
   group.name = "Backpack";
   // Keep the aerials clear of the wider hood, scaling around the mounting point.
@@ -348,50 +348,84 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial, casing: Mes
   // In the rear view, screen right points toward negative local X.
   const point = (u: number, v: number, z: number): Point =>
     [(990-u)*0.00078, 1.127-(v-280)*0.00065, z];
-  const { box, loft, mesh } = builder();
-  box("#233980", point(990,1010,-0.244), [0.227,0.272,0.099]);
+  const { box, loft, mesh, ball, rod, add } = builder();
+  box("#233980", point(990,1010,-0.244), [0.227,0.272,0.118]);
+  ball("#273c85",point(993,858,-0.298),[0.064,0.056,0.04]);
   const tanks = [[768,-0.072],[1202,0.099]];
+  // The generator front layer is cropped at (200,300). Project it on the
+  // solid tanks, with blue paint filling the areas hidden by the 2D sheet.
+  const frontUV: UV = (x,y) => [(x/0.00082+770)/1500,((1.127-y)/0.00065-20)/1400];
   for (const [cx, tilt] of tanks) {
+    const s = Math.sign(990-cx);
     const ring = (v: number, radius: number, depth: number, x: number, z: number) =>
       point(cx + (v-940)*tilt + radius*x, v, -0.24 + depth*z);
-    const rows = [[1390,0,0],[1370,69,0.047],[1300,58,0.045],[1260,81,0.059],
+    const rows = [[1390,0,0],[1385,72,0.049],[1300,58,0.045],[1260,81,0.059],
       [1200,107,0.07],[760,95,0.07],[690,81,0.06],[653,52,0.04],[645,0,0]];
-    loft("#293e91",rows.length,(i,x,z) => ring(rows[i][0],rows[i][1],rows[i][2],x,z));
-    for (const v of [940,1090]) {
-      loft("#78777e",4,(i,x,z) => ring(v+[28,22,-22,-28][i],i===0||i===3?94:108,
-        i===0||i===3?0.064:0.074,x,z));
+    loft("#293e91",rows.length,(i,x,z) => ring(rows[i][0],rows[i][1],rows[i][2],x,z),frontUV);
+    for (const v of [940,1090,1280]) {
+      const r = v===1280 ? 73 : 108;
+      loft("#78777e",4,(i,x,z) => ring(v+[25,20,-20,-25][i],i===0||i===3?r-14:r,
+        (i===0||i===3?0.064:0.074)*r/108,x,z));
     }
-  }
-  group.add(mesh(casing));
 
-  // The front layer is a 1500x1400 crop starting at (200,300) in the
-  // generator frame. Extend beyond the tanks for the aerials, hoses and jets.
-  for (const [left, right] of [[540,840],[1100,1450]]) {
-    const panel = new PlaneGeometry(1,1,16,48);
-    const { position, uv } = panel.attributes;
-    for (let i=0; i<position.count; i++) {
-      const u = MathUtils.lerp(left,right,uv.getX(i));
-      const v = 1700 - uv.getY(i)*1300;
-      const x = (u-970)*0.00082;
-      const tank = MathUtils.smoothstep(v,575,675)*(1-MathUtils.smoothstep(v,1370,1450));
-      const curve = Math.min(1,Math.abs((Math.abs(x)-0.18)/0.115));
-      // The longer left jet angles outward past the flared hem.
-      const exhaust = x < 0 ? 0.035*MathUtils.smoothstep(v,1330,1500) : 0;
-      position.setXYZ(i,x-exhaust,1.127-(v-280)*0.00065,-0.24+tank*(0.09-0.025*curve*curve));
-      uv.setXY(i,(u-200)/1500,1-(v-300)/1400);
+    // Connect the aerial, coiled tubing and sparks to the same tank in every view.
+    const at = (x:number,v:number,z=-0.24):Point => [s*x,point(990,v,z)[1],z];
+    const base = s>0 ? 0.168 : 0.19;
+    const top = s>0 ? 470 : 510;
+    box("#243981",at(base,661),[0.066,0.048,0.062]);
+    const wire = [at(base,646),at(base+0.008,604),at(base-0.005,587),
+      at(base+0.014,566),at(base+0.022,top)];
+    for(let i=1;i<wire.length;i++) rod("#525865",wire[i-1],wire[i],0.009);
+    ball("#626977",wire[4],[0.014,0.017,0.014]);
+    const bolt = (path:Point[]) => {
+      for(let i=1;i<path.length;i++) rod("#ffe52d",path[i-1],path[i],0.0045);
+    };
+    bolt([wire[4],at(base+0.001,top-12),at(base-0.009,top-66),
+      at(base-0.025,top-25),at(base-0.039,top-79),at(base-0.059,top-56),at(base-0.078,top-82)]);
+    bolt([at(0.225,748),at(0.262,689),at(0.269,721),at(0.3,658)]);
+    const hose = new CatmullRomCurve3([at(0.203,758),at(0.268,795,-0.225),
+      at(0.286,879,-0.23),at(0.273,969,-0.251),at(0.216,1000,-0.25)].map(p => new Vector3(...p)));
+    add(new TubeGeometry(hose,24,0.011,8,false),"#535563");
+    for(let i=1;i<14;i++){
+      const t=i/14;
+      const rib = new CylinderGeometry(0.0118,0.0118,0.0025,8);
+      rib.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0,1,0),hose.getTangentAt(t)));
+      add(rib.translate(...hose.getPointAt(t).toArray()),ink);
     }
-    panel.computeVertexNormals();
-    const detail = new Mesh(panel,front);
-    detail.name = "Backpack front artwork";
-    group.add(detail);
+
+    // Ribbed nozzles and tapered, swept jets stay attached in profile.
+    const start = Math.abs(ring(1380,0,0,0,0)[0]);
+    const nozzle = [[1450,0],[1445,0.051],[1429,0.055],[1380,0.057],[1340,0.041],[1338,0]];
+    loft("#253d8d",nozzle.length,(i,x,z)=>{
+      const [v,r]=nozzle[i];
+      return at(start+(v-1340)*0.00031+r*x,v,-0.24+r*z);
+    });
+    for(let i=0;i<14;i++){
+      const a=i*Math.PI/7;
+      rod(ink,at(start+0.014+0.057*Math.cos(a),1384,-0.24+0.057*Math.sin(a)),
+        at(start+0.03+0.054*Math.cos(a),1437,-0.24+0.054*Math.sin(a)),0.0028);
+    }
+    const tip = s<0 ? 1750 : 1650;
+    const jet = [[1,0],[0.56,0.02],[0.34,0.033],[0,0.039],[-0.08,0]];
+    loft("#ff881f",jet.length,(i,x,z)=>{
+      const [t,r]=jet[i];
+      return at(start+0.03+0.078*t+r*x,1440+t*(tip-1440),-0.24+r*z);
+    },(x,y)=>{
+      const t=((1.127-y)/0.00065+280-1440)/(tip-1440);
+      const dx=(Math.abs(x)-start-0.03-0.078*t)*1150;
+      return [((s<0 ? 695-59*t : 1313+71*t)+s*dx-200)/1500,(1100+t*(s<0?214:120))/1400];
+    });
+    bolt([at(start+0.076,1460),at(start+0.096,1488),at(start+0.08,1500),
+      at(start+0.105,1532),at(start+0.117,1600),at(start+0.099,1585),
+      at(start+0.128,1640),at(start+0.115,1628)]);
   }
+  group.add(mesh(front));
 
   // Fit the illustration over both cylinders and the raised pressure dial.
-  // Keep the thin cables, sparks and exhaust on the transparent margins.
   const wrap = new PlaneGeometry(1,1,80,96);
   const { position, uv } = wrap.attributes;
   for (let i=0; i<position.count; i++) {
-    const u = 540 + uv.getX(i)*910, v = 1700 - uv.getY(i)*1300;
+    const u = 640 + uv.getX(i)*690, v = 1370 - uv.getY(i)*735;
     const dial = Math.hypot(u-993,v-858);
     let depth = (0.065 + 0.035 * (1-MathUtils.smoothstep(dial,50,65)))
       * (1-MathUtils.smoothstep(Math.abs(u-990),114,180));
@@ -399,7 +433,7 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial, casing: Mes
       const dx = (u-cx-(v-940)*tilt)/116;
       depth = Math.max(depth, 0.084*Math.sqrt(Math.max(0,1-dx*dx)));
     }
-    const edge = Math.min(v-594,1430-v,u-600,1380-u);
+    const edge = Math.min(v-615,1390-v,u-640,1330-u);
     position.setXYZ(i,...point(u,v,-0.24-depth*MathUtils.smoothstep(edge,0,75)));
     uv.setXY(i,u/2000,1-v/2000);
   }
@@ -414,9 +448,8 @@ export function createEquipment(shoe: string, color: string, back?: string) {
   const footwear = paint(0.65);
   const layers = [{ material: footwear, url: "/ghost-shoes/"+slug(shoe)+".webp" }];
   const group = new Group();
-  const materials: MeshPhongMaterial[] = [];
   if (back) {
-    const material = back === "Backpack" ? backpackArt() : paint();
+    const material = paint();
     layers.push({ material, url: "/ghost-backs/"+slug(back)+".webp" });
     if (back === "Skateboard") {
       const grip = paint(1, true);
@@ -424,11 +457,9 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       group.add(skateboard(material, grip));
     } else if (back === "Backpack") {
       const rear = backpackArt();
-      const casing = paint();
-      materials.push(casing);
       layers.push({ material: rear, url: "/ghost-backs/backpack-back.webp" });
-      group.add(backpack(material, rear, casing));
+      group.add(backpack(material, rear));
     } else group.add(backItem(back, material));
   }
-  return { group, layers, materials, boot: (side:number) => boot(side,shoe,color,footwear) };
+  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear) };
 }

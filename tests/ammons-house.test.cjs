@@ -1374,29 +1374,21 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
   }
 });
 
-test("the backpack front keeps the original antennas, sparks, hoses and jets without mirrored rear art", () => {
+test("the backpack front uses solid tanks, aerials, hoses and jets without mirrored rear art", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const avatar = createPlayerGhost(292);
   const pack = avatar.group.getObjectByName("Backpack");
   const front = avatar.layers.find(item => item.url === "/ghost-backs/backpack.webp").material;
   const rear = avatar.layers.find(item => item.url === "/ghost-backs/backpack-back.webp").material;
-  assert.ok(front.alphaTest > 0);
-  for (const [u,v,offset=0] of [[694,510],[1215,475],[751,450],[611,825],[1285,700],[671,1510,-0.035],[1347,1490]]) {
-    const x = (u-970)*0.00082 + offset;
-    const ray = new THREE.Raycaster(new THREE.Vector3(x, 1.127-(v-280)*0.00065, 1),
-      new THREE.Vector3(0,0,-1));
+  const shell = pack.children.find(child => child.material === front);
+  assert.ok(shell.geometry.attributes.position.array.every(Number.isFinite));
+  for (const [x,v] of [[-0.212,510],[0.19,470],[-0.286,879],[0.286,879],[-0.267,1530],[0.263,1530]]) {
+    const y = 1.127-(v-280)*0.00065;
+    const ray = new THREE.Raycaster(new THREE.Vector3(x,y,1), new THREE.Vector3(0,0,-1));
     const hits = ray.intersectObject(pack);
-    assert.ok(hits[0].object.material === front);
+    assert.ok(hits.length >= 2 && hits[0].object.material === front, "solid part at " + x + ", " + v);
     assert.ok(!hits.some(hit => hit.object.material === rear));
-    assert.ok(hits[0].uv.distanceTo(new THREE.Vector2((u-200)/1500,1-(v-300)/1400)) < 0.001);
-  }
-  avatar.update({ x: 0, z: 0, yaw: Math.PI, pitch: 0, downstairs: false }, 0, 0, true, 1);
-  avatar.group.updateMatrixWorld(true);
-  const camera = new THREE.Vector3(0.16,1.02,2.95);
-  for (const [x, y] of [[-0.226,0.978],[0.201,1],[-0.28,0.327],[0.309,0.34]]) {
-    const direction = pack.localToWorld(new THREE.Vector3(x,y,-0.24)).sub(camera).normalize();
-    const hit = new THREE.Raycaster(camera,direction).intersectObject(avatar.group)[0];
-    assert.ok(hit.object.material === front, "the preview must expose both antennas and jets");
+    assert.ok(hits.at(-1).distance - hits[0].distance > 0.005);
   }
   avatar.dispose();
 });
