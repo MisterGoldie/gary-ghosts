@@ -123,27 +123,95 @@ export function createHeadwear(look: Record<string, string>) {
     const metal = finish("#493726");
     add(new TorusGeometry(0.019,0.006,8,22), metal,[0.229,0.775,0.008]).rotation.y = 0.56;
   }
-  if (head === "Afro Puffs" || head === "Pigtails") {
-    const afro = head === "Afro Puffs";
-    const hair = finish(afro ? "#684129" : "#f58610", head);
+  if (head === "Afro Puffs") {
+    const hair = finish("#68432b", head);
+    // The avatar stretches vertically. Keep the 624 x 440 hair layer in
+    // proportion after that stretch, with its part centered on the crown.
+    const xAt = (px: number) => (px - 312) * 0.00096;
+    const yAt = (py: number) => 1.39 - py * 0.000815;
+
+    // Radii traced every five degrees from the two separate curl clusters,
+    // starting at the right edge. Round off the tops cropped by the NFT frame.
+    function puff(cx: number, cy: number, radii: number[]) {
+      const steps = 24;
+      const geometry = surface(steps + 1, radii.length, (j, t) => {
+        const angle = 2 * pi * t;
+        const latitude = pi * j / steps;
+        const span = Math.sin(latitude);
+        const rim = radii[Math.round(t * radii.length) % radii.length];
+        // Fade the scallops toward the poles so the curls stay rounded in profile.
+        const radius = span * MathUtils.lerp(142, rim, span ** 2);
+        const px = cx + radius * Math.cos(angle);
+        const py = cy - radius * Math.sin(angle);
+        const depth = Math.cos(latitude) * (138 + (rim - 142) * span ** 2
+          + 6 * Math.sin(9 * latitude + cx) * span);
+        return [xAt(px), yAt(py), -0.008 + depth * 0.00096,
+          px / 624, Math.max(0.5, py) / 440];
+      });
+      add(geometry, hair).name = "Afro Puff";
+    }
+    puff(152, 137, [
+      119,124,126,127,121,113,123,131,140,146,150,150,152,150,146,151,155,151,
+      143,148,156,160,155,148,154,164,170,166,155,141,146,146,144,140,138,134,
+      119,126,132,136,137,134,119,114,127,133,133,128,119,146,155,157,144,158,
+      175,176,170,150,161,164,165,159,157,161,154,139,144,148,145,142,132,121,
+    ]);
+    puff(463, 135, [
+      151,156,158,153,146,137,149,155,159,161,157,144,132,140,147,147,139,130,
+      123,120,138,149,152,149,155,151,147,150,136,146,143,139,134,127,120,129,
+      138,148,152,153,152,148,144,139,133,148,159,160,162,164,161,166,170,168,
+      153,167,171,169,162,151,160,158,152,144,130,150,159,161,154,144,132,143,
+    ]);
+
+    // Sweep the parted locks across the crown and sample the striped ties
+    // separately so their small green highlights stay visible between curls.
+    function lock(name: string, rows: Section[]) {
+      add(surface(rows.length, 32, (j, t) => {
+        const [py, left, right, depth] = rows[j];
+        const angle = 2 * pi * t;
+        const px = MathUtils.lerp(left, right, (1 + Math.sin(angle)) / 2);
+        return [xAt(px), yAt(py), 0.014 + depth * Math.cos(angle) * 0.00096, px / 624, py / 440];
+      }), hair).name = name;
+    }
+    lock("Parted Hair", [
+      [288,304,304,0],[299,282,305,59],[310,255,306,84],[321,240,306,92],
+      [340,224,300,93],[353,214,290,86],[364,205,256,68],[381,191,221,44],
+      [397,179,196,26],[411,175,175,0],
+    ]);
+    lock("Parted Hair", [
+      [285,320,320,0],[292,317,353,55],[303,317,382,79],[315,317,397,91],
+      [330,319,410,96],[345,329,417,90],[355,348,424,81],[365,393,430,58],
+      [385,419,441,37],[403,445,445,0],
+    ]);
+    lock("Green Hair Tie", [
+      [269,233,233,0],[278,225,246,15],[289,224,256,21],[300,231,262,20],
+      [310,239,263,15],[322,254,254,0],
+    ]);
+    lock("Green Hair Tie", [
+      [272,405,405,0],[282,389,414,16],[293,382,412,21],[304,376,405,20],
+      [312,376,397,14],[320,384,384,0],
+    ]);
+    for (const curl of [
+      [[43,55],[18,64],[1,81],[9,101]], [[46,137],[11,145],[0,171],[5,187]],
+      [[253,81],[266,69],[280,70],[293,82]], [[343,55],[349,30],[336,33],[335,42]],
+      [[577,76],[597,56],[606,23],[620,25]], [[588,156],[616,165],[622,193]],
+      [[548,265],[571,251],[584,260],[582,283]], [[133,286],[122,300],[127,318],[141,325]],
+    ]) {
+      line("#100c09", 0.00145, ...curl.map(([x,y]): Point => [xAt(x), yAt(y), -0.008]));
+    }
+  }
+  if (head === "Pigtails") {
+    const hair = finish("#f58610", head);
     for (const s of [-1, 1]) {
-      const tie: Point = [s * (afro ? 0.077 : 0.14), afro ? 1.119 : 1.044, -0.014];
-      line(afro ? "#52301c" : "#ce6813", 0.026, [s * 0.025,1.105,-0.013], tie, [s * (afro ? 0.122 : 0.2),afro ? 1.16 : 1.08,-0.02]);
-      add(new SphereGeometry(0.032,16,10), finish(afro ? "#418b18" : "#6c3409"), tie).scale.x = 0.72;
+      const tie: Point = [s * 0.14, 1.044, -0.014];
+      line("#ce6813", 0.026, [s * 0.025,1.105,-0.013], tie, [s * 0.2,1.08,-0.02]);
+      add(new SphereGeometry(0.032,16,10), finish("#6c3409"), tie).scale.x = 0.72;
     }
-    if (afro) {
-      const origin: Point = [312,1.367,-0.023];
-      volume(hair,624,440,origin,0.00084,[
-        [2,133,133,0],[12,51,231,81],[48,30,257,117],[95,16,274,135],[147,20,281,143],[185,28,286,135],[222,57,269,118],[260,90,246,83],[290,139,225,37],[302,184,184,0]],0.058);
-      volume(hair,624,440,origin,0.00084,[
-        [2,470,470,0],[17,385,565,76],[58,350,586,119],[98,336,606,134],[150,326,603,143],[186,325,604,135],[223,342,587,118],[260,362,553,88],[284,406,511,45],[296,443,443,0]],0.058);
-    } else {
-      const origin: Point = [384,1.154,-0.04];
-      volume(hair,768,420,origin,0.00097,[
-        [29,177,177,0],[55,104,242,46],[88,87,265,77],[126,57,244,70],[173,51,207,65],[225,56,201,56],[276,56,189,46],[316,36,171,35],[356,45,133,23],[383,21,86,13],[406,5,5,0]],0.053);
-      volume(hair,768,420,origin,0.00097,[
-        [18,578,578,0],[45,518,638,46],[88,477,671,77],[126,504,688,70],[173,536,697,65],[225,548,687,56],[276,556,691,46],[316,582,723,35],[356,619,703,23],[383,654,722,13],[407,744,744,0]],0.053);
-    }
+    const origin: Point = [384,1.154,-0.04];
+    volume(hair,768,420,origin,0.00097,[
+      [29,177,177,0],[55,104,242,46],[88,87,265,77],[126,57,244,70],[173,51,207,65],[225,56,201,56],[276,56,189,46],[316,36,171,35],[356,45,133,23],[383,21,86,13],[406,5,5,0]],0.053);
+    volume(hair,768,420,origin,0.00097,[
+      [18,578,578,0],[45,518,638,46],[88,477,671,77],[126,504,688,70],[173,536,697,65],[225,548,687,56],[276,556,691,46],[316,582,723,35],[356,619,703,23],[383,654,722,13],[407,744,744,0]],0.053);
   }
   if (head === "Santa Hat") {
     const hat = finish("#ae2924", head);

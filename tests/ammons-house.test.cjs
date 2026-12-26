@@ -1211,6 +1211,30 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
   avatar.dispose();
 });
 
+test("Afro Puffs preserve the drawn curls, green ties and center part", () => {
+  const { createHeadwear } = require("../src/lib/ammons-headwear.ts");
+  const { group, layers } = createHeadwear({ "Head Item": "Afro Puffs" });
+  const hair = layers.find(layer => layer.url === "/ghost-heads/afro-puffs.webp");
+  function atPixel(x, y) {
+    const origin = new THREE.Vector3((x - 312) * 0.00096, 1.39 - y * 0.000815, 1);
+    return new THREE.Raycaster(origin, new THREE.Vector3(0, 0, -1)).intersectObject(group);
+  }
+  for (const [x, y] of [[153,130], [460,135], [242,292], [396,294], [280,325], [345,316]]) {
+    const [front] = atPixel(x, y);
+    assert.equal(front.object.material, hair.material);
+    assert.ok(Math.abs(front.uv.x * 624 - x) < 0.1);
+    assert.ok(Math.abs((1 - front.uv.y) * 440 - y) < 0.1);
+  }
+  assert.equal(atPixel(312, 310).length, 0);
+  for (const [x,y,part] of [[230,277,"Afro Puff"], [408,281,"Afro Puff"],
+    [256,311,"Parted Hair"], [386,307,"Parted Hair"]]) {
+    const hits = atPixel(x, y);
+    const tie = hits.filter(h => h.object.name === "Green Hair Tie");
+    const strand = hits.filter(h => h.object.name === part);
+    assert.ok(tie[0].distance < strand.at(-1).distance && strand[0].distance < tie.at(-1).distance);
+  }
+});
+
 test("Dumbo ears show the correct artwork and left/right orientation from either side", () => {
   const { createHeadwear } = require("../src/lib/ammons-headwear.ts");
   const { group, layers } = createHeadwear({ "Head Item": "Dumbo Ears" });
