@@ -18,7 +18,10 @@ export function applyInkOutline(shader: ShaderSource,
 
   const vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nvarying vec3 vInkPosition;")
-    .replace("#include <project_vertex>", "vInkPosition = transformed;\n#include <project_vertex>");
+    // Keep ink in the resting mesh coordinates as cloth moves and the camera turns.
+    .replace("#include <project_vertex>", `vInkPosition = position * vec3(
+      length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+      #include <project_vertex>`);
   const fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>
       varying vec3 vInkPosition;
@@ -38,25 +41,31 @@ export function applyInkOutline(shader: ShaderSource,
     `)
     .replace("#include <opaque_fragment>", style === "wobble" ? `
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
-      float inkWobble = (inkNoise(vInkPosition.xy * 14.0) - 0.5) * ${(0.34 * wobbleScale).toFixed(3)}
-        + (inkNoise(vInkPosition.zy * 43.0) - 0.5) * ${(0.16 * wobbleScale).toFixed(3)}
-        + (inkNoise(gl_FragCoord.xy * 0.055) - 0.5) * ${(0.32 * wobbleScale).toFixed(3)};
-      float inkInner = 0.16 + inkWobble;
-      float inkOuter = 0.46 + inkWobble;
-      float inkOutline = 1.0 - smoothstep(inkInner, inkOuter, inkFacing);
+      vec2 penUV = vInkPosition.xy + vInkPosition.z * vec2(0.71, -0.57);
+      float pressure = inkNoise(penUV * 12.0);
+      float tooth = inkNoise(penUV * 74.0);
+      float inkWobble = (pressure - 0.5) * ${(0.38 * wobbleScale).toFixed(3)}
+        + (tooth - 0.5) * ${(0.16 * wobbleScale).toFixed(3)};
+      float edge = clamp(0.29 + inkWobble, 0.14, 0.44);
+      float feather = clamp(0.55 * fwidth(inkFacing), 0.038, 0.13);
+      float inkOutline = 1.0 - smoothstep(edge - feather, edge + feather, inkFacing);
+      // Short, lighter retraces just inside the main contour.
+      float retrace = abs(inkFacing - edge - 0.105 - 0.035 * tooth);
+      inkOutline = max(inkOutline, 0.82 * smoothstep(0.58, 0.8, pressure)
+        * (1.0 - smoothstep(0.008, 0.028 + feather, retrace)));
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0008, 0.001), inkOutline);
       #include <opaque_fragment>
     ` : `
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
       float inkWobble = (inkNoise(vInkPosition.xy * 19.0) - 0.5) * ${(0.44 * wobbleScale).toFixed(3)}
         + (inkNoise(vInkPosition.zy * 57.0) - 0.5) * ${(0.24 * wobbleScale).toFixed(3)}
-        + (inkNoise(gl_FragCoord.xy * 0.08) - 0.5) * ${(0.3 * wobbleScale).toFixed(3)};
+        + (inkNoise((vInkPosition.xy + vInkPosition.z) * 83.0) - 0.5) * ${(0.2 * wobbleScale).toFixed(3)};
       float inkInner = 0.26 + inkWobble;
       float inkWidth = 0.42 + (inkNoise(vInkPosition.xz * 38.0) - 0.5) * ${(0.24 * wobbleScale).toFixed(3)};
       float inkOuter = inkInner + inkWidth;
       float inkOutline = 1.0 - smoothstep(inkInner, inkOuter, inkFacing);
       float overlapWobble = (inkNoise(vInkPosition.xz * 57.0) - 0.5) * ${(0.18 * wobbleScale).toFixed(3)}
-        + (inkNoise(gl_FragCoord.yx * 0.065) - 0.5) * ${(0.12 * wobbleScale).toFixed(3)};
+        + (inkNoise(vInkPosition.yz * 26.0) - 0.5) * ${(0.12 * wobbleScale).toFixed(3)};
       float overlapInner = inkInner + 0.09 + overlapWobble;
       float overlapInk = 1.0 - smoothstep(overlapInner, overlapInner + 0.16, inkFacing);
       float inkAmount = clamp(inkOutline + 0.28 * overlapInk, 0.0, 1.0);

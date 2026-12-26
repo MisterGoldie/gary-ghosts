@@ -56,7 +56,7 @@ export function createHeadwear(look: Record<string, string>) {
         outgoingLight *= mix(0.15, 1.0, smoothstep(0.03, 0.21, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);
-      applyInkOutline(shader);
+      applyInkOutline(shader, "wobble", 0.65);
     };
     materials.set(key, material);
     if (name) layers.push({ url: "/ghost-heads/" + name.toLowerCase().replaceAll(" ", "-") + ".webp", material });

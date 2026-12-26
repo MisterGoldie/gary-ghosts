@@ -1160,24 +1160,23 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
     const shader = compile(material);
     assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
     assert.match(shader.fragmentShader, /float inkWobble/);
-    assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
+    assert.doesNotMatch(shader.fragmentShader, /inkNoise\(gl_FragCoord/);
     assert.match(shader.fragmentShader, /float overlapInk/);
     return shader;
   };
   const assertWobbledWithoutThickening = material => {
     const shader = compile(material);
     assert.match(shader.vertexShader, /varying vec3 vInkPosition/);
-    assert.match(shader.fragmentShader, /float inkInner = 0\.16 \+ inkWobble/);
-    assert.match(shader.fragmentShader, /float inkOuter = 0\.46 \+ inkWobble/);
-    assert.match(shader.fragmentShader, /\* 0\.289/);
-    assert.match(shader.fragmentShader, /\* 0\.136/);
-    assert.match(shader.fragmentShader, /\* 0\.272/);
-    assert.match(shader.fragmentShader, /inkNoise\(gl_FragCoord\.xy/);
+    assert.match(shader.vertexShader, /vInkPosition = position/);
+    assert.match(shader.fragmentShader, /float inkWobble/);
+    assert.match(shader.fragmentShader, /float retrace/);
+    assert.doesNotMatch(shader.fragmentShader, /inkNoise\(gl_FragCoord/);
     assert.doesNotMatch(shader.fragmentShader, /float inkWidth|overlapInk/);
   };
   const avatar = createPlayerGhost(146);
   assertHandDrawn(avatar.group.getObjectByName("Left hand").material);
   assertWobbledWithoutThickening(avatar.sheet.material);
+  assertWobbledWithoutThickening(avatar.layers.find(layer => layer.url?.startsWith("/ghost-heads/")).material);
   assertHandDrawn(avatar.group.getObjectByName("Gold Chain").material);
   for (const category of ["Pants Color", "Shoe Color", "Back Item"]) {
     const traitIndex = traits.findIndex(trait => trait.category === category);
@@ -1233,10 +1232,7 @@ test("transparent Santa Hat texture pixels do not reveal the red base material",
   const hat = avatar.layers.find(layer => layer.url === "/ghost-heads/santa-hat.webp");
   assert.ok(hat);
   assert.equal(hat.material.alphaTest, 0.25);
-  const shader = {
-    vertexShader: "",
-    fragmentShader: "#include <map_fragment>\n#include <opaque_fragment>",
-  };
+  const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
   hat.material.onBeforeCompile(shader);
   assert.match(shader.fragmentShader, /diffuseColor\.rgb = art\.rgb/);
   assert.match(shader.fragmentShader, /diffuseColor\.a \*= art\.a/);

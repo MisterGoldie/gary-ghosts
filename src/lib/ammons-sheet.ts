@@ -221,21 +221,26 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
         float h = ink.z;
         float t = clamp(h / ink.w, 0.0, 1.0);
         float valley = 1.0 - smoothstep(-0.78, -0.35, ink.y);
-        float d = ink.x + 0.045 * sin(h * 61.0 + ink.w * 47.0) + 0.015 * sin(h * 187.0);
+        float seed = dot(clothPosition.xz, vec2(23.0, 39.0)) + ink.w * 47.0;
+        float drag = sin(h * 61.0 + seed);
+        float skip = sin(h * 187.0 - seed * 1.7);
+        float weight = 0.92 + 0.34 * sin(h * 47.0 - seed) + 0.16 * skip;
+        float d = ink.x + 0.075 * drag + 0.031 * skip;
         float smallRightHemFold = smoothstep(0.025, 0.06, clothPosition.x)
                                 * (1.0 - smoothstep(0.075, 0.11, clothPosition.x))
                                 * smoothstep(0.33, 0.37, clothPosition.y)
                                 * (1.0 - smoothstep(0.42, 0.46, clothPosition.y))
                                 * smoothstep(0.02, 0.12, clothPosition.z);
-        float stroke = pen(d, (0.17 + 0.08 * smallRightHemFold) * (1.0 - t * t));
-        float echo = pen(d - 0.31 - 0.12 * t, 0.068) * (1.0 - smoothstep(0.12, 0.5, t));
+        float stroke = pen(d, weight * (0.17 + 0.08 * smallRightHemFold) * (1.0 - t * t));
+        float echo = pen(d - 0.36 - 0.12 * t + 0.052 * skip, 0.064 * weight)
+                   * (1.0 - smoothstep(0.12, 0.62, t)) * smoothstep(-0.7, 0.1, drag);
         float hatch = pen(sin(185.0 * h + 3.5 * d), 0.25)
                     * smoothstep(0.02, 0.22, d) * (1.0 - smoothstep(0.32, 0.56, d))
                     * (1.0 - smoothstep(0.025, 0.078, h));
-        float hem = pen(h - 0.001, 0.005);
+        float hem = pen(h - 0.001 + 0.0015 * skip, 0.005 * weight);
         // Short inward strokes where the sleeves gather against the body.
         float side = abs(clothPosition.x);
-        float shoulder = pen(side - 0.166 + 0.24 * (h - 0.39), 0.0038)
+        float shoulder = pen(side - 0.166 + 0.24 * (h - 0.39) + 0.002 * drag, 0.0038 * weight)
                        * smoothstep(0.27, 0.34, h) * (1.0 - smoothstep(0.405, 0.46, h));
         float folds = valley * max(stroke, max(echo, hatch));
         return max(shoulder, max(hem, folds)) * smoothstep(-0.01, 0.0, h);

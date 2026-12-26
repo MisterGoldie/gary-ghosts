@@ -21,7 +21,7 @@ function paint(wobbleScale = 1, gripTape = false) {
         #include <color_fragment>
         #ifdef GRIP_TAPE
           // Continue the worn grit across the missing middle of the rear layer.
-          vec2 p = vInkPosition.xy;
+          vec2 p = vInkPosition.xy / 0.00079;
           float dust = inkNoise(p * 0.018);
           float grit = inkHash(floor(p * 0.46));
           float middle = 1.0 - smoothstep(320.0, 420.0, abs(p.y));
