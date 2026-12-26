@@ -196,10 +196,38 @@ const rainbowDrool = `
   mouth.a += bead.a * (1.0 - mouth.a);
 `;
 
+// Knuckles and tips in the Creeper layer, from the inside out on each hand.
+const fingers = [
+  [143,269,158,295], [113,278,130,306], [90,275,103,308], [65,258,66,287],
+  [325,278,313,308], [357,282,344,312], [381,272,370,311], [400,253,400,280],
+];
+const creeperMouth = `
+  vec2 fingerPx = mouthUV * vec2(448.0,592.0);
+  vec2 pull = vec2(0.0);
+  if (fingerPx.y > 220.0 && fingerPx.y < 330.0 && abs(fingerPx.x-226.0) > 43.0) {
+    ${fingers.map(([x,y,tx,ty],i) => `{
+      vec2 joint = vec2(${x}.0,${y}.0);
+      vec2 bone = vec2(${tx-x}.0,${ty-y}.0);
+      vec2 offset = fingerPx - joint;
+      float along = clamp(dot(offset,bone)/dot(bone,bone),0.0,1.0);
+      float radius = length(offset - bone*along);
+      float influence = 1.0-smoothstep(6.0,16.0,radius);
+      // The middle joint lifts first, then the tip hooks toward the lip.
+      float bend = fingerCurl[${i}] * influence;
+      pull += bend * vec2(${i < 4 ? "-1.0" : "1.0"} * (2.2-6.0*along), 3.0+8.0*along);
+    }`).join("\n")}
+  }
+  vec2 source = (fingerPx + pull) / vec2(448.0,592.0);
+  vec4 mouth = faceLayer(mouthArt,vec2(source.x,1.0-source.y));
+`;
+
 export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
   const eyeArt = { value: null as Texture | null };
   const eyeMotion = createEyeMotion(eyes);
   const drools = mouth === "Insane Colors";
+  const curls = mouth === "Creeper";
+  const fingerCurl = { value: new Float32Array(8) };
+  let gripTime = 0;
   const droolTime = { value: -1 };
   const mouthArt = { value: null as Texture | null };
   const finish = finishFor(name, id);
@@ -221,7 +249,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
     specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
   });
-  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${drools}`;
+  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${drools ? "drool" : curls ? "curl" : "still"}`;
   material.onBeforeCompile = shader => {
     // Project only onto the front of the curved sheet. The sleeve geometry
     // shares this material but its local height never reaches the face.
@@ -230,6 +258,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     Object.assign(shader.uniforms, eyeMotion.uniforms);
     shader.uniforms.mouthArt = mouthArt;
     if (drools) shader.uniforms.droolTime = droolTime;
+    if (curls) shader.uniforms.fingerCurl = fingerCurl;
     shader.vertexShader = "attribute vec4 foldInk; varying vec4 ink; varying vec3 clothPosition;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\nclothPosition = position; ink = foldInk;");
     shader.fragmentShader = `
@@ -242,6 +271,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       uniform float eyeGlance;
       uniform sampler2D mouthArt;
       ${drools ? "uniform float droolTime;" : ""}
+      ${curls ? "uniform float fingerCurl[8];" : ""}
 
       // Sample with continuous derivatives, even across the face boundary.
       // Faded mip levels can otherwise smear a crop's edge down the cloth.
@@ -360,7 +390,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       // farther down the sheet to include the drips on Insane Colors.
       vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
       vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
-      ${drools ? rainbowDrool : "vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));"}
+      ${drools ? rainbowDrool : curls ? creeperMouth : "vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));"}
       if (clothPosition.z > 0.0 && faceY > ${drools ? "0.42" : "0.51"} && faceY < 1.0) {
         diffuseColor.rgb = mix(diffuseColor.rgb, eyes.rgb, eyes.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, mouth.rgb, mouth.a);
@@ -383,6 +413,16 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     eyeArt,
     updateFace(dt: number, reduced: boolean) {
       eyeMotion.update(dt, reduced);
+      if (curls) {
+        gripTime = reduced ? 0 : gripTime + Math.min(dt, 0.1);
+        for (let i = 0; i < fingers.length; i++) {
+          const right = i >= 4;
+          const delay = (right ? 1.55 : 0.38) + (i % 4) * 0.105;
+          const t = gripTime % (right ? 4.1 : 3.3) - delay;
+          const grip = MathUtils.smoothstep(t, 0, 0.32) * (1 - MathUtils.smoothstep(t, 0.46, 1.06));
+          fingerCurl.value[i] = grip * (i % 4 === 3 ? 0.56 : 1);
+        }
+      }
       if (drools) droolTime.value = reduced ? -1 : Math.max(0, droolTime.value) + Math.min(dt, 0.1);
     },
     mouthArt,
