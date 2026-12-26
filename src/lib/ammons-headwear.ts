@@ -237,16 +237,53 @@ export function createHeadwear(look: Record<string, string>) {
   }
   if (head === "Baseball Cap") {
     const cap = finish("#315d85", head);
-    volume(cap,365,239,[154,1.224,0],0.00127,[
-      [3,155,155,0],[12,138,174,17],[22,135,181,23],[34,98,224,62],[57,73,261,93],[95,46,281,105],[123,31,286,118],[148,20,289,122],[159,17,283,128],[166,24,268,111]]);
-    // Bend the bill over the brow, with a separate green underside.
-    for (const underside of [false,true]) {
-      add(surface(10,32,(j,t) => {
-        const u = t * 2 - 1, v = j / 9;
-        return [0.039 + 0.153 * u + v * 0.03,1.046 - 0.033*u*u - 0.017*v - (underside ? 0.008 : 0),
-          0.052 + v * (0.23 - 0.112*u*u), (122 + 184*t)/365,(143 + v*37)/239];
-      }), underside ? finish("#355d20") : cap);
+    // Fit the lower band around the temples, lifting it over the brow.
+    const rim = (z: number) => 1.002 + 0.045 * Math.max(0, z);
+    const turn = 0.32;
+    add(surface(25, 72, (j, t) => {
+      const a = (t - 0.5) * 2 * pi;
+      const x = Math.sin(a), z = Math.cos(a);
+      const latitude = j * pi / 48;
+      const drop = 1 - Math.cos(latitude);
+      const r = Math.sin(latitude) * (1 - 0.015 * Math.cos(6 * a) * Math.sin(2 * latitude));
+      const px = 155 + 133 * r * x;
+      // Follow the drawn seam above the bill instead of painting the bill onto the dome.
+      const edge = 134 + 66 * Math.max(0, (211 - px) / 192) ** 1.8 + 11 * Math.max(0, (px - 211) / 77);
+      return [0.174*x*r, MathUtils.lerp(1.205, rim(z), drop), 0.154*z*r,
+        px / 365, MathUtils.lerp(16, edge, drop) / 239];
+    }), cap).name = "Cap Crown";
+    // Turn the fabric inward until it meets the sheet along the open rim.
+    add(surface(2,72,(j,t) => {
+      const a = (t - 0.5) * 2 * pi;
+      const x = Math.sin(a), z = Math.cos(a);
+      const y = rim(z) - j * 0.005;
+      const inner = crownRadiusAt(y) - 0.003;
+      return [x * (j ? inner : 0.174), y, z * (j ? inner * 0.87 : 0.154), t, j];
+    }), finish("#203a54"));
+    add(new SphereGeometry(0.017, 20, 12), finish("#345b7c"), [0,1.206,0]).scale.y = 0.47;
+
+    // Both faces and the rolled edge share one curved outline. Sample only
+    // the blue strip of the illustration on top and the green hatching below.
+    const billRows = [[129,154,157],[156,144,175],[187,138,187],[218,136,182],
+      [250,140,169],[280,145,161],[308,155,162],[336,168,173],[354,187,194]];
+    function bill(t: number, v: number, lower: number): Vertex {
+      const u = 2*t - 1, angle = 1.09*u;
+      const arc = Math.cos(angle + turn);
+      const reach = Math.sqrt(Math.max(0, 1-u*u)) * v;
+      const i = Math.min(7, Math.floor(t*8));
+      const [px, top, bottom] = billRows[i].map((n,k) => MathUtils.lerp(n,billRows[i+1][k],t*8-i));
+      const flare = 0.016*Math.sin(angle);
+      return [0.17*Math.sin(angle + turn) + reach*(flare*Math.cos(turn) + 0.145*Math.sin(turn)),
+        rim(arc) + 0.006 - reach*(0.018 + 0.047*u*u) - lower*0.007,
+        0.15*arc + reach*(0.145*Math.cos(turn) - flare*Math.sin(turn)), px/365, MathUtils.lerp(top,bottom,v)/239];
     }
+    const top = add(surface(13,48,(j,t) => bill(t,j/12,0)),cap);
+    top.name = "Cap Bill";
+    add(surface(13,48,(j,t) => {
+      const [x,y,z] = bill(t,1-j/12,1);
+      return [x,y,z,(284+45*t+10*(1-j/12))/365,(177+28*(1-j/12)+9*t)/239];
+    }),cap).name = "Cap Underside";
+    add(surface(3,48,(j,t) => bill(t,1,j/2)),cap).name = "Cap Edge";
   }
   if (head === "Ski Mask") {
     const mask = finish("#36393e", head);
