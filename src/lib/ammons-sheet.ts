@@ -4,6 +4,7 @@ import {
 } from "three";
 import { applyInkOutline } from "./ammons-ink";
 import { createEyeMotion } from "./ammons-eyes";
+import { createMouthGesture } from "./ammons-mouths";
 
 // Midtones sampled from the original layers. Also used behind transparent
 // flecks and at the silhouette where mipmaps include pixels outside the art.
@@ -224,6 +225,7 @@ const creeperMouth = `
 export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
   const eyeArt = { value: null as Texture | null };
   const eyeMotion = createEyeMotion(eyes);
+  const gesture = createMouthGesture(mouth, eyes);
   const drools = mouth === "Insane Colors";
   const curls = mouth === "Creeper";
   const fingerCurl = { value: new Float32Array(8) };
@@ -249,7 +251,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
     specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
   });
-  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${drools ? "drool" : curls ? "curl" : "still"}`;
+  material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${mouth}`;
   material.onBeforeCompile = shader => {
     // Project only onto the front of the curved sheet. The sleeve geometry
     // shares this material but its local height never reaches the face.
@@ -257,6 +259,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     shader.uniforms.sketchSeed = { value: (id ?? 0) * 0.137 };
     Object.assign(shader.uniforms, eyeMotion.uniforms);
     shader.uniforms.mouthArt = mouthArt;
+    if (gesture) shader.uniforms.mouthGesture = gesture.uniform;
     if (drools) shader.uniforms.droolTime = droolTime;
     if (curls) shader.uniforms.fingerCurl = fingerCurl;
     shader.vertexShader = "attribute vec4 foldInk; varying vec4 ink; varying vec3 clothPosition;\n" + shader.vertexShader.replace(
@@ -270,6 +273,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       uniform float eyeRotation;
       uniform float eyeGlance;
       uniform sampler2D mouthArt;
+      ${gesture?.shader ?? ""}
       ${drools ? "uniform float droolTime;" : ""}
       ${curls ? "uniform float fingerCurl[8];" : ""}
 
@@ -385,11 +389,16 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
       // Shift both crops and their clipping bounds together on the taller hood.
       float faceY = clothPosition.y - 0.035;
       vec2 eyeUV = vec2(0.49 + clothPosition.x / 0.32, (faceY - 0.73) / 0.27);
+      ${gesture && !mouth ? `
+        vec2 combinedUV = expressMouth(vec2(eyeUV.x,1.0-eyeUV.y));
+        eyeUV = vec2(combinedUV.x,1.0-combinedUV.y);
+      ` : ""}
       ${eyeMotion.shader}
       // Both layers share the generator frame. The mouth crop extends
       // farther down the sheet to include the drips on Insane Colors.
       vec2 frame = vec2(780.0, 380.0) + vec2(eyeUV.x, 1.0 - eyeUV.y) * vec2(384.0, 416.0);
       vec2 mouthUV = (frame - vec2(752.0, 528.0)) / vec2(448.0, 592.0);
+      ${gesture && mouth ? "mouthUV = expressMouth(mouthUV);" : ""}
       ${drools ? rainbowDrool : curls ? creeperMouth : "vec4 mouth = faceLayer(mouthArt, vec2(mouthUV.x, 1.0 - mouthUV.y));"}
       if (clothPosition.z > 0.0 && faceY > ${drools ? "0.42" : "0.51"} && faceY < 1.0) {
         diffuseColor.rgb = mix(diffuseColor.rgb, eyes.rgb, eyes.a);
@@ -413,6 +422,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     eyeArt,
     updateFace(dt: number, reduced: boolean) {
       eyeMotion.update(dt, reduced);
+      gesture?.update(dt, reduced);
       if (curls) {
         gripTime = reduced ? 0 : gripTime + Math.min(dt, 0.1);
         for (let i = 0; i < fingers.length; i++) {
