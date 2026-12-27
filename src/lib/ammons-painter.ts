@@ -1,7 +1,7 @@
 import {
-  CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Path,
+  CylinderGeometry, ExtrudeGeometry, LatheGeometry, Path,
   InstancedMesh, Matrix4, MeshPhongMaterial, Object3D, Shape, SphereGeometry,
-  TubeGeometry, Vector2, Vector3, type BufferGeometry,
+  Vector2, Vector3, type BufferGeometry,
 } from "three";
 import painterIds from "@/data/v2-painters.json";
 
@@ -21,13 +21,7 @@ type Parts = {
 const unit: Point = [1, 1, 1];
 
 export function sculptPainterTool(tool: NonNullable<ReturnType<typeof painterTool>>,
-  { add, ball }: Parts, hand: string) {
-  function finger(...points: Point[]) {
-    const curve = new CatmullRomCurve3(points.map(p => new Vector3(...p)));
-    add(new TubeGeometry(curve, 10, 0.0065, 6), hand, [0, 0, 0], unit);
-    ball(hand, points[points.length - 1], [0.0065, 0.0065, 0.0065]);
-  }
-
+  { add, ball }: Parts) {
   if (tool === "Paint palette") {
     const board = new Shape();
     board.moveTo(0.032, -0.025);
@@ -40,11 +34,6 @@ export function sculptPainterTool(tool: NonNullable<ReturnType<typeof painterToo
     board.holes.push(hole);
     add(new ExtrudeGeometry(board, { depth: 0.01, bevelSize: 0.003, bevelThickness: 0.003,
       bevelSegments: 2, curveSegments: 12 }), "#463b34", [0, 0, 0.027], unit);
-    finger([0, 0, 0], [0, -0.03, 0.018], [-0.005, -0.041, 0.046], [-0.018, -0.067, 0.049]);
-    for (let i = 0; i < 4; i++) {
-      const x = 0.018 - 0.015 * i;
-      finger([x, 0, 0], [x - 0.009, -0.04, 0.009], [x - 0.022, -0.075, 0.018]);
-    }
     function dab(color: string, x: number, y: number, angle: number) {
       ball(color, [x, y, 0.041], [0.033, 0.015, 0.008], angle);
       ball(color, [x - 0.007, y + 0.005, 0.041], [0.019, 0.016, 0.009], angle);

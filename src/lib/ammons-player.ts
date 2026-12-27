@@ -142,8 +142,9 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     const tool = painterTool(id, s);
     const palmY = -0.314;
     const angle = s * 0.66;
-    const gesture = junior && s === 1 ? "brush" : tool === "Paintbrush" ? "brush" : hasPetGhost(id) ? "leash" : "open";
-    const pose = tool === "Paint palette" || look["Arm Color"] ? undefined :
+    const gesture = tool === "Paint palette" ? "palette" :
+      (junior && s === 1) || tool === "Paintbrush" ? "brush" : hasPetGhost(id) ? "leash" : "open";
+    const pose = look["Arm Color"] ? undefined :
       handPose(s, gesture, stretch, angle, palmY, material);
     const arm = sculpt(material, ({ add, ball, ring }) => {
       ball(hand, [0, -0.243, 0], [0.017, 0.085, 0.016]);
@@ -153,7 +154,6 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       // Only the Boxing orientation uses Arm Color in the final 750.
       if (look["Arm Color"]) return sculptBoxingGlove(s, palmY, add);
       if (pose) add(pose.geometry, hand, [0,0,0], [1,1,1]);
-      else ball(hand, [0,palmY,0], [0.026,0.033,0.019]);
     });
     arm.name = look["Arm Color"] ? "Boxing glove" : s === -1 ? "Left hand" : "Right hand";
     if (look["Hand Color"] === "Multicolor" && arm instanceof Mesh) {
@@ -173,7 +173,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     arm.rotation.z = angle;
     let paint;
     if (tool) {
-      const prop = sculpt(material, parts => sculptPainterTool(tool, parts, hand));
+      const prop = sculpt(material, parts => sculptPainterTool(tool, parts));
       prop.name = tool;
       // Cancel the resting sleeve angle and stretch, retaining the animated swing.
       prop.rotation.z = -arm.rotation.z;

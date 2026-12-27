@@ -39,6 +39,23 @@ const brush: Stroke[] = [
   [[130,188,3,12],[126,212,8,10],[125,231,15,10],[133,239,21,9],[145,231,28,6]],
 ];
 
+// Palette-local millimetres, with the palm behind the board (z=24..40).
+// The thumb comes up through the opening, then hooks down over the painted face.
+const palette: Stroke[] = [
+  [[24,31,0,13],[10,12,0,15],[-2,-5,1,23],[-11,-17,2,19]],
+  [[-24,-5,2,13],[-13,-13,1,20],[7,-16,1,15]],
+  [[6,-11,5,13],[4,-24,14,11],[-2,-33,27,9],[0,-33,40,9],
+    [0,-33,47,8],[-8,-48,48,7],[-11,-51,49,8],[-17,-65,46,6],[-21,-76,44,3.5]],
+  // Fan the fingers across the back, curling the pads against the wood.
+  [[-24,-4,2,12],[-45,1,1,9],[-61,1,4,8],[-68,0,6,9],[-84,-5,13,7],[-94,-11,20.5,5]],
+  [[-22,-12,0,12],[-42,-18,-2,9],[-62,-23,1,8],[-70,-24,3,9],[-89,-32,11,7],[-99,-40,20.5,5]],
+  [[-20,-20,0,11],[-39,-31,-2,9],[-60,-43,2,8],[-74,-53,10,7],[-82,-65,20.5,5]],
+  [[-10,-22,1,11],[-28,-39,1,8],[-39,-54,5,7],[-44,-65,13,6],[-48,-73,20.5,5]],
+];
+// Fit the grip to the existing hand sculpting grid, centered at (162,210,0).
+const paletteGrid = palette.map(stroke => stroke.map(([x,y,z,r]) =>
+  [162 + (x+35)*1.5, 210 - (y+20)*1.5, z*1.5, r*1.5] as Stroke[number]));
+
 // Blend tapered strokes into one closed surface, so the outline shader only
 // inks the silhouette, not five separate joints where fingers meet the palm.
 const shapes = new Map<Stroke[], BufferGeometry>();
@@ -77,14 +94,19 @@ function sculpt(strokes: Stroke[], material: Material) {
   return shape.clone();
 }
 
-export function handPose(side: number, pose: "open" | "leash" | "brush", stretch: number, angle: number, palmY: number, material: Material) {
-  const path = side < 0 ? left : pose === "leash" ? leash : pose === "brush" ? brush : right;
+export function handPose(side: number, pose: "open" | "leash" | "brush" | "palette", stretch: number, angle: number, palmY: number, material: Material) {
+  const path = pose === "palette" ? paletteGrid : side < 0 ? left : pose === "leash" ? leash : pose === "brush" ? brush : right;
   const scale = 0.00084;
   const local = new Matrix4().makeTranslation(0,palmY,0)
     .multiply(new Matrix4().makeScale(1,stretch,1))
-    .multiply(new Matrix4().makeRotationZ(-angle))
-    .multiply(new Matrix4().makeScale(scale,scale/stretch,scale))
-    .multiply(new Matrix4().makeTranslation(side < 0 ? 3 : 20,side < 0 ? -42 : -28,0));
+    .multiply(new Matrix4().makeRotationZ(-angle));
+  if (pose === "palette") {
+    local.multiply(new Matrix4().makeTranslation(-0.035,-0.020,0))
+      .multiply(new Matrix4().makeScale(1/1500,1/1500,1/1500));
+  } else {
+    local.multiply(new Matrix4().makeScale(scale,scale/stretch,scale))
+      .multiply(new Matrix4().makeTranslation(side < 0 ? 3 : 20,side < 0 ? -42 : -28,0));
+  }
   return {
     geometry: sculpt(path,material).scale(130,130,130).applyMatrix4(local),
     grip: new Vector3(170-162,210-244,7).applyMatrix4(local),
