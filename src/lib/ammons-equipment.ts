@@ -141,7 +141,10 @@ export function createPants(name: string | undefined, color: string) {
       const [, radius, py, left, right, width] = byHeight.get(y)!;
       return [((side < 0 ? left : right) + width * x / radius) / 280, py / 310];
     });
-    return mesh(material);
+    // Narrow the silhouette after mapping so the full illustrated folds stay visible.
+    const trouser = mesh(material);
+    trouser.scale.set(0.78, 1, 0.78);
+    return trouser;
   }
   return { material, url, leg };
 }
