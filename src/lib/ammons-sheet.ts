@@ -1,7 +1,8 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MathUtils, Mesh,
-  MeshPhongMaterial, type Texture,
+  BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, MathUtils, Mesh,
+  MeshBasicMaterial, MeshPhongMaterial, TubeGeometry, Vector3, type Texture,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
 import { createEyeMotion } from "./ammons-eyes";
 import { createMouthGesture } from "./ammons-mouths";
@@ -63,6 +64,8 @@ export function crownRadiusAt(y: number) {
   return crownRadius * Math.sqrt(Math.max(0, 1 - ((y - 0.84) / 0.306) ** 2));
 }
 
+const cloakSides = 96;
+
 function cloak(junior: boolean) {
   // Height, radius, source row, source left/right and brightness. Turn the
   // bottom edge inward to expose a dark lining under the ragged hem.
@@ -98,7 +101,7 @@ function cloak(junior: boolean) {
     profile.push([y, radius, ...[1, 2, 3].map(k => MathUtils.lerp(a[k], b[k], t)), 1]);
   }
   if (junior) profile.splice(11);
-  const geometry = fabric(profile.length, 96, (row, a) => {
+  const geometry = fabric(profile.length, cloakSides, (row, a) => {
     const [height, radius, py, left, right, shade] = profile[row];
     const x = Math.sin(a), z = Math.cos(a);
     const drape = 1 - MathUtils.smoothstep(height, 0.32, 0.84);
@@ -119,7 +122,7 @@ function cloak(junior: boolean) {
   });
   const positions = geometry.getAttribute("position");
   // All coincident vertices at the pole share one upward normal.
-  for (let i = positions.count - 96; i < positions.count; i++) {
+  for (let i = positions.count - cloakSides; i < positions.count; i++) {
     geometry.attributes.normal.setXYZ(i, 0, 1, 0);
   }
   geometry.morphTargetsRelative = true;
@@ -139,6 +142,54 @@ function cloak(junior: boolean) {
     return new Float32BufferAttribute(offsets, 3);
   });
   return geometry;
+}
+
+// Sparse loose ends from #626. Each stroke starts at a torn tip on the
+// bottom rim (row 2), with sideways offsets and drops in millimetres.
+function hemThreads(cloth: BufferGeometry) {
+  function thread(tip: number, ...points: [number, number][]) {
+    const index = 2 * cloakSides + tip;
+    const root = new Vector3().fromBufferAttribute(cloth.attributes.position, index);
+    // Some tips on Junior's longer robe already brush the floor.
+    if (root.y < 0.045) return;
+    const scale = Math.min((root.y - 0.025) / 0.09, 1);
+    const curve = new CatmullRomCurve3([root, ...points.map(([x, drop], i) =>
+      new Vector3(x, -drop, 4 * Math.sin(i + tip)).multiplyScalar(scale * 0.001).add(root))]);
+    const strand = new TubeGeometry(curve, 16, 0.0018, 5, false);
+    const { position, normal, uv } = strand.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const taper = 0.0014 * uv.getX(i) ** 4;
+      position.setXYZ(i, position.getX(i) - taper * normal.getX(i),
+        position.getY(i) - taper * normal.getY(i), position.getZ(i) - taper * normal.getZ(i));
+    }
+    // Copy the exact movement of this hem vertex. Only the free end drifts.
+    strand.morphTargetsRelative = true;
+    strand.morphAttributes.position = cloth.morphAttributes.position!.map((offset, phase) => {
+      const delta = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+      for (let i = 0; i < position.count; i++) {
+        const drift = 0.005 * scale * uv.getX(i) ** 2;
+        delta.setXYZ(i, offset.getX(index) + drift * Math.sin(tip + phase * Math.PI / 2),
+          offset.getY(index), offset.getZ(index) + drift * Math.cos(tip + phase * Math.PI / 2));
+      }
+      return delta;
+    });
+    return strand;
+  }
+  const geometry = mergeGeometries([
+    thread(72, [4, 9], [-1, 24], [4, 50], [1, 72], [4, 82]),
+    thread(72, [-2, 12], [8, 29], [14, 45]),
+    thread(86, [1, 9], [-2, 18]),
+    thread(94, [2, 12], [12, 17], [15, 24]),
+    thread(14, [4, 20], [3, 37], [11, 45]),
+    thread(14, [4, 21], [12, 29]),
+    thread(23, [-2, 13], [7, 25], [4, 39], [7, 51]),
+    thread(23, [6, 14], [-4, 35], [-3, 48]),
+    thread(39, [-2, 14], [5, 27], [3, 34]),
+    thread(53, [1, 9], [-6, 18], [-9, 32]),
+  ].filter((strand): strand is TubeGeometry => !!strand));
+  const threads = new Mesh(geometry, new MeshBasicMaterial({ color: "#080607" }));
+  threads.name = "Loose hem threads";
+  return threads;
 }
 
 function sleeve(side: number) {
@@ -417,8 +468,12 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
   };
   const mesh = new Mesh(cloak(id === 675), material);
   mesh.name = finish ?? "Charcoal";
+  const threads = hemThreads(mesh.geometry);
+  threads.morphTargetInfluences = mesh.morphTargetInfluences;
+  mesh.add(threads);
   return {
     mesh,
+    threads,
     material,
     eyeArt,
     updateFace(dt: number, reduced: boolean) {
