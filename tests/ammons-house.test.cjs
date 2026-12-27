@@ -1692,6 +1692,53 @@ test("Gold Chain wraps around the shoulders and back only for its 16 holders", (
   }
 });
 
+test("Gold Chain contact shadow follows the pivot on the cloth and is absent without the trait", () => {
+  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  for (const id of [626, 168]) {
+    const avatar = createPlayerGhost(id);
+    const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+    avatar.sheet.material.onBeforeCompile(shader);
+    const shadow = shader.uniforms.chainInverse;
+    if (id === 168) {
+      assert.equal(shadow, undefined);
+    } else {
+      assert.match(shader.fragmentShader, /uniform mat4 chainInverse/);
+      const chain = avatar.group.getObjectByName("Gold Chain");
+      const gold = { ...THREE.ShaderLib.phong, uniforms: {} };
+      chain.material.onBeforeCompile(gold);
+      assert.equal(gold.uniforms.leftShoulder, shader.uniforms.leftShoulder);
+      assert.equal(gold.uniforms.rightShoulder, shader.uniforms.rightShoulder);
+      // Across the sleeve cap, the outside rim should lie lower than
+      // the inside rim rather than standing vertically above the shoulder.
+      const points = chain.geometry.attributes.position;
+      for (const side of [-1, 1]) {
+        const inner = [], outer = [];
+        for (let i = 0; i < points.count; i++) {
+          if (Math.abs(points.getZ(i)) > 0.02) continue;
+          const x = side * points.getX(i);
+          if (x > 0.19 && x < 0.21) inner.push(points.getY(i));
+          if (x > 0.235) outer.push(points.getY(i));
+        }
+        assert.ok(inner.length && outer.length);
+        assert.ok(Math.max(...outer) < Math.max(...inner) - 0.018);
+      }
+      const pivot = avatar.group.getObjectByName("Gold Chain Motion");
+      const pose = atRoom("living");
+      avatar.update(pose, 0, 0.016, false, 1);
+      pose.x += 0.05;
+      avatar.update(pose, 0.016, 0.016, false, 1);
+      assert.ok(gold.uniforms.leftShoulder.value.x * gold.uniforms.rightShoulder.value.x < 0);
+      assert.ok(!shadow.value.equals(new THREE.Matrix4()));
+      const rest = new THREE.Vector3(0, 0.56, 0.201);
+      const moved = rest.clone().sub(pivot.position).applyMatrix4(pivot.matrix);
+      assert.ok(moved.applyMatrix4(shadow.value).distanceTo(rest) < 1e-6);
+      avatar.update(pose, 0.032, 0.016, true, 1);
+      assert.ok(shadow.value.equals(new THREE.Matrix4()));
+    }
+    avatar.dispose();
+  }
+});
+
 test("the Gold Chain sways with walking and turning, then settles for reduced motion", () => {
   const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
   const avatar = createPlayerGhost(146);

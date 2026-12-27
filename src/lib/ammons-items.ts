@@ -1,55 +1,157 @@
 import {
-  CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshLambertMaterial, MeshPhongMaterial,
-  PlaneGeometry, SphereGeometry, TubeGeometry, Vector3, type Object3D,
+  CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshLambertMaterial, MeshPhongMaterial,
+  PlaneGeometry, SphereGeometry, TubeGeometry, Vector2, Vector3, type Object3D,
 } from "three";
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ammons-ink";
 import { spring } from "./ammons-motion";
 
+// Both the link vertices and their shadow use sheet-local coordinates.
+// Anchor the top to the sleeves, fading to free swing down the chest and back.
+const shoulderMotion = `
+  uniform mat4 chainInverse;
+  uniform vec2 leftShoulder;
+  uniform vec2 rightShoulder;
+
+  float shoulderWeight(float z) {
+    return 1.0 - smoothstep(0.078, 0.15, abs(z));
+  }
+
+  vec3 followSleeve(vec3 point, float direction) {
+    vec2 shoulder = point.x < 0.0 ? leftShoulder : rightShoulder;
+    float a = direction * shoulder.x;
+    float c = cos(a), s = sin(a);
+    point.y -= 0.741 + (direction < 0.0 ? shoulder.y : 0.0);
+    point.yz = mat2(c, s, -s, c) * point.yz;
+    point.y += 0.741 + (direction > 0.0 ? shoulder.y : 0.0);
+    return point;
+  }
+`;
+
+// Project the drape onto the sheet in angle/height coordinates. The shadow
+// follows the swinging chain without an extra surface hovering over the folds.
+function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch: number, gold: MeshPhongMaterial) {
+  const cloth = sheet.material as MeshPhongMaterial;
+  const compile = cloth.onBeforeCompile;
+  const key = cloth.customProgramCacheKey();
+  const drape = Array.from({ length: 17 }, (_, i) => {
+    const p = path.getPointAt(i / 32);
+    return new Vector2(Math.atan2(Math.abs(p.x), p.z) * 0.2, p.y / stretch);
+  });
+  const inverse = new Matrix4();
+  const uniforms = {
+    chainInverse: { value: inverse },
+    leftShoulder: { value: new Vector2() },
+    rightShoulder: { value: new Vector2() },
+  };
+  gold.customProgramCacheKey = () => "cuban-link-" + stretch;
+  gold.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shoulderMotion + shader.vertexShader.replace("#include <begin_vertex>", `
+      #include <begin_vertex>
+      vec3 rest = position;
+      rest.y /= ${stretch.toFixed(4)};
+      vec3 held = (chainInverse * vec4(followSleeve(rest, 1.0), 1.0)).xyz;
+      held.y *= ${stretch.toFixed(4)};
+      transformed = mix(position, held, shoulderWeight(rest.z));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      float edge = abs(dot(normal, normalize(vViewPosition)));
+      outgoingLight *= mix(0.035, 1.0, smoothstep(0.24, 0.52, edge));
+      #include <opaque_fragment>
+    `);
+    applyInkOutline(shader, "handDrawn", 0.65);
+  };
+  cloth.customProgramCacheKey = () => key + "-chain";
+  cloth.onBeforeCompile = (shader, renderer) => {
+    compile.call(cloth, shader, renderer);
+    shader.uniforms.chainDrape = { value: drape };
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = `
+      uniform vec2 chainDrape[17];
+      ${shoulderMotion}
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      if (clothPosition.y > 0.46 && clothPosition.y < 0.91) {
+        vec3 local = (chainInverse * vec4(clothPosition, 1.0)).xyz;
+        local = mix(local, followSleeve(clothPosition, -1.0), shoulderWeight(clothPosition.z));
+        vec2 drapeUV = vec2(atan(abs(local.x), local.z) * 0.2, local.y + 0.007);
+        float d2 = 1.0;
+        for (int i = 0; i < 16; i++) {
+          vec2 edge = chainDrape[i+1] - chainDrape[i];
+          vec2 delta = drapeUV - chainDrape[i];
+          delta -= edge * clamp(dot(delta, edge) / dot(edge, edge), 0.0, 1.0);
+          d2 = min(d2, dot(delta, delta));
+        }
+        outgoingLight *= 0.42 + 0.58 * smoothstep(0.018, 0.033, sqrt(d2));
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  return (left: Object3D, right: Object3D) => {
+    // Keep extreme gallery gestures from pulling a necklace up over the face.
+    uniforms.leftShoulder.value.set(MathUtils.clamp(left.rotation.x, -0.30, 0.30), left.position.y - 0.741);
+    uniforms.rightShoulder.value.set(MathUtils.clamp(right.rotation.x, -0.30, 0.30), right.position.y - 0.741);
+    pivot.updateMatrix();
+    // Undo the pivot in sheet space, including the hinge height.
+    inverse.copy(pivot.matrix).invert();
+    inverse.elements[13] += pivot.position.y;
+  };
+}
+
 // Fit a closed necklace over both shoulders. Build in unstretched units
-// so the oval links retain their proportions on the tall cloak.
-function goldChain(stretch: number) {
+// so the links retain their proportions on the tall cloak.
+function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
   const points = [
-    [0, 0.56, 0.207], [0.119, 0.602, 0.184], [0.195, 0.693, 0.117],
-    [0.214, 0.794, 0.051], [0.211, 0.824, 0], [0.2, 0.807, -0.074],
-    [0.156, 0.753, -0.153], [0.083, 0.724, -0.192], [0, 0.714, -0.206],
+    [0, 0.56, 0.201], [0.117, 0.602, 0.175], [0.185, 0.69, 0.118],
+    [0.212, 0.756, 0.076], [0.222, 0.793, 0.043], [0.222, 0.799, 0],
+    [0.213, 0.79, -0.044], [0.192, 0.765, -0.088],
+    [0.145, 0.753, -0.14], [0.077, 0.724, -0.184], [0, 0.714, -0.199],
   ].map(([x,y,z]) => new Vector3(x, y * stretch, z));
   const path = new CatmullRomCurve3([
     ...points, ...points.slice(1,-1).reverse().map(p => new Vector3(-p.x,p.y,p.z)),
   ], true);
-  const count = 36;
+  const count = 32;
   const pitch = path.getLength() / count;
+  // Opposite corners of a Cuban link pass over and under its neighbors.
+  // Flatten the whole weave, including the wire, but retain its drawn normals.
+  const loop = Array.from({ length: 24 }, (_, j) => {
+    const a = j * Math.PI / 12;
+    const twist = Math.sin(2 * a);
+    return new Vector3(0.77 * Math.cos(a), 0.5 * Math.sin(a), twist * (0.37 - 0.08 * twist * twist));
+  });
+  const link = new TubeGeometry(new CatmullRomCurve3(loop, true), 48, 0.19, 12, true);
   const links = [];
+  const p = new Vector3(), n = new Vector3();
   for (let i = 0; i < count; i++) {
-    const center = path.getPointAt(i / count);
-    const along = path.getTangentAt(i / count);
-    const radial = new Vector3(center.x, 0, center.z).normalize();
-    const across = new Vector3().crossVectors(radial, along).normalize();
-    across.applyAxisAngle(along, i % 2 ? 0.79 : -0.79);
-    const oval = Array.from({ length: 16 }, (_, j) => {
-      const angle = j * Math.PI / 8;
-      return center.clone().addScaledVector(along, pitch * 0.79 * Math.cos(angle))
-        .addScaledVector(across, 0.021 * Math.sin(angle));
-    });
-    links.push(new TubeGeometry(new CatmullRomCurve3(oval, true), 32, 0.0085, 10, true));
+    const shape = link.clone();
+    const { position, normal } = shape.attributes;
+    for (let j = 0; j < position.count; j++) {
+      p.fromBufferAttribute(position, j);
+      n.fromBufferAttribute(normal, j);
+      const u = MathUtils.euclideanModulo(i + p.x, count) / count;
+      const center = path.getPointAt(u);
+      const along = path.getTangentAt(u);
+      // Roll the flat links onto the sloping sleeve cap, then let them
+      // turn toward the chest and back as the chain hangs down.
+      const shoulder = 1 - MathUtils.smoothstep(Math.abs(center.z), 0.03, 0.145);
+      const across = new Vector3(center.x, 0.225 * shoulder, center.z).cross(along).normalize();
+      const outward = new Vector3().crossVectors(along, across);
+      center.addScaledVector(across, pitch * p.y).addScaledVector(outward, pitch * p.z * 0.26);
+      const facing = along.multiplyScalar(n.x).addScaledVector(across, n.y).addScaledVector(outward, n.z);
+      position.setXYZ(j, center.x, center.y, center.z);
+      normal.setXYZ(j, facing.x, facing.y, facing.z);
+    }
+    links.push(shape);
   }
   const material = new MeshPhongMaterial({
-    color: "#e7a62b", specular: "#ffec9a", shininess: 34, emissive: "#674009",
+    color: "#bb9131", specular: "#efdaa4", shininess: 24, emissive: "#86651e",
   });
-  material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
-      float edge = abs(dot(normal, normalize(vViewPosition)));
-      outgoingLight *= mix(0.035, 1.0, smoothstep(0.13, 0.42, edge));
-      #include <opaque_fragment>
-    `);
-    applyInkOutline(shader, "handDrawn");
-  };
   const chain = new Mesh(mergeGeometries(links), material);
   chain.name = "Gold Chain";
   // Leave clearance for the moving folds under the lower links.
-  chain.scale.set(1.026, 1 / stretch, 1.026);
-  return chain;
+  chain.scale.set(1, 1 / stretch, 1);
+  return { chain, update: chainMotion(sheet, pivot, path, stretch, material) };
 }
 
 // Sampled separately because boxing uses different inks for the same color names.
@@ -134,8 +236,9 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     return material;
   }
 
-  const chain = look["Gold Chain"] ? goldChain(stretch) : undefined;
-  const chainPivot = chain ? new Group() : undefined;
+  const chainPivot = look["Gold Chain"] ? new Group() : undefined;
+  const necklace = chainPivot && goldChain(stretch, sheet, chainPivot);
+  const chain = necklace?.chain;
   if (chain && chainPivot) {
     chain.name = "Gold Chain";
     chain.position.y = -0.82;
@@ -247,14 +350,16 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
         const step = Math.min(Math.max(dt, 0), 0.05);
         const gait = phase * 2;
         const turnRate = facingStep / Math.max(dt, 0.001);
-        const targetX = stride * 0.035 * Math.sin(gait + 0.7);
-        const targetY = MathUtils.clamp(-turnRate * 0.04, -0.14, 0.14);
-        const targetZ = stride * 0.045 * Math.sin(gait);
+        // Keep the low-profile weave against the cloth through a turn.
+        const targetX = stride * 0.012 * Math.sin(gait + 0.7);
+        const targetY = MathUtils.clamp(-turnRate * 0.025, -0.065, 0.065);
+        const targetZ = stride * 0.028 * Math.sin(gait);
         [chainTiltX, chainVelocityX] = spring(chainTiltX, chainVelocityX, targetX, step);
         [chainTiltY, chainVelocityY] = spring(chainTiltY, chainVelocityY, targetY, step);
         [chainTiltZ, chainVelocityZ] = spring(chainTiltZ, chainVelocityZ, targetZ, step);
       }
       chainPivot.rotation.set(chainTiltX, chainTiltY, chainTiltZ);
+      necklace?.update(left, right);
     }
     if (!tether) return;
     tether.quaternion.copy(right.quaternion).invert();
