@@ -46,7 +46,7 @@ export function hospitalInteriorPlan() {
         box(side*1.8,1.16,z,.045,2.32,1.31,wood);
         box(side*1.77,1.72,z,.03,.59,.54,iron);
         box(side*1.75,1.72,z,.025,.51,.46,"#24333a");
-        box(side*1.72,1.02,z+.49,.14,.07,.08,"#c8a367");
+        box(side*1.72,1.02,z+.49,.14,.07,.08,"#c8a367","metal");
         box(side*1.77,.23,z,.03,.36,1.29,iron);
         sign(String(505+end*distance+side),side*1.77,1.67,z-1,.46,.23,-side*Math.PI/2);
       }
@@ -79,7 +79,7 @@ export function hospitalInteriorPlan() {
     box(-8.1,.8,z,.45,.16,.85,"#eee5ca");
     for (const side of [-1,1]) {
       const x=-7.25+side*1.17, height=side===1 ? .93 : 1.23;
-      box(x,height,z,.07,.07,1.17,enamel);
+      box(x,height,z,.07,.07,1.17,enamel,"metal");
       for (let i=-2;i<=2;i++) {
         box(x,height/2,z+i*.27,.054,height,.054,enamel,"round");
         if (Math.abs(i)===2) box(x,.064,z+i*.27,.12,.12,.12,trim,"round");
@@ -87,7 +87,7 @@ export function hospitalInteriorPlan() {
     }
     box(-7.8,.05,z+.93,.45,.1,.45,iron,"solid");
     box(-7.8,1.03,z+.93,.035,2,.035,iron,"round");
-    box(-7.8,2,z+.93,.48,.035,.035,iron);
+    box(-7.8,2,z+.93,.48,.035,.035,iron,"metal");
     box(-7.63,1.83,z+.93,.14,.31,.07,"#abb5a3");
   }
   // Archive stacks run along the walls, leaving two browsable aisles.
@@ -99,9 +99,9 @@ export function hospitalInteriorPlan() {
       for (let j=0;j<5;j++) {
         const y=.28+j*.428;
         const pull = i===2 && j===2 ? .22 : 0;
-        box(x,y,z+face*(.41+pull/2),.65,.404,.05+pull,(i+j)%3 ? "#647269" : "#828775");
+        box(x,y,z+face*(.41+pull/2),.65,.404,.05+pull,(i+j)%3 ? "#647269" : "#828775","metal");
         box(x,y+.065,z+face*(.445+pull),.23,.075,.022,enamel);
-        box(x,y-.04,z+face*(.48+pull),.19,.038,.1,iron);
+        box(x,y-.04,z+face*(.48+pull),.19,.038,.1,iron,"metal");
       }
       if (i%2) {
         box(x,2.43,z,.59,.38,.58,"#a78960");
@@ -112,5 +112,5 @@ export function hospitalInteriorPlan() {
   }
   sign("MEDICAL RECORDS",8.87,2,0,2.24,.4,-Math.PI/2);
   for (let i=0;i<14;i++) box(4.6+Math.sin(i*7)*1.3,.006+i*.0005,Math.cos(i*11)*2.5,.21,.005,.3,i%2 ? enamel : "#bfa779");
-  return finish();
+  return { ...finish(), ceilingHeight: 3.4 };
 }

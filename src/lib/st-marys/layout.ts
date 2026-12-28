@@ -26,5 +26,6 @@ export function hospitalRoom({ x }: { x: number }): HospitalRoom {
 
 export function hospitalStreetView(aspect: number) {
   const distance = Math.max(1, 1.68 / aspect);
-  return new Vector3(28, 17, 43).multiplyScalar(distance).add(new Vector3(0, 9, 1));
+  // Leave room below the entrance for both lanes of Tyler Street.
+  return new Vector3(25, 13, 51).multiplyScalar(distance).add(new Vector3(0, 9, 1));
 }

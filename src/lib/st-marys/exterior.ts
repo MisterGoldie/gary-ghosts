@@ -137,7 +137,11 @@ export function hospitalExteriorPlan() {
   box(0, .018, 13.5, 550, .05, 2.8, "#aaa692");
   box(0, .026, 10, 10, .065, 6, sill);
   box(0, .01, 19.9, 550, .035, 10, "#343b40");
-  for (let x=-62;x<=62;x+=5) box(x, .035, 20, 2.7, .015, .105, "#d5b978");
+  for (const edge of [15,24.8]) {
+    box(0,.066,edge,550,.13,.24,sill);
+    box(0,.034,edge + (edge<20 ? .51 : -.51),550,.012,.09,"#bcb8a2");
+  }
+  for (let x=-272;x<=272;x+=5) box(x, .035, 20, 2.7, .015, .105, "#d5b978");
   for (const side of [-1,1]) {
     box(side*18, .03, 6, 23.8, .06, 1.8, sill);
     for (const x of [7, 24, 39]) {

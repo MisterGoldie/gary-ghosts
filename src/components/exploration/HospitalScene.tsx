@@ -11,6 +11,7 @@ import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { hospitalArrivals, hospitalRoom, hospitalStreetView, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
+import { createStreetTraffic } from "@/lib/st-marys/traffic";
 import { ExteriorOrbit } from "./ExteriorOrbit";
 import { DoorwayShot } from "./DoorwayShot";
 import { RendererLifecycle } from "./RendererLifecycle";
@@ -39,11 +40,34 @@ type LoadedProps = Props & { plans: HospitalPlans };
 
 function Street({ night, visible, controlsRef, onReady, plans, entering, entryShade, onDoorOpen, onEnter }: LoadedProps) {
   const [model, setModel] = useState<HospitalModel | null>(null);
+  const traffic = useRef<ReturnType<typeof createStreetTraffic> | null>(null);
+  const invalidate = useThree(state => state.invalidate);
   useLayoutEffect(() => {
     const building = structure(plans.street, night);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const cars = createStreetTraffic(night);
+    building.group.add(cars.group);
     setModel(building);
-    return () => building.dispose();
-  }, [night, plans]);
+    function syncMotion() {
+      cars.group.visible = !reduced.matches;
+      traffic.current = reduced.matches ? null : cars;
+      invalidate();
+    }
+    syncMotion();
+    reduced.addEventListener("change", syncMotion);
+    return () => {
+      reduced.removeEventListener("change", syncMotion);
+      traffic.current = null;
+      cars.dispose();
+      building.dispose();
+    };
+  }, [plans, night, invalidate]);
+  useEffect(() => { if (visible) invalidate(); }, [visible, invalidate]);
+  useFrame((_, delta) => {
+    if (!visible || !traffic.current) return;
+    traffic.current.update(Math.min(delta,.1));
+    invalidate();
+  });
   useEffect(() => { if (model && !entering) onReady(); }, [model, entering, onReady]);
   const sky = night ? "#172235" : "#d2cbb9";
   return <>

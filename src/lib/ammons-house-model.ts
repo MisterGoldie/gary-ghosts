@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { weatherSurfaces } from "./ammons-weather";
+import { weatherSurfaces } from "./exploration/weather";
 
 type Point = [number, number, number];
 

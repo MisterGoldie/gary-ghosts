@@ -7,6 +7,7 @@ const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
+const { createStreetTraffic } = require("../src/lib/st-marys/traffic.ts");
 const createHospitalExterior = night => structure(JSON.parse(JSON.stringify(hospitalExteriorPlan())), night);
 const createHospitalInterior = () => structure(JSON.parse(JSON.stringify(hospitalInteriorPlan())));
 const { hospitalArrivals, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
@@ -26,6 +27,61 @@ test("hospital meshes are batched, finite and released when switching locations"
     assert.equal(model.group.children.length,0);
   }
   assert.ok(hospitalStreetView(.75).length() > hospitalStreetView(2).length());
+});
+
+test("Tyler Street cars pass in opposing lanes and recycle beyond the building", () => {
+  for (const night of [false,true]) {
+    const traffic = createStreetTraffic(night);
+    const cars = traffic.group.children;
+    const starts = cars.map(car => car.position.clone());
+    assert.ok(starts.some(p => p.z < 20) && starts.some(p => p.z > 20));
+    traffic.update(.1);
+    cars.forEach((car,i) => {
+      const p = car.position;
+      assert.equal(p.z, starts[i].z);
+      assert.ok((p.x-starts[i].x)*(p.z-20) > 0);
+      assert.ok(Math.cos(car.rotation.y)*(p.x-starts[i].x) > 0);
+    });
+    for (let frame=0; frame<700; frame++) {
+      traffic.update(.1);
+      cars.forEach(({position:p},i) => {
+        assert.ok(Math.abs(p.x)<=270 && p.z>16 && p.z<24);
+        for (let j=0; j<i; j++) {
+          const q = cars[j].position;
+          if (p.z === q.z) assert.ok(Math.abs(q.x-p.x)>5);
+        }
+      });
+    }
+    traffic.dispose();
+    assert.equal(cars.length,0);
+  }
+});
+
+test("hospital weather shares a disposable noise texture and leaves lamps clear", () => {
+  for (const [model,height] of [[createHospitalExterior(true),0],[createHospitalInterior(),3.4]]) {
+    const maps = new Set();
+    let clear = 0, rust = 0;
+    model.group.traverse(mesh => {
+      if (!mesh.isInstancedMesh) return;
+      const shader = { uniforms:{}, vertexShader:"", fragmentShader:"" };
+      mesh.material.onBeforeCompile(shader);
+      const { weatherNoise, weatherCeiling, weatherWear } = shader.uniforms;
+      if (mesh.material.isMeshBasicMaterial) {
+        assert.equal(weatherNoise,undefined);
+        clear++;
+      } else if (weatherNoise) {
+        maps.add(weatherNoise.value);
+        assert.equal(weatherCeiling.value,height);
+        if (weatherWear.value.y > 0) rust++;
+      }
+    });
+    assert.ok(clear > 0 && (!height || rust > 0));
+    assert.equal(maps.size,1);
+    let disposed = 0;
+    for (const map of maps) map.addEventListener("dispose", () => disposed++);
+    model.dispose();
+    assert.equal(disposed,1);
+  }
 });
 
 test("hospital entry clears the wings, opens both doors before crossing and fades inside", t => {

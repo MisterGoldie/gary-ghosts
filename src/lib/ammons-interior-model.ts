@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { stairs, type Obstacle } from "./ammons-interior";
 import { bookPage, interiorPatterns, tornPaperMask } from "./ammons-interior-textures";
-import { weatherSurfaces } from "./ammons-weather";
+import { weatherSurfaces } from "./exploration/weather";
 import { createBookLift } from "./ammons-book";
 import { createKitchenFlies } from "./ammons-flies";
 import { garyStories, type GaryStory } from "./gary-stories";
@@ -137,7 +137,7 @@ export function createAmmonsInteriorModel() {
   const kit = makeKit();
   const { group, obstacles, surfaces, point, overhead, batches, shapes, patterns } = kit;
   const weatherTextures = new Set<THREE.Texture>();
-  const weather = weatherSurfaces(weatherTextures, true);
+  const weather = weatherSurfaces(weatherTextures, { ceilingHeight: 2.86 });
   weather([surfaces.paper, surfaces.blocks, surfaces.concrete], 1, 0);
   weather([surfaces.oak, surfaces.tile, surfaces.blinds], 0.85, 0);
   weather([surfaces.rug, surfaces.plain], 0.58, 0);

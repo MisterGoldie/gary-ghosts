@@ -1,22 +1,34 @@
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, DodecahedronGeometry, Group, InstancedMesh, Matrix4,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Texture,
 } from "three";
+import { weatherSurfaces } from "../exploration/weather";
 import type { Plan } from "./plan";
 import type { Bounds } from "../exploration/movement";
 
 // Batch by shape and finish. Only solid walls and furniture block a walker.
 export function structure(plan: Plan, night = false) {
+  // Share one noise field, anchored to each wing or moving door leaf.
+  const textures = new Set<Texture>();
+  const weather = weatherSurfaces(textures, { ceilingHeight: plan.ceilingHeight, localSpace: true });
+  const model = assemble(plan, night, weather);
+  return { ...model, dispose() {
+    model.dispose();
+    textures.forEach(texture => texture.dispose());
+  } };
+}
+
+function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weatherSurfaces>) {
   const group = new Group();
   group.name = plan.name;
   const obstacles: Bounds[] = [];
   type Piece = { matrix: Matrix4; color: Color };
-  const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [];
+  const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
-    color: string, kind: "solid" | "light" | "round" | "foliage" | "detail" = "detail") {
-    const batch = kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : solids;
+    color: string, kind: Plan["boxes"][number][7] = "detail") {
+    const batch = kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
     batch.push({ matrix: new Matrix4().makeScale(w, h, d).setPosition(x, y, z), color: new Color(color) });
     if (kind === "solid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
   }
@@ -54,11 +66,15 @@ export function structure(plan: Plan, night = false) {
   }
   for (const args of plan.signs) sign(...args);
 
-  for (const batch of [solids, lights, rounds, foliage]) {
+  for (const batch of [solids, lights, rounds, foliage, metals]) {
     if (!batch.length) continue;
     const shape = batch === foliage ? new DodecahedronGeometry(.5)
       : batch === rounds ? new CylinderGeometry(0.5, 0.5, 1, 12) : new BoxGeometry();
     const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9, flatShading: batch === foliage });
+    if (material instanceof MeshStandardMaterial && batch !== foliage) {
+      const metal = batch === metals || (batch === rounds && !!plan.ceilingHeight);
+      weather([material], metal ? .8 : 1, metal ? .68 : 0);
+    }
     const mesh = new InstancedMesh(shape, material, batch.length);
     batch.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
@@ -70,7 +86,7 @@ export function structure(plan: Plan, night = false) {
   }
   const doors: Group[] = [];
   for (const { x, z, leaf } of plan.doors ?? []) {
-    const door = structure(leaf, night);
+    const door = assemble(leaf, night, weather);
     door.group.position.set(x, 0, z);
     group.add(door.group);
     doors.push(door.group);
