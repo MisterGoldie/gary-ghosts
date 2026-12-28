@@ -2,15 +2,17 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
-import { TextureLoader } from "three";
+import { PerspectiveCamera, TextureLoader } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { advance, look, type MovementControls } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
 import type { HospitalPlans } from "@/lib/st-marys/plan";
+import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { hospitalArrivals, hospitalRoom, hospitalStreetView, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { ExteriorOrbit } from "./ExteriorOrbit";
+import { DoorwayShot } from "./DoorwayShot";
 import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
@@ -24,6 +26,10 @@ type Props = {
   controlsRef: MutableRefObject<ViewControls | null>;
   walkRef: MutableRefObject<MovementControls<HospitalRoom> | null>;
   onRoomChange: (room: HospitalRoom) => void;
+  entering: boolean;
+  entryShade: MutableRefObject<HTMLDivElement | null>;
+  onDoorOpen: () => void;
+  onEnter: () => void;
   onStep: () => void;
   onReady: () => void;
   onUnavailable: () => void;
@@ -31,14 +37,14 @@ type Props = {
 
 type LoadedProps = Props & { plans: HospitalPlans };
 
-function Street({ night, visible, controlsRef, onReady, plans }: LoadedProps) {
+function Street({ night, visible, controlsRef, onReady, plans, entering, entryShade, onDoorOpen, onEnter }: LoadedProps) {
   const [model, setModel] = useState<HospitalModel | null>(null);
   useLayoutEffect(() => {
     const building = structure(plans.street, night);
     setModel(building);
     return () => building.dispose();
   }, [night, plans]);
-  useEffect(() => { if (model) onReady(); }, [model, onReady]);
+  useEffect(() => { if (model && !entering) onReady(); }, [model, entering, onReady]);
   const sky = night ? "#172235" : "#d2cbb9";
   return <>
     <color attach="background" args={[sky]} />
@@ -49,9 +55,15 @@ function Street({ night, visible, controlsRef, onReady, plans }: LoadedProps) {
       shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-bottom={-38}
       shadow-camera-top={38} shadow-camera-far={110} shadow-normalBias={.08} />
     {night && <pointLight position={[0,3,10]} color="#ffc471" intensity={36} distance={12} />}
+    {entering && <pointLight position={[0,3.35,4]} color="#fff0cd" intensity={16} distance={7} />}
     {model && <primitive object={model.group} dispose={null} />}
-    <ExteriorOrbit controlsRef={controlsRef} visible={visible} start={hospitalStreetView}
-      target={[0,9,1]} near={35} far={190} />
+    {entering && model ? (
+      <DoorwayShot doors={model.doors} createEntry={createHospitalEntry} visible={visible}
+        entryShade={entryShade} onDoorOpen={onDoorOpen} onComplete={onEnter} />
+    ) : (
+      <ExteriorOrbit controlsRef={controlsRef} visible={visible} start={hospitalStreetView}
+        target={streetTarget} near={35} far={190} />
+    )}
   </>;
 }
 
@@ -63,6 +75,18 @@ function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visi
   const pose = useRef({ ...hospitalArrivals[view === "street" ? "hall" : view] });
   const walking = useWalking(pose, model?.obstacles, advance, onStep);
   const reduced = useRef(false);
+
+  // Widen the view even where corridor walls limit the follow distance.
+  useLayoutEffect(() => {
+    if (!thirdPerson || !(camera instanceof PerspectiveCamera)) return;
+    const previousFov = camera.fov;
+    camera.fov = 55;
+    camera.updateProjectionMatrix();
+    return () => {
+      camera.fov = previousFov;
+      camera.updateProjectionMatrix();
+    };
+  }, [camera, thirdPerson]);
 
   useLayoutEffect(() => {
     const floor = structure(plans.floor);

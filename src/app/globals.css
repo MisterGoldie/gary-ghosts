@@ -598,7 +598,7 @@ html[data-wallet-transition]::view-transition-new(root) {
   .tour-viewer:focus-visible { outline-offset: -4px; }
   .tour-viewer[data-night="false"] { background: #e3ddd0; }
   .tour-viewer canvas { touch-action: none; }
-  .ammons-entry-shade {
+  .tour-entry-shade {
     position: absolute;
     inset: 0;
     z-index: 4;
@@ -607,7 +607,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     pointer-events: none;
     transition: opacity 420ms ease-out;
   }
-  .ammons-entry-shade[data-moving="true"] {
+  .tour-entry-shade[data-moving="true"] {
     opacity: var(--shade, 0);
     pointer-events: auto;
     transition: none;

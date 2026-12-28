@@ -68,7 +68,15 @@ export function structure(plan: Plan, night = false) {
     group.add(mesh);
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
   }
-  return { group, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
+  const doors: Group[] = [];
+  for (const { x, z, leaf } of plan.doors ?? []) {
+    const door = structure(leaf, night);
+    door.group.position.set(x, 0, z);
+    group.add(door.group);
+    doors.push(door.group);
+    cleanup.push(door.dispose);
+  }
+  return { group, doors, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;

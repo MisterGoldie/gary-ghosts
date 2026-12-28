@@ -1,7 +1,7 @@
 require("./load-typescript.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createDoorEffects } = require("../src/lib/ammons-door-sound.ts");
+const { createDoorEffects } = require("../src/lib/exploration/door-sound.ts");
 
 function audioHarness() {
   const played = [];
@@ -57,6 +57,24 @@ test("ready waits for the slowest recording and each action starts its own sound
   effects.step();
   effects.sip();
   assert.equal(played.length, 6);
+});
+
+test("hospital loads only the door recordings and retains footsteps", async t => {
+  const files = [];
+  t.mock.method(globalThis, "fetch", async path => {
+    files.push(path);
+    return { ok: true, arrayBuffer: async () => path };
+  });
+  const { context, played } = audioHarness();
+  const effects = createDoorEffects(context, { doorOnly: true });
+  await effects.ready;
+  assert.deepEqual(files, ["/dooropen.mp3", "/doorclose.mp3"]);
+  effects.playDoorPassage();
+  assert.deepEqual(played.map(([buffer]) => buffer.path), files);
+  assert.equal(played[1][1], played[0][0].duration + .2);
+  effects.step();
+  assert.equal(played.length, 3);
+  effects.dispose();
 });
 
 test("a missing recording rejects startup and a fresh attempt can succeed", async t => {

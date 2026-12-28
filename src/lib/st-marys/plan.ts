@@ -4,7 +4,7 @@ type Box = [x: number, y: number, z: number, width: number, height: number, dept
   color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window"];
 type Sign = [text: string, x: number, y: number, z: number, width: number, height: number,
   yaw?: number, background?: string, ink?: string];
-export type Plan = { name: string; boxes: Box[]; signs: Sign[] };
+export type Plan = { name: string; boxes: Box[]; signs: Sign[]; doors?: { x: number; z: number; leaf: Plan }[] };
 export type HospitalPlans = { street: Plan; floor: Plan };
 
 export function plan(name: string) {

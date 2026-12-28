@@ -1,9 +1,9 @@
 "use client";
 
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { preload } from "react-dom";
-import * as THREE from "three";
+import { DoorwayShot } from "@/components/exploration/DoorwayShot";
 import { RendererLifecycle } from "@/components/exploration/RendererLifecycle";
 import { ExteriorOrbit } from "@/components/exploration/ExteriorOrbit";
 import type { HouseSceneProps } from "@/lib/ammons-house";
@@ -13,47 +13,6 @@ import { createHouseEntry, streetView } from "@/lib/ammons-entry";
 const AmmonsInterior = lazy(() => import("./AmmonsInterior"));
 const cameraOptions = { position: [10, 7.5, 14] as [number, number, number], fov: 42, near: 0.1, far: 70 };
 const rendererOptions = { antialias: true, alpha: false, powerPreference: "low-power" as const };
-
-function DoorwayShot({ door, entryShade, onThreshold, onDoorOpen, onReady, passage, visible }: HouseSceneProps & { door: THREE.Group }) {
-  const { camera, invalidate } = useThree();
-  const leaving = passage === "exit";
-  const entry = useRef<ReturnType<typeof createHouseEntry> | null>(null);
-  const opened = useRef(false);
-  const elapsed = useRef(0);
-  useLayoutEffect(() => {
-    const lens = camera as THREE.PerspectiveCamera;
-    const initialFov = lens.fov;
-    if (leaving) lens.position.copy(streetView(lens.aspect));
-    entry.current = createHouseEntry(lens, door);
-    elapsed.current = 0;
-    opened.current = false;
-    return () => {
-      lens.fov = initialFov;
-      lens.updateProjectionMatrix();
-      door.rotation.y = 0;
-    };
-  }, [camera, door, leaving]);
-  useEffect(() => {
-    if (visible) invalidate();
-  }, [visible, invalidate]);
-  useFrame((_, delta) => {
-    if (!visible || !entry.current) return;
-    // Pull back along the approach path as the door closes behind the visitor.
-    elapsed.current += Math.min(delta, 0.06) * (leaving ? 1.5 : 1);
-    const opacity = entry.current.pose(leaving ? entry.current.duration - elapsed.current : elapsed.current);
-    if (!leaving && !opened.current && door.rotation.y < -0.04) {
-      opened.current = true;
-      onDoorOpen();
-    }
-    entryShade.current?.style.setProperty("--shade", String(opacity));
-    if (elapsed.current >= entry.current.duration) {
-      entry.current = null;
-      if (leaving) onReady();
-      else onThreshold(true);
-    } else invalidate();
-  });
-  return null;
-}
 
 function House(props: HouseSceneProps) {
   const { night, onReady, passage } = props;
@@ -69,7 +28,9 @@ function House(props: HouseSceneProps) {
   return model ? (
     <>
       <primitive object={model.group} dispose={null} />
-      {passage ? <DoorwayShot {...props} door={model.door} /> : <ExteriorOrbit {...props} start={streetView} target={[0, 1.5, 0.25]} near={8} far={28} />}
+      {passage ? <DoorwayShot {...props} doors={model.door} createEntry={createHouseEntry}
+        exitView={passage === "exit" ? streetView : undefined}
+        onComplete={passage === "exit" ? onReady : () => props.onThreshold(true)} /> : <ExteriorOrbit {...props} start={streetView} target={[0, 1.5, 0.25]} near={8} far={28} />}
     </>
   ) : null;
 }

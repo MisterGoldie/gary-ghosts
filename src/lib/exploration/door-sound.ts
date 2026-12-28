@@ -1,14 +1,15 @@
-import { createFootsteps } from "./exploration/footsteps";
+import { createFootsteps } from "./footsteps";
 
-/** Procedural house effects, unlocked by the Animation sound button. */
-export function createDoorEffects(context: AudioContext) {
+/** Tour effects, unlocked by the Animation sound button. */
+export function createDoorEffects(context: AudioContext, { doorOnly = false } = {}) {
   let disposed = false;
   const controller = new AbortController();
   const playStep = createFootsteps(context);
   const clips = new Map<string, AudioBuffer>();
-  const ready = Promise.all(["coffeesound", "dooropen", "doorclose", "turnpage"].map(async name => {
+  const files = doorOnly ? ["dooropen", "doorclose"] : ["coffeesound", "dooropen", "doorclose", "turnpage"];
+  const ready = Promise.all(files.map(async name => {
     const response = await fetch("/" + name + ".mp3", { signal: controller.signal });
-    if (!response.ok) throw new Error("House sound could not load: " + name);
+    if (!response.ok) throw new Error("Tour sound could not load: " + name);
     const buffer = await context.decodeAudioData(await response.arrayBuffer());
     if (!disposed) clips.set(name, buffer);
   }));

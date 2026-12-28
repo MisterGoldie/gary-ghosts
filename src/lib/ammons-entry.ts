@@ -58,5 +58,5 @@ export function createHouseEntry(camera: PerspectiveCamera, door: Object3D) {
     door.rotation.y = -1.49 * smootherstep(t, 0.78, 1.83);
     return smootherstep(seconds, duration - 0.36, duration);
   }
-  return { duration, pose };
+  return { duration, pose, isOpen: () => door.rotation.y < -0.04, reset() { door.rotation.y = 0; } };
 }

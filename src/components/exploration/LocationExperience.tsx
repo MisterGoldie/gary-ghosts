@@ -15,11 +15,10 @@ import { houseChapters, type HouseSceneProps } from "@/lib/ammons-house";
 import { hospitalMode, locationAccess, isSessionForWallet, type LocationAccess } from "@/lib/exploration/access";
 import { hospitalChapters, hospitalViews, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { walkKey, type MovementControls } from "@/lib/exploration/movement";
-import { createFootsteps } from "@/lib/exploration/footsteps";
 import type { ViewControls } from "@/lib/exploration/view";
 import { rooms, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createAmbience } from "@/lib/exploration/ambience";
-import { createDoorEffects } from "@/lib/ammons-door-sound";
+import { createDoorEffects } from "@/lib/exploration/door-sound";
 import type { GaryStory } from "@/lib/gary-stories";
 import { ShelfBook } from "../ammons/ShelfBook";
 import { handwriting } from "../ammons/book-handwriting";
@@ -224,8 +223,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const sceneActive = started && !unavailable && canAccess;
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
-  const footsteps = useRef<(() => void) | null>(null);
-  const onStep = useCallback(() => { footsteps.current?.(); }, []);
+  const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
   const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
   const onThreshold = useCallback((entered: boolean) => {
     if (entered) {
@@ -271,7 +269,6 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     ambienceRef.current = null;
     doorEffectsRef.current?.dispose();
     doorEffectsRef.current = null;
-    footsteps.current = null;
     setSoundOn(false);
     setSoundStarting(false);
   }, []);
@@ -384,13 +381,14 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     centerViewer();
     walkRef.current?.stop();
     setReady(false);
-    if (interior) setRoom("porch");
+    if (interior && !hospital) setRoom("porch");
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       entryShade.current?.style.removeProperty("--shade");
       setPassage(interior ? "enter" : "exit");
     } else {
       onDoorOpen();
       ambienceRef.current?.setWindEnabled(!interior);
+      if (hospital) setHospitalView("hall");
       setInside(interior);
     }
   }
@@ -423,11 +421,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
       // Create and resume directly from the click, including on mobile Safari.
       const ambience = createAmbience();
       ambienceRef.current = ambience;
-      const effects = hospital ? null : createDoorEffects(ambience.context);
-      footsteps.current = effects?.step ?? createFootsteps(ambience.context);
+      const effects = createDoorEffects(ambience.context, { doorOnly: hospital });
       doorEffectsRef.current = effects;
       ambience.setWindEnabled(!inside && passage !== "exit");
-      await Promise.all([ambience.context.resume(), effects?.ready]);
+      await Promise.all([ambience.context.resume(), effects.ready]);
       if (audioRequestRef.current !== request || ambienceRef.current !== ambience) return;
       setSoundOn(true);
       setSoundStarting(false);
@@ -511,6 +508,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             {hospital && connectedWallet ? (
               <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
+                entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView} />
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
@@ -520,11 +518,11 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           </SceneBoundary>
         )}
 
-        {sceneActive && !hospital && (passage || inside) && (
-          <div ref={entryShade} className="ammons-entry-shade" data-moving={!!passage} aria-hidden="true" />
+        {sceneActive && (passage || inside) && (
+          <div ref={entryShade} className="tour-entry-shade" data-moving={!!passage} aria-hidden="true" />
         )}
         {sceneActive && passage && <span className="sr-only" role="status">
-          {passage === "enter" ? "Entering the front porch…" : "Going outside…"}
+          {hospital ? "Entering St. Mary’s Mercy Hospital…" : passage === "enter" ? "Entering the front porch…" : "Going outside…"}
         </span>}
         {sceneActive && noteText && (
           <div className="ammons-book-note" role="status" aria-live="polite">
@@ -632,7 +630,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
               </button>
             )}
             {(!inside || (!hospital && room === "porch")) && (
-              <button type="button" className="tour-door" disabled={!ready} onClick={() => hospital ? visitHospital("hall") : switchView(!inside)}>
+              <button type="button" className="tour-door" disabled={!ready} onClick={() => switchView(!inside)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
                 </svg>
@@ -663,11 +661,11 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
       {sceneActive && (
         <div className="tour-tools" aria-label="3D tour controls" role="group">
           <div className="tour-tool-group">
-            <button type="button" className="tour-tool" aria-pressed={!night} onClick={() => {
+            <button type="button" className="tour-tool" disabled={hospital && !!passage} aria-pressed={!night} onClick={() => {
               setNight(false);
               if (room === "basement" || noteText === "3:03 AM") setNoteText(null);
             }}>Day</button>
-            <button type="button" className="tour-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
+            <button type="button" className="tour-tool" disabled={hospital && !!passage} aria-pressed={night} onClick={() => setNight(true)}>Night</button>
           </div>
           {inside && (
             <button type="button" className="tour-tool" aria-pressed={thirdPerson && !seated}

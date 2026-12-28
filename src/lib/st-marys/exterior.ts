@@ -1,4 +1,4 @@
-import { plan } from "./plan";
+import { plan, type Plan } from "./plan";
 
 // Massing follows the long, offset wings and rear annex in hospital.webp.
 // The street facade and decorative details are an interpretation.
@@ -9,10 +9,21 @@ export function hospitalExteriorPlan() {
   let seed = 540;
   const random = () => ((seed = seed * 16807 % 2147483647) / 2147483647);
 
-  function wing(x: number, z: number, bays: number, depth: number, floors: number, brick: string) {
+  function wing(x: number, z: number, bays: number, depth: number, floors: number, brick: string, entrance = false) {
     const width = bays * 3, h = floors * 3.45 + 0.8;
-    box(x, h/2, z, width, h, depth, brick);
-    box(x, 0.54, z, width+.22, 1.08, depth+.22, sill);
+    if (entrance) {
+      // Leave a recessed lobby in the central wing, beneath the upper storeys.
+      box(0, (h+4)/2, 0, width, h-4, depth, brick);
+      box(0, 2, -3, width, 4, 8, brick);
+      box(0, .54, -3.1, width+.22, 1.08, 8.02, sill);
+      for (const s of [-1,1]) {
+        box(s*4.4, 2, 4, 3.2, 4, 6, brick);
+        box(s*4.455, .54, 4, 3.31, 1.08, 6.22, sill);
+      }
+    } else {
+      box(x, h/2, z, width, h, depth, brick);
+      box(x, 0.54, z, width+.22, 1.08, depth+.22, sill);
+    }
     box(x, h-.9, z, width+.14, .19, depth+.14, stone);
     box(x, h-.19, z, width+.48, .44, depth+.48, stone);
     box(x, h+.08, z, width-.38, .11, depth-.38, tar);
@@ -38,6 +49,7 @@ export function hospitalExteriorPlan() {
             const y = 2.52 + 3.45*f;
             const lit = random() < .071;
             const tint = glass[Math.floor(random()*glass.length)];
+            if (entrance && !end && side === 1 && f === 0 && Math.abs(center) < 3) continue;
             detail(center, y, .04, 1.83, 2.24, .1, f === 0 ? stone : "#554437");
             detail(center, y, .105, 1.57, 2.02, .05, tint, lit);
             detail(center, y, .15, .091, 2.05, .06, iron);
@@ -59,7 +71,7 @@ export function hospitalExteriorPlan() {
   // Three separate street volumes, joined to a rear service court.
   wing(-17.95, -1.6, 8, 11, 6, "#855344");
   wing(17.95, -2.85, 8, 9, 5, "#785044");
-  wing(0, 0, 4, 14, 6, "#95624c");
+  wing(0, 0, 4, 14, 6, "#95624c", true);
   wing(-14.5, -21, 5, 9, 3, "#775046");
   box(-9, 3.4, -11.8, 5, 6.8, 10, "#875848");
   box(-9, 6.85, -11.8, 5.3, .23, 10, stone);
@@ -73,11 +85,41 @@ export function hospitalExteriorPlan() {
   box(0, 20.01, 7.25, 4.85, 4.23, .44, "#884e3f");
   box(0, 20.18, 7.51, .45, 3.14, .18, stone);
   box(0, 20.54, 7.51, 2.07, .45, .18, stone);
-  box(0, 2.3, 7.44, 5.7, 4.6, 1, iron);
+  const doors: NonNullable<Plan["doors"]> = [];
+  const brass = "#c8a66a", timber = "#633a29";
+  box(0, 4.13, 7.44, 5.7, .86, 1, iron);
+  box(0, .33, 7.96, 3.4, .08, .36, brass);
+  // A tiled vestibule with a recessed elevator visible through the opening.
+  box(0, .16, 3.5, 5.6, .32, 5, iron);
+  for (let i=0; i<8; i++) for (let j=0; j<7; j++) {
+    box((i-3.5)*.7, .34, 1.45+j*.7, .69, .04, .69, (i+j)%2 ? "#938c75" : "#47524b");
+  }
+  box(0, 2.15, 1.1, 5.6, 3.7, .2, "#65766e");
+  box(0, 1.78, 1.24, 2.8, 2.9, .14, iron);
+  box(0, 3.84, 4, 5.6, .32, 6, "#6a6559");
+  box(0, 3.65, 4, 1.5, .08, .46, "#fff0ce", "light");
+  sign("5   •   RECORDS", 0, 3.44, 1.23, 2.05, .37);
   for (const s of [-1,1]) {
-    box(s*.92, 2, 7.97, 1.76, 3.42, .09, "#664a36");
-    box(s*.92, 2.54, 8.03, 1.34, 1.87, .06, "#283736");
-    box(s*.22, 1.69, 8.1, .07, .7, .09, "#ca9e60");
+    box(s*2.74, 2, 4, .12, 3.4, 6, "#64776e");
+    box(s*2.63, 1.23, 4, .12, .1, 6, timber);
+    box(s*.63, 1.76, 1.33, 1.23, 2.76, .08, "#746451");
+    box(s*.13, 1.76, 1.39, .035, 2.7, .05, brass);
+    box(s*2.265, 2, 7.44, 1.17, 3.4, 1, iron);
+    box(s*1.7, 2, 7.99, .11, 3.4, .15, brass);
+    // Glass, rails and pull bars all rotate about the same outside hinge.
+    const leaf = plan(s < 0 ? "Left entrance door" : "Right entrance door");
+    const mid = -s*.84;
+    leaf.box(mid, 2.04, 0, 1.66, 3.31, .12, timber);
+    leaf.box(mid, 2.5, .07, 1.34, 1.93, .045, brass);
+    leaf.box(mid, 2.5, .1, 1.26, 1.85, .03, "#283736");
+    leaf.box(mid, 2.5, .12, .055, 1.87, .035, timber);
+    leaf.box(mid, 2.92, .13, 1.28, .055, .04, timber);
+    leaf.box(mid, .94, .07, 1.35, .76, .06, "#42271f");
+    leaf.box(mid, .94, .11, 1.22, .64, .04, "#714633");
+    leaf.box(mid, .52, .08, 1.58, .19, .05, brass);
+    for (const y of [1.45, 2.09]) leaf.box(-s*1.47, y, .155, .08, .08, .2, brass);
+    leaf.box(-s*1.47, 1.77, .25, .065, .72, .065, brass, "round");
+    doors.push({ x: s*1.68, z: 7.98, leaf: leaf.finish() });
     for (const z of [8.2, 11.37]) {
       box(s*4.65, 2.31, z, .52, 4.62, .52, stone, "round");
       box(s*4.65, .52, z, .89, 1.04, .89, sill);
@@ -115,5 +157,5 @@ export function hospitalExteriorPlan() {
       }
     }
   }
-  return finish();
+  return { ...finish(), doors };
 }
