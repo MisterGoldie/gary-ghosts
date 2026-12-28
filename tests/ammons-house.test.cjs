@@ -8,13 +8,15 @@ const { createAmmonsInteriorModel } = require("../src/lib/ammons-interior-model.
 const { createSeatMotion } = require("../src/lib/ammons-seat.ts");
 const { couchSeat } = require("../src/lib/ammons-interior.ts");
 const { createHouseGhost } = require("../src/lib/ammons-ghost.ts");
-const { advance, atRoom, currentRoom, floorHeight, frontDoorArrival, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
-const { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet } = require("../src/lib/ammons-house.ts");
+const { advance, housePose, atRoom, currentRoom, floorHeight, frontDoorArrival, rooms, stairs, viewPitch, walk, walkKey } = require("../src/lib/ammons-interior.ts");
+const { holderAccess, isSessionForWallet } = require("../src/lib/exploration/access.ts");
+const { houseChapters } = require("../src/lib/ammons-house.ts");
 const { garyStories } = require("../src/lib/gary-stories.ts");
-const { createInteriorGesture, hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
+const { createInteriorGesture } = require("../src/lib/exploration/gesture.ts");
+const { hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
 test("V2 boxing gloves replace both hands and keep the wristwatch on the moving arm", t => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const boxers = ghosts.filter(g => g.traits.some(i => traits[i].category === "Arm Color"));
   assert.equal(boxers.length, 134);
@@ -38,7 +40,7 @@ test("V2 boxing gloves replace both hands and keep the wristwatch on the moving 
 });
 
 test("standard hands follow the two different finger fans in the front artwork", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(146);
   for (const name of ["Left hand", "Right hand"]) {
     const hand = avatar.group.getObjectByName(name);
@@ -60,8 +62,8 @@ test("standard hands follow the two different finger fans in the front artwork",
 });
 
 test("V2 painters carry their tools through the arm swing, with only a brush on #288", t => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
-  const { painterTool } = require("../src/lib/ammons-painter.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const { painterTool } = require("../src/lib/characters/painter.ts");
   const ids = require("../src/data/v2-painters.json");
   assert.equal(ids.length, 170);
   assert.equal(new Set(ids).size, 170);
@@ -415,19 +417,21 @@ test("all three case file entries use the existing sourced Ammons story chapters
   }
 });
 
-test("the 3D house requires a connected wallet with a verified OG or V2 balance", () => {
-  assert.equal(hasAmmonsHouseAccess(false, [1n, undefined]), false);
-  assert.equal(hasAmmonsHouseAccess(true, [undefined, undefined]), false);
-  assert.equal(hasAmmonsHouseAccess(true, [0n, 0n]), false);
-  assert.equal(hasAmmonsHouseAccess(true, [0n, 1n]), true);
-  assert.equal(hasAmmonsHouseAccess(true, [1n, undefined]), true);
+test("the house requires one ghost and the public hospital rule requires two in any combination", () => {
+  for (const [og,v2,house,hospital] of [
+    [undefined, undefined, false, false], [0n,0n,false,false],
+    [1n,undefined,true,false], [0n,1n,true,false],
+    [2n,0n,true,true], [0n,2n,true,true], [1n,1n,true,true], [3n,2n,true,true],
+  ]) {
+    assert.deepEqual(holderAccess([og,v2]), { canAccessHouse: house, canAccessHospital: hospital });
+  }
 });
 
 test("a server session only unlocks the wallet address it verified", () => {
-  assert.equal(isHouseSessionForWallet(undefined, "0xabc"), false);
-  assert.equal(isHouseSessionForWallet("0xabc", undefined), false);
-  assert.equal(isHouseSessionForWallet("0xabc", "0xdef"), false);
-  assert.equal(isHouseSessionForWallet("0xAbC", "0xaBc"), true);
+  assert.equal(isSessionForWallet(undefined, "0xabc"), false);
+  assert.equal(isSessionForWallet("0xabc", undefined), false);
+  assert.equal(isSessionForWallet("0xabc", "0xdef"), false);
+  assert.equal(isSessionForWallet("0xAbC", "0xaBc"), true);
 });
 
 test("living-room entrance and stair landing have a single exposed floor surface", t => {
@@ -935,7 +939,7 @@ test("the textured ghost has depth, bounded geometry and releases its GPU resour
 });
 
 test("third person keeps the player in frame across room jumps and the full staircase", t => {
-  const { createFollowCamera } = require("../src/lib/ammons-follow.ts");
+  const { createFollowCamera } = require("../src/lib/exploration/follow.ts");
   const model = createAmmonsInteriorModel();
   t.after(() => model.dispose());
   const follow = createFollowCamera(model.group);
@@ -954,7 +958,7 @@ test("third person keeps the player in frame across room jumps and the full stai
     const camera = new THREE.PerspectiveCamera(THREE.MathUtils.clamp(86 - 13 * aspect, 57, 79), aspect, 0.035, 70);
     for (const pose of poses) {
       const before = { ...pose };
-      const opacity = follow.place(camera, pose, 1 / 30, true);
+      const opacity = follow.place(camera, housePose(pose), 1 / 30, true);
       assert.deepEqual(pose, before);
       assert.ok(opacity > 0.8, "player visible at " + pose.z);
       camera.updateMatrixWorld();
@@ -967,7 +971,7 @@ test("third person keeps the player in frame across room jumps and the full stai
 });
 
 test("the follow camera retracts before walls and clears them again after orbiting", () => {
-  const { createFollowCamera } = require("../src/lib/ammons-follow.ts");
+  const { createFollowCamera } = require("../src/lib/exploration/follow.ts");
   const room = new THREE.Group();
   const wall = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
   wall.setMatrixAt(0, new THREE.Matrix4().makeScale(5, 3, 0.1).setPosition(0, 1.5, 1));
@@ -986,17 +990,17 @@ test("the follow camera retracts before walls and clears them again after orbiti
 });
 
 test("the V2 avatar faces its travel direction, stays put during an orbit and follows the basement floor", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   for (const id of [undefined, 399, 146, 292, 415, 484]) {
     const avatar = createPlayerGhost(id);
     const pose = atRoom("basement");
-    avatar.update(pose, 0, 0.033, false, 1);
+    avatar.update(housePose(pose), 0, 0.033, false, 1);
     const initial = avatar.group.rotation.y;
     pose.yaw += Math.PI;
-    avatar.update(pose, 1, 0.033, false, 1);
+    avatar.update(housePose(pose), 1, 0.033, false, 1);
     assert.equal(avatar.group.rotation.y, initial);
     pose.x += 0.1;
-    avatar.update(pose, 2, 0.033, true, 1);
+    avatar.update(housePose(pose), 2, 0.033, true, 1);
     assert.ok(Math.abs(Math.sin(avatar.group.rotation.y) - 1) < 1e-6);
     assert.equal(avatar.group.position.y, stairs.floor);
     const bounds = new THREE.Box3().setFromObject(avatar.group, true);
@@ -1007,7 +1011,7 @@ test("the V2 avatar faces its travel direction, stays put during an orbit and fo
 });
 
 test("Pet Ghost fabric uses the same black spot shader treatment as character sheets", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(467);
   const pet = avatar.group.getObjectByName("Pet Ghost");
   assert.ok(pet);
@@ -1037,7 +1041,7 @@ test("Pet Ghost fabric uses the same black spot shader treatment as character sh
 });
 
 test("swapping V2 ghosts keeps front and side views and continues a turn", () => {
-  const { createPlayerGhost, createPlayerMotion } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost, createPlayerMotion } = require("../src/lib/characters/player.ts");
   const motion = createPlayerMotion();
   const pose = atRoom("living");
   let avatar = createPlayerGhost(399, motion);
@@ -1069,7 +1073,7 @@ test("swapping V2 ghosts keeps front and side views and continues a turn", () =>
 });
 
 test("the walkable cloak ripples at the hem and settles with reduced motion", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(399);
   const pose = atRoom("living");
   const influences = avatar.sheet.mesh.morphTargetInfluences;
@@ -1084,7 +1088,7 @@ test("the walkable cloak ripples at the hem and settles with reduced motion", ()
 });
 
 test("each V2 sheet uses a distinct WebP shared by the cloak and both animated sleeves", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1135,7 +1139,7 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
 });
 
 test("Glitch White keeps its front print and places most RGB fragments close behind the cloak", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(141);
   const fragments = avatar.group.getObjectByName("Glitch Fragments");
   assert.ok(fragments);
@@ -1155,7 +1159,7 @@ test("Glitch White keeps its front print and places most RGB fragments close beh
 });
 
 test("hand-drawn outlines thicken limbs and gear without thickening the sheet", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const compile = material => {
     const shaderType = material instanceof THREE.MeshLambertMaterial ? "lambert" :
@@ -1212,7 +1216,7 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
 });
 
 test("Afro Puffs preserve the drawn curls, green ties and center part", () => {
-  const { createHeadwear } = require("../src/lib/ammons-headwear.ts");
+  const { createHeadwear } = require("../src/lib/characters/headwear.ts");
   const { group, layers } = createHeadwear({ "Head Item": "Afro Puffs" });
   const hair = layers.find(layer => layer.url === "/ghost-heads/afro-puffs.webp");
   function atPixel(x, y) {
@@ -1236,7 +1240,7 @@ test("Afro Puffs preserve the drawn curls, green ties and center part", () => {
 });
 
 test("Dumbo ears show the correct artwork and left/right orientation from either side", () => {
-  const { createHeadwear } = require("../src/lib/ammons-headwear.ts");
+  const { createHeadwear } = require("../src/lib/characters/headwear.ts");
   const { group, layers } = createHeadwear({ "Head Item": "Dumbo Ears" });
   for (const side of [1, -1]) {
     const url = side === 1 ? "/ghost-heads/dumbo-ears.webp" : "/ghost-heads/dumbo-ears-back.webp";
@@ -1252,7 +1256,7 @@ test("Dumbo ears show the correct artwork and left/right orientation from either
 });
 
 test("head items, headbands and antennae stack independently for every V2 combination", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const combinations = new Set(), files = new Set();
   for (const ghost of ghosts) {
@@ -1277,7 +1281,7 @@ test("head items, headbands and antennae stack independently for every V2 combin
 });
 
 test("transparent Santa Hat texture pixels do not reveal the red base material", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(144);
   const hat = avatar.layers.find(layer => layer.url === "/ghost-heads/santa-hat.webp");
   assert.ok(hat);
@@ -1290,7 +1294,7 @@ test("transparent Santa Hat texture pixels do not reveal the red base material",
 });
 
 test("the Santa Hat tail and pom-pom sway with walking and turning", t => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(144);
   t.after(() => avatar.dispose());
   const flop = avatar.group.getObjectByName("Santa Hat Flop");
@@ -1318,7 +1322,7 @@ test("the Santa Hat tail and pom-pom sway with walking and turning", t => {
 });
 
 test("V2 eye layers follow the artwork, including complete faces and intentionally blank eyes", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1358,7 +1362,7 @@ test("V2 eye layers follow the artwork, including complete faces and intentional
 });
 
 test("mouth art uses the matching layer and preserves complete faces and blank mouths", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1386,7 +1390,7 @@ test("mouth art uses the matching layer and preserves complete faces and blank m
 });
 
 test("V2 back items and paired shoes use the matching artwork on moving meshes", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1416,7 +1420,7 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
 });
 
 test("the backpack front uses solid tanks, aerials, hoses and jets without mirrored rear art", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(292);
   const pack = avatar.group.getObjectByName("Backpack");
   const front = avatar.layers.find(item => item.url === "/ghost-backs/backpack.webp").material;
@@ -1435,7 +1439,7 @@ test("the backpack front uses solid tanks, aerials, hoses and jets without mirro
 });
 
 test("the backpack rear wraps the supplied art around both tanks with the dial facing out", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(292);
   const pack = avatar.group.getObjectByName("Backpack");
   const layer = avatar.layers.find(item => item.url === "/ghost-backs/backpack-back.webp");
@@ -1455,7 +1459,7 @@ test("the backpack rear wraps the supplied art around both tanks with the dial f
 });
 
 test("the skateboard's rear deck uses the supplied grip-side artwork", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const sharp = require("sharp");
   const path = require("node:path");
   const avatar = createPlayerGhost(570);
@@ -1488,7 +1492,7 @@ test("the skateboard's rear deck uses the supplied grip-side artwork", async () 
 });
 
 test("pants use the correct pair of leg textures and keep boots attached during a stride", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1522,8 +1526,8 @@ test("pants use the correct pair of leg textures and keep boots attached during 
 });
 
 test("only Pet Ghost tokens have a leashed companion that moves with their hand", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
-  const { hasPetGhost } = require("../src/lib/ammons-pet.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const { hasPetGhost } = require("../src/lib/characters/pet.ts");
   const { ghosts } = require("../src/data/v2-rarity.json");
   assert.equal(ghosts.filter(g => hasPetGhost(g.id)).length, 140);
   for (const id of [undefined, 292, 399, 484, 675]) {
@@ -1561,8 +1565,8 @@ test("only Pet Ghost tokens have a leashed companion that moves with their hand"
 });
 
 test("random items stack independently and match the original hand and boxing palettes", async () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
-  const { handColor } = require("../src/lib/ammons-items.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const { handColor } = require("../src/lib/characters/items.ts");
   const sharp = require("sharp");
   const path = require("node:path");
   assert.equal(handColor({ "Hand Color": "Green" }), "#4f7a34");
@@ -1587,7 +1591,7 @@ test("random items stack independently and match the original hand and boxing pa
 });
 
 test("the balloon projects the drawing onto one solid skin with a knot at the tether", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(44);
   const balloon = avatar.layers.find(layer => layer.url === "/ghost-items/balloon.webp");
   assert.ok(balloon);
@@ -1613,7 +1617,7 @@ test("the balloon projects the drawing onto one solid skin with a knot at the te
 });
 
 test("the balloon swings with walking and turning, then settles for reduced motion", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(44);
   const tether = avatar.group.getObjectByName("Balloon Tether");
   assert.ok(tether);
@@ -1642,7 +1646,7 @@ test("the balloon swings with walking and turning, then settles for reduced moti
 });
 
 test("the crown curves smoothly into a shared upward normal at the top", () => {
-  const { createSheet } = require("../src/lib/ammons-sheet.ts");
+  const { createSheet } = require("../src/lib/characters/sheet.ts");
   const { mesh, material } = createSheet("Cool Blue");
   const { position, normal } = mesh.geometry.attributes;
   const rows = new Map();
@@ -1667,7 +1671,7 @@ test("the crown curves smoothly into a shared upward normal at the top", () => {
 });
 
 test("Gold Chain wraps around the shoulders and back only for its 16 holders", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const holders = ghosts.filter(g => g.traits.some(i => traits[i].category === "Gold Chain"));
   assert.equal(holders.length, 16);
@@ -1693,7 +1697,7 @@ test("Gold Chain wraps around the shoulders and back only for its 16 holders", (
 });
 
 test("Gold Chain contact shadow follows the pivot on the cloth and is absent without the trait", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   for (const id of [626, 168]) {
     const avatar = createPlayerGhost(id);
     const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
@@ -1740,7 +1744,7 @@ test("Gold Chain contact shadow follows the pivot on the cloth and is absent wit
 });
 
 test("the Gold Chain sways with walking and turning, then settles for reduced motion", () => {
-  const { createPlayerGhost } = require("../src/lib/ammons-player.ts");
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(146);
   const pivot = avatar.group.getObjectByName("Gold Chain Motion");
   assert.ok(pivot);

@@ -7,6 +7,7 @@ import { gen2Contract, siteOrigin } from "./config";
 import { OG_MAINNET_ADDRESS } from "./mint-target";
 import { ogReadClient } from "./og-gallery-server";
 import { ogGalleryAbi } from "./og-gallery";
+import { locationAccess } from "./exploration/access";
 
 // The __Host- prefix gives production cookies the strongest browser scoping.
 // Local HTTP development cannot set a Secure __Host- cookie, so use a dev-only name.
@@ -43,7 +44,7 @@ export async function createWalletChallenge(rawAddress: string) {
     domain: new URL(siteOrigin).host,
     uri: siteOrigin,
     address,
-    statement: "Sign in to verify Gary Ghost ownership and open the Ammons house.",
+    statement: "Sign in to verify Gary Ghost ownership for 3D tours in Explore Gary.",
     version: "1",
     chainId: 1,
     nonce,
@@ -92,14 +93,21 @@ export async function deleteWalletSession(sessionId: string | undefined) {
   if (sessionId && UUID.test(sessionId)) await getRedis().del(key("auth:session", sessionId));
 }
 
-export async function walletOwnsGaryGhost(address: Address) {
+export async function walletLocationAccess(address: Address) {
   const blockNumber = await ogReadClient.getBlockNumber({ cacheTime: 0 });
-  const contracts: Address[] = [OG_MAINNET_ADDRESS, gen2Contract]
-    .filter((value, index, list) => value !== zeroAddress && list.indexOf(value) === index) as Address[];
+  const contracts: Address[] = [OG_MAINNET_ADDRESS];
+  if (gen2Contract !== zeroAddress && gen2Contract.toLowerCase() !== OG_MAINNET_ADDRESS.toLowerCase()) {
+    contracts.push(gen2Contract);
+  }
   const results = await ogReadClient.multicall({
     contracts: contracts.map(contract => ({ address: contract, abi: ogGalleryAbi, functionName: "balanceOf" as const, args: [address] as const })),
     blockNumber,
     allowFailure: true,
   });
-  return results.some(result => result.status === "success" && result.result > 0n);
+  const access = locationAccess(address, results.map(result => result.status === "success" ? result.result : undefined));
+  // Never revoke a holder's session on an inconclusive RPC response.
+  if (!access.canAccessHouse && !access.canAccessHospital && results.some(result => result.status !== "success")) {
+    throw new Error("Ownership check unavailable.");
+  }
+  return access;
 }

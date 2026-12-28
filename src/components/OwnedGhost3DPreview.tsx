@@ -7,8 +7,8 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { previewBackground } from "@/lib/v2-preview-background";
-import { createPlayerGhost } from "@/lib/ammons-player";
-import { createGalleryPoses } from "@/lib/gallery-poses";
+import { createPlayerGhost } from "@/lib/characters/player";
+import { createGalleryPoses } from "@/lib/characters/gallery-poses";
 
 export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, poseOnIdle = false }: {
   tokenId: number; name: string; rearView?: boolean; poseOnIdle?: boolean;

@@ -4,18 +4,18 @@ import {
   TorusGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { createEquipment, createPants } from "./ammons-equipment";
-import { applyInkOutline } from "./ammons-ink";
-import { sculptBoxingGlove } from "./ammons-boxing";
-import { handPose } from "./ammons-hands";
-import { createHeadwear } from "./ammons-headwear";
-import { addRandomItems, handColor } from "./ammons-items";
-import { attachPet, hasPetGhost } from "./ammons-pet";
-import { attachBrushPaint, painterTool, sculptPainterTool } from "./ammons-painter";
-import { createJunior } from "./ammons-junior";
-import { createSheet } from "./ammons-sheet";
+import { createEquipment, createPants } from "./equipment";
+import { applyInkOutline } from "./ink";
+import { sculptBoxingGlove } from "./boxing";
+import { handPose } from "./hands";
+import { createHeadwear } from "./headwear";
+import { addRandomItems, handColor } from "./items";
+import { attachPet, hasPetGhost } from "./pet";
+import { attachBrushPaint, painterTool, sculptPainterTool } from "./painter";
+import { createJunior } from "./junior";
+import { createSheet } from "./sheet";
 import rarity from "@/data/v2-rarity.json";
-import { floorHeight, stairs, type Walker } from "./ammons-interior";
+import type { WalkPose } from "../exploration/movement";
 import type { GalleryPose } from "./gallery-poses";
 
 type Point = [number, number, number];
@@ -236,9 +236,9 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],
     reset() { motion.initialized = false; },
-    update(pose: Walker, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose) {
+    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose) {
       sheet.updateFace(dt, reduced);
-      const floor = floorHeight(pose);
+      const floor = pose.floor ?? 0;
       const dx = pose.x - last.x, dz = pose.z - last.z;
       const travel = Math.hypot(dx, dz);
       const reset = !motion.initialized || travel > 0.55;
@@ -270,7 +270,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const clothPhase = reduced ? 0 : time * 0.85 + motion.clothTravel;
       sheet.mesh.morphTargetInfluences![0] = reduced ? 0 : Math.cos(clothPhase);
       sheet.mesh.morphTargetInfluences![1] = reduced ? 0 : Math.sin(clothPhase);
-      const onSteps = !pose.downstairs && pose.x > stairs.wallX && pose.z < stairs.topZ;
+      const onSteps = pose.onSteps ?? false;
       group.position.copy(last);
       if (onSteps) group.position.y += 0.088;
       group.visible = opacity > 0;

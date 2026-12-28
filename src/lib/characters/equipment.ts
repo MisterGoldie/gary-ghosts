@@ -3,8 +3,8 @@ import {
   ExtrudeGeometry, LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { applyInkOutline } from "./ammons-ink";
-import { bootLeather } from "./ammons-boot-leather";
+import { applyInkOutline } from "./ink";
+import { bootLeather } from "./boot-leather";
 
 type Point = [number, number, number];
 type UV = (x: number, y: number, z: number) => [number, number];

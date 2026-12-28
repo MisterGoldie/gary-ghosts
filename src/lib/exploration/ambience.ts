@@ -1,5 +1,5 @@
 /** Quiet, generated wind: no audio download and no playback before a user gesture. */
-export function createHouseAmbience() {
+export function createAmbience() {
   const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) throw new Error("Audio is unavailable.");
   const context = new AudioContextClass();

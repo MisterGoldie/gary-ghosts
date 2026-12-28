@@ -10,6 +10,10 @@ const siwe = require("viem/siwe");
 
 const address = "0x1111111111111111111111111111111111111111";
 const body = { address, nonce: "nonce", message: "sign-in message", signature: "0x1234" };
+const access = require("../src/lib/exploration/access.ts");
+const houseOnly = { canAccessHouse: true, canAccessHospital: false };
+const neither = { canAccessHouse: false, canAccessHospital: false };
+const both = { canAccessHouse: true, canAccessHospital: true };
 const allowed = async () => undefined;
 
 function loadRoute(path, imports, processEnv = { NODE_ENV: "production" }) {
@@ -101,6 +105,7 @@ test("the house sign-in message passes SIWE validation, expires after five minut
     "./mint-target": {},
     "./og-gallery-server": { ogReadClient: { verifyMessage: viem.verifyMessage } },
     "./og-gallery": {},
+    "./exploration/access": access,
   });
   const wallet = privateKeyToAccount(generatePrivateKey());
   const { nonce, message, expiresAt } = await auth.createWalletChallenge(wallet.address.toLowerCase());
@@ -150,7 +155,7 @@ test("wallet verification creates a secure, HTTP-only host session only after ow
     AUTH_TTL_SECONDS: 43200,
     async consumeChallenge(value) { order.push("consume"); assert.equal(value, address); return { address, message: body.message, signature: body.signature }; },
     async verifyWalletSignature() { order.push("signature"); return true; },
-    async walletOwnsGaryGhost() { order.push("ownership"); return true; },
+    async walletLocationAccess() { order.push("ownership"); return houseOnly; },
     async createWalletSession(value) { order.push("session"); assert.equal(value, address); return "session-id"; },
   };
   const route = verifyRoute(auth);
@@ -158,6 +163,7 @@ test("wallet verification creates a secure, HTTP-only host session only after ow
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }));
   assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { authenticated: true, address, ...houseOnly });
   assert.deepEqual(order, ["consume", "signature", "ownership", "session"]);
   assert.deepEqual(JSON.parse(JSON.stringify(route.getCookie())), {
     name: "__Host-garyghosts_session",
@@ -173,7 +179,7 @@ test("invalid or replayed challenges and non-owner wallets cannot create session
     AUTH_TTL_SECONDS: 43200,
     async consumeChallenge() { return { address, message: body.message, signature: body.signature }; },
     async verifyWalletSignature() { return true; },
-    async walletOwnsGaryGhost() { return false; },
+    async walletLocationAccess() { return neither; },
     async createWalletSession() { sessions++; return "session-id"; },
   };
   const route = verifyRoute(auth);
@@ -198,7 +204,7 @@ test("wallet verification rate limits and upstream failures do not create sessio
     AUTH_TTL_SECONDS: 43200,
     async consumeChallenge() { return { address, message: body.message, signature: body.signature }; },
     async verifyWalletSignature() { throw new Error("RPC unavailable"); },
-    async walletOwnsGaryGhost() { return true; },
+    async walletLocationAccess() { return both; },
     async createWalletSession() { sessions++; return "session-id"; },
   };
   const blocked = verifyRoute(auth, { limit: async () => Response.json({ error: "limited" }, { status: 429 }) });
@@ -218,19 +224,143 @@ test("the session endpoint rechecks ownership server-side and revokes access whe
   const auth = {
     AUTH_COOKIE: "__Host-garyghosts_session",
     async getWalletSession(value) { assert.equal(value, "session-id"); return { sessionId: value, address }; },
-    async walletOwnsGaryGhost() { ownershipChecks++; return true; },
+    async walletLocationAccess() { ownershipChecks++; return both; },
     async deleteWalletSession(value) { deletedSession = value; },
   };
   const route = sessionRoute(auth);
   const request = { cookies: { get(name) { assert.equal(name, auth.AUTH_COOKIE); return { value: "session-id" }; } } };
   const allowedResponse = await route.GET(request);
   assert.equal(allowedResponse.status, 200);
-  assert.deepEqual(await allowedResponse.json(), { authenticated: true, address, canAccessHouse: true });
+  assert.deepEqual(await allowedResponse.json(), { authenticated: true, address, ...both });
 
-  auth.walletOwnsGaryGhost = async () => { ownershipChecks++; return false; };
+  auth.walletLocationAccess = async () => { ownershipChecks++; return houseOnly; };
+  assert.deepEqual(await (await route.GET(request)).json(), { authenticated: true, address, ...houseOnly });
+  assert.equal(deletedSession, undefined);
+  auth.walletLocationAccess = async () => { ownershipChecks++; return neither; };
   const revokedResponse = await route.GET(request);
   assert.deepEqual(await revokedResponse.json(), { authenticated: false });
   assert.equal(deletedSession, "session-id");
   assert.equal(route.getDeletedCookie(), auth.AUTH_COOKIE);
-  assert.equal(ownershipChecks, 2);
+  assert.equal(ownershipChecks, 3);
+});
+
+test("only the verified preview wallet can load the hospital, regardless of holdings", async () => {
+  const preview = "0xcbBcf40247425932d728585dA2678567e7F8E42f";
+  const signed = preview.toLowerCase();
+  const hospitalOnly = { canAccessHouse: false, canAccessHospital: true };
+  assert.equal(access.hospitalMode(undefined), "locked");
+  assert.equal(access.hospitalMode(address), "locked");
+  assert.equal(access.hospitalMode(signed), "preview");
+  assert.deepEqual(access.locationAccess(signed, [0n,0n]), hospitalOnly);
+  assert.deepEqual(access.locationAccess(preview, [1n,0n]), both);
+  assert.deepEqual(access.locationAccess(address, [2n,3n]), houseOnly);
+
+  let session, built = 0;
+  const auth = {
+    AUTH_COOKIE: "__Host-garyghosts_session",
+    AUTH_TTL_SECONDS: 43200,
+    async consumeChallenge() { return { ...body, address: preview }; },
+    async verifyWalletSignature() { return true; },
+    async walletLocationAccess(wallet) { return access.locationAccess(wallet, [0n,0n]); },
+    async createWalletSession(wallet) {
+      session = { sessionId: "session-id", address: wallet.toLowerCase() };
+      return session.sessionId;
+    },
+    async getWalletSession() { return session; },
+  };
+  const { exports: route } = loadRoute("src/app/api/explore/st-marys/route.ts", {
+    "@/lib/wallet-auth": auth,
+    "@/lib/exploration/access": access,
+    "@/lib/st-marys/exterior": { hospitalExteriorPlan() { built++; return "street"; } },
+    "@/lib/st-marys/interior": { hospitalInteriorPlan() { built++; return "floor"; } },
+  });
+  const request = wallet => ({
+    cookies: { get: () => ({ value: "session-id" }) },
+    headers: { get: name => name === "X-Wallet-Address" ? wallet : null },
+  });
+  assert.equal((await route.GET(request(preview))).status, 401);
+  session = { sessionId: "old", address, canAccessHospital: true };
+  const denied = await route.GET(request(address));
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { error: "coming soon" });
+  assert.equal((await route.GET(request(preview))).status, 401);
+  assert.equal(built, 0);
+
+  session = undefined;
+  const verify = () => verifyRoute(auth).POST(new Request("https://garyghosts.xyz/api/auth/verify", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, address: preview }),
+  }));
+  auth.verifyWalletSignature = async () => false;
+  assert.equal((await verify()).status, 401);
+  assert.equal(session, undefined);
+  auth.verifyWalletSignature = async () => true;
+  assert.deepEqual(await (await verify()).json(), { authenticated: true, address: preview, ...hospitalOnly });
+  const restored = await sessionRoute(auth).GET(request(preview));
+  assert.deepEqual(await restored.json(), { authenticated: true, address: signed, ...hospitalOnly });
+  assert.equal((await route.GET(request(address))).status, 401);
+  const response = await route.GET(request(preview));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.deepEqual(await response.json(), { street: "street", floor: "floor" });
+  assert.equal(built, 2);
+});
+
+test("the hospital checks both balances at one block when public holder access resumes", async () => {
+  const publicAccess = { ...access, hospitalMode: () => "holders", locationAccess: (_, balances) => access.holderAccess(balances) };
+  const og = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const v2 = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const config = { gen2Contract: v2 };
+  let balances = [], signedIn = false, reads = 0, plansBuilt = 0;
+  const ogReadClient = {
+    async getBlockNumber({ cacheTime }) { assert.equal(cacheTime, 0); return 123n; },
+    async multicall({ contracts, blockNumber }) {
+      reads++;
+      assert.equal(blockNumber, 123n);
+      assert.equal(contracts.length, balances.length);
+      return balances.map((balance,i) => {
+        assert.equal(contracts[i].address, [og,v2][i]);
+        assert.equal(contracts[i].functionName, "balanceOf");
+        assert.equal(contracts[i].args[0], address);
+        return balance === undefined ? { status: "failure" } : { status: "success", result: balance };
+      });
+    },
+  };
+  const { exports: auth } = loadRoute("src/lib/wallet-auth.ts", {
+    "server-only": {}, "node:crypto": require("node:crypto"), viem, "viem/siwe": siwe,
+    "./redis": {}, "./config": config, "./mint-target": { OG_MAINNET_ADDRESS: og },
+    "./og-gallery-server": { ogReadClient }, "./og-gallery": {}, "./exploration/access": publicAccess,
+  });
+  const { exports: route } = loadRoute("src/app/api/explore/st-marys/route.ts", {
+    "@/lib/wallet-auth": { ...auth, getWalletSession: async () => signedIn ? { address } : null },
+    "@/lib/exploration/access": publicAccess,
+    "@/lib/st-marys/exterior": { hospitalExteriorPlan() { plansBuilt++; return "street"; } },
+    "@/lib/st-marys/interior": { hospitalInteriorPlan() { plansBuilt++; return "floor"; } },
+  });
+  const request = (wallet = address) => route.GET({
+    cookies: { get: () => ({ value: "session-id" }) },
+    headers: { get: name => name === "X-Wallet-Address" ? wallet : null },
+  });
+  assert.equal((await request()).status, 401);
+  signedIn = true;
+  assert.equal((await request(og)).status, 401);
+  assert.equal(reads, 0);
+  for (balances of [[0n,0n], [1n,0n], [0n,1n], [undefined,1n]]) {
+    assert.equal((await request()).status, 403);
+  }
+  balances = [0n,undefined];
+  assert.equal((await request()).status, 503);
+  assert.equal(plansBuilt, 0);
+  for (balances of [[2n,0n], [1n,1n], [0n,2n], [3n,undefined]]) {
+    const response = await request();
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.deepEqual(await response.json(), { street: "street", floor: "floor" });
+  }
+  balances = [1n,0n];
+  assert.equal((await request()).status, 403);
+  config.gen2Contract = "0x" + og.slice(2).toUpperCase();
+  balances = [1n];
+  assert.equal((await request()).status, 403);
+  assert.equal(plansBuilt, 8);
 });

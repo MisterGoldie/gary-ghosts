@@ -1,8 +1,8 @@
 import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
-import { crownRadiusAt } from "./ammons-sheet";
-import { applyInkOutline } from "./ammons-ink";
-import { spring } from "./ammons-motion";
+import { crownRadiusAt } from "./sheet";
+import { applyInkOutline } from "./ink";
+import { spring } from "./motion";
 
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];

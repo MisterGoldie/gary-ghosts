@@ -3,9 +3,9 @@ import {
   MeshBasicMaterial, MeshPhongMaterial, TubeGeometry, Vector3, type Texture,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { applyInkOutline } from "./ammons-ink";
-import { createEyeMotion } from "./ammons-eyes";
-import { createMouthGesture } from "./ammons-mouths";
+import { applyInkOutline } from "./ink";
+import { createEyeMotion } from "./eyes";
+import { createMouthGesture } from "./mouths";
 
 // Midtones sampled from the original layers. Also used behind transparent
 // flecks and at the silhouette where mipmaps include pixels outside the art.

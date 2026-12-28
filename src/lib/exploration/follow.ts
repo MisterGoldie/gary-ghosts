@@ -1,5 +1,5 @@
 import { Box3, InstancedMesh, MathUtils, Matrix4, Ray, Vector3, type Camera, type Object3D } from "three";
-import { floorHeight, viewPitch, type Walker } from "./ammons-interior";
+import type { WalkPose } from "./movement";
 
 // Cache room solids once. A full raycast on every frame would test thousands
 // of triangles in the furniture, decorations and imported porch shoes.
@@ -41,13 +41,13 @@ export function createFollowCamera(room: Object3D) {
   let lift = 0;
   return {
     reset() { distance = 0; lift = 0; },
-    place(camera: Camera, pose: Walker, dt: number, snap: boolean) {
+    place(camera: Camera, pose: WalkPose, dt: number, snap: boolean) {
       for (const { parent, local, world } of moving) {
         parent.updateMatrix();
         world.copy(local).applyMatrix4(parent.matrix).expandByScalar(0.09);
       }
-      const floor = floorHeight(pose);
-      const pitch = viewPitch(pose);
+      const floor = pose.floor ?? 0;
+      const pitch = pose.pitch;
       const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw);
       const angle = MathUtils.clamp(0.23 - pitch, -0.36, 1.15);
       ray.origin.set(pose.x, floor + 1.01, pose.z);

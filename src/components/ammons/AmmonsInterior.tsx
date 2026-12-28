@@ -6,12 +6,14 @@ import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mes
 import { USDLoader } from "three/addons/loaders/USDLoader.js";
 import { weatherShoe } from "@/lib/ammons-weather";
 import { LoadingManager, SRGBColorSpace } from "three";
-import { createInteriorGesture, hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
+import { hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
-import { createFollowCamera } from "@/lib/ammons-follow";
-import { createPlayerGhost, createPlayerMotion } from "@/lib/ammons-player";
+import { usePlayer } from "@/components/exploration/usePlayer";
+import { useWalking } from "@/components/exploration/useWalking";
+import { look } from "@/lib/exploration/movement";
+import { createInteriorGesture } from "@/lib/exploration/gesture";
 import type { HouseSceneProps } from "@/lib/ammons-house";
-import { advance, atRoom, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, walk, type Walker, type WalkKey } from "@/lib/ammons-interior";
+import { advance, atRoom, housePose, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, walk, type Walker } from "@/lib/ammons-interior";
 import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
 import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
@@ -121,65 +123,11 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
-  const stepDistance = useRef(0.64);
+  const walking = useWalking(walker, model?.obstacles, advance, onStep);
   const room = useRef(currentRoom(walker.current));
-  const keys = useRef(new Set<WalkKey>());
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
-  const player = useRef<ReturnType<typeof createPlayerGhost> | null>(null);
-  const follow = useRef<ReturnType<typeof createFollowCamera> | null>(null);
-  const playerMotion = useRef<ReturnType<typeof createPlayerMotion> | null>(null);
   const reducedMotion = useRef(false);
-
-  // Keep camera clearance and player orientation through wardrobe changes.
-  useLayoutEffect(() => {
-    if (!model || !thirdPerson || leaving) return;
-    follow.current = createFollowCamera(model.group);
-    playerMotion.current = createPlayerMotion();
-    return () => {
-      follow.current = null;
-      playerMotion.current = null;
-    };
-  }, [model, thirdPerson, leaving]);
-
-  useLayoutEffect(() => {
-    invalidate();
-    if (!model || !thirdPerson || leaving || !playerMotion.current) return;
-    const avatar = createPlayerGhost(avatarId, playerMotion.current, { floorShadow: false });
-    player.current = avatar;
-    const loader = new TextureLoader();
-    function loadLayer(url: string | undefined, apply: (texture: Texture) => void) {
-      if (!url) return;
-      return loader.load(url, texture => {
-        if (player.current !== avatar) return;
-        texture.colorSpace = SRGBColorSpace;
-        texture.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
-        apply(texture);
-        invalidate();
-      });
-    }
-    const { eyeUrl, eyeArt, mouthUrl, mouthArt } = avatar.sheet;
-    const artwork = [
-      loadLayer(eyeUrl, texture => { eyeArt.value = texture; }),
-      loadLayer(mouthUrl, texture => { mouthArt.value = texture; }),
-      ...avatar.layers.map(({ url, material }) => loadLayer(url, texture => {
-        material.map = texture;
-        if (material === avatar.sheet.material && avatar.glitchMaterial) {
-          avatar.glitchMaterial.map = texture;
-          avatar.glitchMaterial.visible = true;
-        }
-        material.visible = true;
-        material.needsUpdate = true;
-      })),
-    ];
-    // A sibling of the room so the player's sheet cannot block clue raycasts.
-    scene.add(avatar.group);
-    return () => {
-      avatar.group.removeFromParent();
-      artwork.forEach(texture => texture?.dispose());
-      avatar.dispose();
-      player.current = null;
-    };
-  }, [model, thirdPerson, avatarId, leaving, scene, gl, invalidate]);
+  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson && !leaving, avatarId);
 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();
@@ -282,7 +230,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     motion.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", schedule);
     schedule();
-    const texture = new TextureLoader().load("/ammons-ghost.webp?v=2", art => {
+    const texture = new TextureLoader().load("/ghost-items/hooded-ghost.webp?v=2", art => {
       if (disposed) return;
       const spirit = createHouseGhost(art);
       ghost.current = spirit;
@@ -313,7 +261,6 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   useEffect(() => {
     if (!model || leaving) return;
     const canvas = gl.domElement;
-    const held = keys.current;
     const gesture = createInteriorGesture(
       (x, y, touch) => {
         const room = currentRoom(walker.current);
@@ -334,10 +281,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         return room === "living" && hitsLivingRoomBook(camera, model.group, x, y, bounds);
       },
       (dx, dy) => {
-        const speed = 2.4 / Math.max(320, canvas.clientHeight);
-        const pose = walker.current;
-        pose.yaw += dx * speed;
-        pose.pitch = MathUtils.clamp(pose.pitch - dy * speed, -1.25, 1.25);
+        look(walker.current, dx, dy, canvas.clientHeight);
         invalidate();
       },
       target => {
@@ -396,13 +340,13 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       target => target === "shoes" || target === "records" ? 14 : 8,
     );
     function stop() {
-      held.clear();
+      walking.stop();
       gesture.cancel();
     }
     function startLook(event: PointerEvent) {
       if (seatMotion.current || model?.bookcase.busy) return;
       if (!gesture.start(event)) return;
-      canvas.closest<HTMLElement>(".ammons-viewer")?.focus({ preventScroll: true });
+      canvas.closest<HTMLElement>(".tour-viewer")?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
     walkRef.current = {
@@ -426,7 +370,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         stop();
         player.current?.reset();
         follow.current?.reset();
-        stepDistance.current = 0.64;
+        walking.reset();
         model.coffee.reset();
         seatMotion.current = null;
         standing.current = null;
@@ -442,17 +386,10 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       press(key) {
         if (seatMotion.current || model.bookcase.busy) return;
         if (standing.current && key !== "ArrowLeft" && key !== "ArrowRight") return;
-        if (held.has(key)) return;
-        held.add(key);
-        // A single tap should also take a step, even between two rendered frames.
-        const beforeX = walker.current.x;
-        const beforeZ = walker.current.z;
-        advance(walker.current, model.obstacles, held, 0.085);
-        stepDistance.current += Math.hypot(walker.current.x - beforeX, walker.current.z - beforeZ);
-        if (stepDistance.current >= 0.76) { onStep(); stepDistance.current = 0; }
+        walking.press(key);
         invalidate();
       },
-      release(key) { held.delete(key); },
+      release: walking.release,
       stop,
     };
     canvas.addEventListener("pointerdown", startLook);
@@ -472,7 +409,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, onStep, onCoffeeSip, walkRef, leaving, night]);
+  }, [model, gl, camera, invalidate, onReady, onReadNote, onReadBook, onInspectShoe, onSeatChange, walking, onCoffeeSip, walkRef, leaving, night]);
 
   useEffect(() => {
     if (visible) invalidate();
@@ -502,15 +439,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       return;
     }
     const pose = walker.current;
-    const held = keys.current;
-    if (held.size) {
-      const beforeX = pose.x;
-      const beforeZ = pose.z;
-      advance(pose, model.obstacles, held, Math.min(delta, 0.07));
-      stepDistance.current += Math.hypot(pose.x - beforeX, pose.z - beforeZ);
-      if (stepDistance.current >= 0.76) { onStep(); stepDistance.current = 0; }
-      invalidate();
-    }
+    if (walking.update(delta)) invalidate();
     const next = currentRoom(pose);
     if (room.current !== next) {
       model.bookLift.reset();
@@ -540,8 +469,9 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     const now = performance.now();
     if (avatar && follow.current && !standing.current) {
       const dt = Math.min(delta, 0.07);
-      const opacity = follow.current.place(camera, pose, dt, reducedMotion.current);
-      avatar.update(pose, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now));
+      const grounded = housePose(pose);
+      const opacity = follow.current.place(camera, grounded, dt, reducedMotion.current);
+      avatar.update(grounded, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now));
     } else {
       camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
       camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");

@@ -4,8 +4,8 @@ import {
 } from "three";
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { applyInkOutline } from "./ammons-ink";
-import { spring } from "./ammons-motion";
+import { applyInkOutline } from "./ink";
+import { spring } from "./motion";
 
 // Both the link vertices and their shadow use sheet-local coordinates.
 // Anchor the top to the sleeves, fading to free swing down the chest and back.

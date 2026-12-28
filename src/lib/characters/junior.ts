@@ -1,5 +1,5 @@
 ﻿import { CatmullRomCurve3, DoubleSide, Group, LatheGeometry, Mesh, MeshLambertMaterial, TubeGeometry, Vector2, Vector3 } from "three";
-import { ghostHood } from "./ammons-ghost-model";
+import { ghostHood } from "./ghost-model";
 
 export function createJunior(body: Group) {
   const fabric = new MeshLambertMaterial({ color: "#b8b6c2", side: DoubleSide, toneMapped: false });
@@ -38,7 +38,7 @@ export function createJunior(body: Group) {
   bucket.rotation.z=0.31;
   body.add(bucket);
   return {
-    layers: [{material:fabric,url:"/ammons-ghost.webp?v=2"},{material:print,url:"/ghost-items/junior.webp"}],
+    layers: [{material:fabric,url:"/ghost-items/hooded-ghost.webp?v=2"},{material:print,url:"/ghost-items/junior.webp"}],
     green,
     follow(arm:Mesh | Group) {
       arm.updateMatrix();

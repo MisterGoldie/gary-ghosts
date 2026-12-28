@@ -1,3 +1,6 @@
+import { advance as move, walk as slide, blocks, type MovementControls, type WalkKey, type WalkPose, type Bounds } from "./exploration/movement";
+export { walkKey, type WalkKey } from "./exploration/movement";
+
 // Metres, with +Z toward Carolina Street. Yaw 0 looks toward the back of the house.
 export const rooms = {
   living: { label: "Living room", x: 0.15, z: 2.63, yaw: -0.04, pitch: -0.14 },
@@ -7,24 +10,12 @@ export const rooms = {
 };
 
 export type Room = keyof typeof rooms;
-const walkKeys = ["w", "a", "s", "d", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] as const;
-export type WalkKey = (typeof walkKeys)[number];
-export function walkKey(key: string) {
-  const normalized = key.length === 1 ? key.toLowerCase() : key;
-  return walkKeys.find(k => k === normalized);
-}
-export type WalkControls = {
-  toggleSeat: () => void;
-  visit: (room: Room) => void;
-  press: (key: WalkKey) => void;
-  release: (key: WalkKey) => void;
-  stop: () => void;
-};
+export type WalkControls = MovementControls<Room> & { toggleSeat: () => void };
 
 export const stairs = { wallX: 1.91, topZ: -1.05, bottomZ: -3.57, floor: -2.72, steps: 14 };
-export type Walker = { x: number; z: number; yaw: number; pitch: number; downstairs: boolean };
+export type Walker = WalkPose & { downstairs: boolean };
 export const couchSeat: Walker = { x: -2.69, z: 1.17, yaw: Math.PI / 2, pitch: -0.12, downstairs: false };
-export type Obstacle = { left: number; right: number; back: number; front: number; downstairs: boolean };
+export type Obstacle = Bounds & { downstairs: boolean };
 
 export function atRoom(room: Room): Walker {
   const { x, z, yaw, pitch } = rooms[room];
@@ -55,36 +46,26 @@ export function viewPitch({ x, z, yaw, pitch, downstairs }: Walker) {
   return Math.max(-1.4, Math.min(1.4, pitch - incline * 0.53));
 }
 
+export function housePose(walker: Walker): WalkPose {
+  return { ...walker, floor: floorHeight(walker), pitch: viewPitch(walker),
+    onSteps: !walker.downstairs && walker.x > stairs.wallX && walker.z < stairs.topZ };
+}
+
+function passage(walker: Walker, obstacles: Obstacle[], x: number, z: number) {
+  let downstairs = walker.downstairs;
+  if (x > stairs.wallX && z < stairs.topZ) {
+    if (z <= stairs.bottomZ) downstairs = true;
+    else if (walker.z <= stairs.bottomZ) downstairs = false;
+  }
+  if (obstacles.some(o => o.downstairs === downstairs && blocks(o, x, z))) return false;
+  walker.downstairs = downstairs;
+  return true;
+}
+
 export function advance(pose: Walker, obstacles: Obstacle[], held: Set<WalkKey>, seconds: number) {
-  const forward = Number(held.has("w") || held.has("ArrowUp")) - Number(held.has("s") || held.has("ArrowDown"));
-  const right = Number(held.has("d")) - Number(held.has("a"));
-  const turn = Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"));
-  pose.yaw += turn * seconds * 1.65;
-  const distance = seconds * 1.75 / Math.max(1, Math.hypot(forward, right));
-  walk(pose, obstacles, distance * forward, distance * right);
+  move(pose, obstacles, held, seconds, passage);
 }
 
 export function walk(walker: Walker, obstacles: Obstacle[], forward: number, right: number) {
-  // Resolve each axis separately so a glancing collision slides along the wall.
-  // Small steps also prevent tunnelling through a thin wall on a slow frame.
-  const steps = Math.max(1, Math.ceil(Math.hypot(forward, right) / 0.08));
-  const dx = (Math.sin(walker.yaw) * forward + Math.cos(walker.yaw) * right) / steps;
-  const dz = (-Math.cos(walker.yaw) * forward + Math.sin(walker.yaw) * right) / steps;
-  function tryStep(x: number, z: number) {
-    let downstairs = walker.downstairs;
-    if (x > stairs.wallX && z < stairs.topZ) {
-      if (z <= stairs.bottomZ) downstairs = true;
-      else if (walker.z <= stairs.bottomZ) downstairs = false;
-    }
-    const radius = 0.22;
-    if (obstacles.some(o => o.downstairs === downstairs &&
-      x > o.left - radius && x < o.right + radius && z > o.back - radius && z < o.front + radius)) return;
-    walker.x = x;
-    walker.z = z;
-    walker.downstairs = downstairs;
-  }
-  for (let i = 0; i < steps; i++) {
-    tryStep(walker.x + dx, walker.z);
-    tryStep(walker.x, walker.z + dz);
-  }
+  slide(walker, obstacles, forward, right, passage);
 }

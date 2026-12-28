@@ -4,7 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RendererLifecycle } from "@/components/exploration/RendererLifecycle";
+import { ExteriorOrbit } from "@/components/exploration/ExteriorOrbit";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { createAmmonsHouseModel } from "@/lib/ammons-house-model";
 import { createHouseEntry, streetView } from "@/lib/ammons-entry";
@@ -12,61 +13,6 @@ import { createHouseEntry, streetView } from "@/lib/ammons-entry";
 const AmmonsInterior = lazy(() => import("./AmmonsInterior"));
 const cameraOptions = { position: [10, 7.5, 14] as [number, number, number], fov: 42, near: 0.1, far: 70 };
 const rendererOptions = { antialias: true, alpha: false, powerPreference: "low-power" as const };
-
-function CameraControls({ controlsRef, visible }: Pick<HouseSceneProps, "controlsRef" | "visible">) {
-  const { camera, gl, invalidate, size } = useThree();
-  const orbitRef = useRef<OrbitControls | null>(null);
-
-  useEffect(() => {
-    const orbit = new OrbitControls(camera, gl.domElement);
-    orbitRef.current = orbit;
-    orbit.enableDamping = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    orbit.dampingFactor = 0.09;
-    orbit.enablePan = false;
-    orbit.rotateSpeed = 0.65;
-    orbit.zoomSpeed = 0.8;
-    orbit.minDistance = 8;
-    orbit.maxDistance = 28;
-    orbit.minPolarAngle = Math.PI / 6;
-    orbit.maxPolarAngle = Math.PI / 2 - 0.08;
-    orbit.target.set(0, 1.5, 0.25);
-    camera.position.copy(streetView(size.width / size.height));
-    orbit.update();
-    orbit.saveState();
-    const requestRender = () => invalidate();
-    orbit.addEventListener("change", requestRender);
-    controlsRef.current = {
-      reset() { orbit.reset(); invalidate(); },
-      zoom(factor) {
-        const offset = camera.position.clone().sub(orbit.target);
-        offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, orbit.minDistance, orbit.maxDistance));
-        camera.position.copy(orbit.target).add(offset);
-        orbit.update();
-        invalidate();
-      },
-      rotate(horizontal, vertical) {
-        const offset = camera.position.clone().sub(orbit.target);
-        const spherical = new THREE.Spherical().setFromVector3(offset);
-        spherical.theta += horizontal;
-        spherical.phi = THREE.MathUtils.clamp(spherical.phi + vertical, orbit.minPolarAngle, orbit.maxPolarAngle);
-        camera.position.copy(orbit.target).add(offset.setFromSpherical(spherical));
-        orbit.update();
-        invalidate();
-      },
-    };
-    invalidate();
-    return () => {
-      controlsRef.current = null;
-      orbitRef.current = null;
-      orbit.removeEventListener("change", requestRender);
-      orbit.dispose();
-    };
-  }, [camera, gl, invalidate, controlsRef, size.width, size.height]);
-
-  useEffect(() => { if (visible) invalidate(); }, [visible, invalidate]);
-  useFrame(() => { orbitRef.current?.update(); });
-  return null;
-}
 
 function DoorwayShot({ door, entryShade, onThreshold, onDoorOpen, onReady, passage, visible }: HouseSceneProps & { door: THREE.Group }) {
   const { camera, invalidate } = useThree();
@@ -123,20 +69,9 @@ function House(props: HouseSceneProps) {
   return model ? (
     <>
       <primitive object={model.group} dispose={null} />
-      {passage ? <DoorwayShot {...props} door={model.door} /> : <CameraControls {...props} />}
+      {passage ? <DoorwayShot {...props} door={model.door} /> : <ExteriorOrbit {...props} start={streetView} target={[0, 1.5, 0.25]} near={8} far={28} />}
     </>
   ) : null;
-}
-
-function RendererLifecycle({ onUnavailable }: Pick<HouseSceneProps, "onUnavailable">) {
-  const gl = useThree(state => state.gl);
-  useEffect(() => {
-    const canvas = gl.domElement;
-    const contextLost = (event: Event) => { event.preventDefault(); onUnavailable(); };
-    canvas.addEventListener("webglcontextlost", contextLost);
-    return () => canvas.removeEventListener("webglcontextlost", contextLost);
-  }, [gl, onUnavailable]);
-  return null;
 }
 
 function Exterior(props: HouseSceneProps) {

@@ -11,19 +11,25 @@ import { mainnet } from "wagmi/chains";
 import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
-import { hasAmmonsHouseAccess, houseChapters, isHouseSessionForWallet, type HouseChapterId, type HouseSceneProps, type HouseViewControls } from "@/lib/ammons-house";
-import { rooms, walkKey, type Room, type WalkControls } from "@/lib/ammons-interior";
-import { createHouseAmbience } from "@/lib/house-ambience";
+import { houseChapters, type HouseSceneProps } from "@/lib/ammons-house";
+import { hospitalMode, locationAccess, isSessionForWallet, type LocationAccess } from "@/lib/exploration/access";
+import { hospitalChapters, hospitalViews, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
+import { walkKey, type MovementControls } from "@/lib/exploration/movement";
+import { createFootsteps } from "@/lib/exploration/footsteps";
+import type { ViewControls } from "@/lib/exploration/view";
+import { rooms, type Room, type WalkControls } from "@/lib/ammons-interior";
+import { createAmbience } from "@/lib/exploration/ambience";
 import { createDoorEffects } from "@/lib/ammons-door-sound";
 import type { GaryStory } from "@/lib/gary-stories";
-import { ShelfBook } from "./ammons/ShelfBook";
-import { handwriting } from "./ammons/book-handwriting";
+import { ShelfBook } from "../ammons/ShelfBook";
+import { handwriting } from "../ammons/book-handwriting";
 import { useHydrated } from "@/lib/useHydrated";
 
-const ShoeViewer = dynamic(() => import("./ammons/ShoeViewer"), { ssr: false });
+const HospitalScene = dynamic(() => import("./HospitalScene"), { ssr: false });
+const ShoeViewer = dynamic(() => import("../ammons/ShoeViewer"), { ssr: false });
 const HouseScene = dynamic(() => import("@/components/ammons/AmmonsHouseScene"), {
   ssr: false,
-  loading: () => <p className="ammons-loading" role="status">Opening Carolina Street…</p>,
+  loading: () => <p className="tour-loading" role="status">Opening Carolina Street…</p>,
 });
 
 class SceneBoundary extends Component<{ children: ReactNode; onUnavailable: () => void }, { failed: boolean }> {
@@ -33,15 +39,30 @@ class SceneBoundary extends Component<{ children: ReactNode; onUnavailable: () =
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-function HouseIcon() {
+function LocationIcon({ hospital }: { hospital: boolean }) {
+  if (hospital) return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="M5 21V3h14v18H5ZM9 9h6m-3-3v6M9 21v-6h6v6" />
+    </svg>
+  );
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3V10Z" /><path d="M9 20v-7h6v7M6 9v-4h3" /></svg>;
 }
 
-export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory; onReadStory: (trigger: HTMLButtonElement) => void }) {
+type SessionResult = Partial<LocationAccess> & { authenticated?: boolean; address?: string };
+const hasV2Contract = gen2MintConfigured && gen2Contract.toLowerCase() !== OG_MAINNET_ADDRESS.toLowerCase();
+
+export function LocationExperience({ story, title, onReadStory }: { story: GaryStory; title: string; onReadStory: (trigger: HTMLButtonElement) => void }) {
+  const hospital = story.id === "st-marys-mercy-hospital";
+  const permission = hospital ? "canAccessHospital" : "canAccessHouse";
+  const [hospitalView, setHospitalView] = useState<HospitalView>("street");
+  const hospitalWalk = useRef<MovementControls<HospitalRoom> | null>(null);
   const hydrated = useHydrated();
   const { address, isConnected } = useConnection();
   const { mutateAsync: signMessageAsync } = useSignMessage();
   const connectedWallet = hydrated && isConnected ? address : undefined;
+  const mode = hospital ? hospitalMode(connectedWallet) : "holders";
+  const locked = mode === "locked";
+  const checkBalances = Boolean(connectedWallet) && !locked;
   const ownership = useReadContract({
     address: OG_MAINNET_ADDRESS,
     abi: ogGalleryAbi,
@@ -49,7 +70,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     args: [connectedWallet ?? zeroAddress],
     chainId: mainnet.id,
     query: {
-      enabled: Boolean(connectedWallet),
+      enabled: checkBalances,
       staleTime: 15_000,
       refetchInterval: 15_000,
       retry: 1,
@@ -63,7 +84,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     args: [connectedWallet ?? zeroAddress],
     chainId: mainnet.id,
     query: {
-      enabled: Boolean(connectedWallet) && gen2MintConfigured,
+      enabled: checkBalances && hasV2Contract,
       staleTime: 15_000,
       refetchInterval: 15_000,
       retry: 1,
@@ -71,17 +92,25 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     },
   });
   const ownershipChecks = [
-    { enabled: Boolean(connectedWallet), balance: ownership.data, error: ownership.isError },
-    { enabled: Boolean(connectedWallet) && gen2MintConfigured, balance: v2Ownership.data, error: v2Ownership.isError },
+    { enabled: checkBalances, balance: ownership.data, error: ownership.isError },
+    { enabled: checkBalances && hasV2Contract, balance: v2Ownership.data, error: v2Ownership.isError },
   ];
-  const ownsLocally = hasAmmonsHouseAccess(Boolean(connectedWallet), ownershipChecks.map(check => check.balance));
+  const ownsLocally = locationAccess(connectedWallet, ownershipChecks.map(check =>
+    check.enabled && !check.error ? check.balance : undefined
+  ))[permission];
   const checkingOwnership = Boolean(connectedWallet && !ownsLocally && ownershipChecks.some(check => check.enabled && check.balance === undefined && !check.error));
   const verificationError = Boolean(connectedWallet && !ownsLocally && !checkingOwnership && ownershipChecks.some(check => check.enabled && check.error));
-  const [serverAccess, setServerAccess] = useState<{ address: string; allowed: boolean } | null>(null);
+  const [serverAccess, setServerAccess] = useState<SessionResult | null>(null);
+  const [retrySession, setRetrySession] = useState(0);
   const [authChecking, setAuthChecking] = useState(false);
   const [authError, setAuthError] = useState("");
-  const canAccess = Boolean(connectedWallet && ownsLocally && serverAccess?.allowed && isHouseSessionForWallet(serverAccess.address, connectedWallet));
-  const collectionLabel = gen2MintConfigured ? "OG or V2" : "OG";
+  const verified = serverAccess?.authenticated === true && isSessionForWallet(serverAccess.address, connectedWallet);
+  const canAccess = ownsLocally && verified && serverAccess[permission] === true;
+  const requirement = mode === "preview" ? "Verify your wallet to enter the preview." : hospital
+    ? hasV2Contract
+      ? "The hospital requires at least two Gary Ghosts in one wallet. Any mix of OG and V2 counts."
+      : "The hospital requires at least two OG Gary Ghosts in one wallet."
+    : hasV2Contract ? "The house requires at least one OG or V2 Gary Ghost." : "The house requires at least one OG Gary Ghost.";
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -90,7 +119,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [inside, setInside] = useState(false);
   const [thirdPerson, setThirdPerson] = useState(false);
   const [choice, setChoice] = useState<{ wallet: string; id: number }>();
-  const hasV2 = gen2MintConfigured && !v2Ownership.isError && !!v2Ownership.data;
+  const hasV2 = hasV2Contract && !v2Ownership.isError && !!v2Ownership.data;
   const wardrobe = useQuery({
     queryKey: ["v2-ghosts", gen2Contract, connectedWallet?.toLowerCase()],
     queryFn: ({ signal }) => fetchOwnedV2Ghosts(connectedWallet!, signal),
@@ -107,7 +136,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const entryShade = useRef<HTMLDivElement>(null);
   const [noteText, setNoteText] = useState<string | null>(null);
   const [room, setRoom] = useState<Room>("living");
-  const [selected, setSelected] = useState<HouseChapterId>("arrival");
+  const chapters = hospital ? hospitalChapters : houseChapters;
+  const [selected, setSelected] = useState<string>(chapters[0].id);
   const [visible, setVisible] = useState(true);
   const [pageVisible, setPageVisible] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
@@ -115,8 +145,9 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
   const [soundError, setSoundError] = useState("");
   const sectionRef = useRef<HTMLElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
-  const controlsRef = useRef<HouseViewControls | null>(null);
+  const controlsRef = useRef<ViewControls | null>(null);
   const walkRef = useRef<WalkControls | null>(null);
+  const movement = hospital ? hospitalWalk : walkRef;
   const [volume, setVolume] = useState<GaryStory | null>(null);
   const [shoe, setShoe] = useState<import("three").Object3D | null>(null);
 
@@ -130,17 +161,25 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       setAuthChecking(false);
       return () => controller.abort();
     }
+    // Once the reads settle, check even a zero balance so the server can
+    // revoke a sold-out wallet's session without revoking one-ghost holders.
+    if (locked || checkingOwnership) {
+      setAuthChecking(false);
+      return () => controller.abort();
+    }
     setAuthChecking(true);
     fetch("/api/auth/session", { cache: "no-store", signal: controller.signal })
-      .then(async response => response.json() as Promise<{ authenticated?: boolean; canAccessHouse?: boolean; address?: string }>)
-      .then(result => setServerAccess({
-        address: connectedWallet,
-        allowed: result.authenticated === true && result.canAccessHouse === true && isHouseSessionForWallet(result.address, connectedWallet),
-      }))
-      .catch(error => { if (error?.name !== "AbortError") setServerAccess({ address: connectedWallet, allowed: false }); })
+      .then(response => response.json() as Promise<SessionResult>)
+      .then(result => { if (!controller.signal.aborted) setServerAccess(result); })
+      .catch(() => { if (!controller.signal.aborted) setServerAccess({ authenticated: false }); })
       .finally(() => { if (!controller.signal.aborted) setAuthChecking(false); });
     return () => controller.abort();
-  }, [connectedWallet, hydrated]);
+  }, [connectedWallet, hydrated, locked, checkingOwnership, ownsLocally, retrySession]);
+
+  const onHospitalDenied = useCallback((status: number) => {
+    if (status === 401) setServerAccess({ authenticated: false });
+    else setServerAccess(previous => ({ ...previous, canAccessHospital: false }));
+  }, []);
 
   const authenticateWallet = useCallback(async () => {
     if (!connectedWallet || !ownsLocally) return;
@@ -161,11 +200,11 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         body: JSON.stringify({ address, nonce: challenge.nonce, message: challenge.message, signature }),
       });
       if (!verifyResponse.ok) throw new Error("verification");
-      const result = await verifyResponse.json() as { authenticated?: boolean; address?: string };
-      if (result.authenticated !== true || !isHouseSessionForWallet(result.address, address)) throw new Error("verification");
-      setServerAccess({ address, allowed: true });
+      const result = await verifyResponse.json() as SessionResult;
+      if (result.authenticated !== true || !isSessionForWallet(result.address, address)) throw new Error("verification");
+      setServerAccess(result);
     } catch {
-      setServerAccess({ address, allowed: false });
+      setServerAccess({ authenticated: false });
       setAuthError("Wallet verification was not completed. No transaction was sent.");
     } finally {
       setAuthChecking(false);
@@ -176,16 +215,17 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     setVolume(volume);
   }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
-  const ambienceRef = useRef<ReturnType<typeof createHouseAmbience> | null>(null);
+  const ambienceRef = useRef<ReturnType<typeof createAmbience> | null>(null);
   const doorEffectsRef = useRef<ReturnType<typeof createDoorEffects> | null>(null);
   const audioRequestRef = useRef(0);
-  const active = houseChapters.find(entry => entry.id === selected)!;
+  const active = chapters.find(entry => entry.id === selected)!;
   const chapter = story.sections[active.section];
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
-  const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
+  const footsteps = useRef<(() => void) | null>(null);
+  const onStep = useCallback(() => { footsteps.current?.(); }, []);
   const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
   const onThreshold = useCallback((entered: boolean) => {
     if (entered) {
@@ -231,6 +271,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     ambienceRef.current = null;
     doorEffectsRef.current?.dispose();
     doorEffectsRef.current = null;
+    footsteps.current = null;
     setSoundOn(false);
     setSoundStarting(false);
   }, []);
@@ -315,6 +356,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
   function startScene() {
     if (!canAccess) return;
+    setHospitalView("street");
     setPassage(null);
     setNoteText(null);
     setInside(false);
@@ -353,6 +395,18 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     }
   }
 
+  function visitHospital(destination: HospitalView) {
+    const entering = destination !== "street";
+    if (entering !== inside) setReady(false);
+    hospitalWalk.current?.stop();
+    if (destination !== "street") hospitalWalk.current?.visit(destination);
+    ambienceRef.current?.setWindEnabled(!entering);
+    setInside(entering);
+    setHospitalView(destination);
+    centerViewer();
+    viewerRef.current?.focus({ preventScroll: true });
+  }
+
   function visit(destination: Room) {
     walkRef.current?.visit(destination);
     centerViewer();
@@ -367,48 +421,65 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
     setSoundStarting(true);
     try {
       // Create and resume directly from the click, including on mobile Safari.
-      const ambience = createHouseAmbience();
+      const ambience = createAmbience();
       ambienceRef.current = ambience;
-      const effects = createDoorEffects(ambience.context);
+      const effects = hospital ? null : createDoorEffects(ambience.context);
+      footsteps.current = effects?.step ?? createFootsteps(ambience.context);
       doorEffectsRef.current = effects;
       ambience.setWindEnabled(!inside && passage !== "exit");
-      await Promise.all([ambience.context.resume(), effects.ready]);
+      await Promise.all([ambience.context.resume(), effects?.ready]);
       if (audioRequestRef.current !== request || ambienceRef.current !== ambience) return;
       setSoundOn(true);
       setSoundStarting(false);
     } catch {
       if (audioRequestRef.current !== request) return;
       stopSound();
-      setSoundError("Could not start the house sounds. Tap Animation sound to try again.");
+      setSoundError("Could not start the sounds. Tap Animation sound to try again.");
     }
   }
 
-  return (
-    <section ref={sectionRef} className="ammons-experience" id="ammons-house-3d" aria-labelledby="ammons-3d-heading">
-      <header className="ammons-heading">
-        <div>
-          <p className="eyebrow mb-2">Location 01 / A closer look</p>
-          <h2 id="ammons-3d-heading" className="font-display text-4xl sm:text-5xl">The Ammons house</h2>
+  if (locked) {
+    return (
+      <section ref={sectionRef} className="tour-experience" id={story.id + "-3d"} aria-label={title}>
+        <div className="tour-viewer" style={{ cursor: "default" }}>
+          <div className="tour-poster">
+            <Image src={story.image!.src} alt="" fill sizes="(min-width: 1200px) 1080px, calc(100vw - 40px)" className="object-cover" />
+            <p className="tour-poster-content font-display text-4xl sm:text-5xl" role="status">coming soon</p>
+          </div>
         </div>
-        <p className="max-w-md text-sm leading-relaxed text-muted">Explore the house from the street, then step inside and follow the stairs down to the basement.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section ref={sectionRef} className="tour-experience" id={story.id + "-3d"} aria-labelledby="tour-3d-heading">
+      <header className="tour-heading">
+        <div>
+          <p className="eyebrow mb-2">Location {story.number} / A closer look</p>
+          <h2 id="tour-3d-heading" className="font-display text-4xl sm:text-5xl">{title}</h2>
+        </div>
+        <p className="max-w-md text-sm leading-relaxed text-muted">{hospital
+          ? "Explore the hospital from Tyler Street, then walk the fifth floor from the patient ward to the records room."
+          : "Explore the house from the street, then step inside and follow the stairs down to the basement."}</p>
       </header>
 
       <div
         ref={viewerRef}
-        className="ammons-viewer"
+        className="tour-viewer"
         data-night={night}
         data-inside={inside && !unavailable && canAccess}
         role="region"
-        aria-label={inside && !unavailable && canAccess ? "Ammons house interior in 3D" : "Ammons house exterior in 3D"}
-        aria-describedby="ammons-viewer-help"
+        aria-label={title + (inside && sceneActive ? " interior in 3D" : " exterior in 3D")}
+        aria-describedby="tour-viewer-help"
         tabIndex={sceneActive && ready ? 0 : -1}
-        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) walkRef.current?.stop(); }}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) movement.current?.stop(); }}
         onKeyUp={event => {
           const key = walkKey(event.key);
-          if (key) walkRef.current?.release(key);
+          if (key) movement.current?.release(key);
         }}
         onKeyDown={event => {
           if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+          if (hospital && inside && event.key === "Escape") { event.preventDefault(); visitHospital("street"); return; }
           if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
           if (inside) {
@@ -417,8 +488,8 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
               return;
             }
             const key = walkKey(event.key);
-            if (key) { event.preventDefault(); walkRef.current?.press(key); }
-            if (event.key === "Home") { event.preventDefault(); visit("living"); }
+            if (key) { event.preventDefault(); movement.current?.press(key); }
+            if (event.key === "Home") { event.preventDefault(); if (hospital) visitHospital("hall"); else visit("living"); }
             return;
           }
           if (event.target !== event.currentTarget) return;
@@ -438,14 +509,18 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
       >
         {sceneActive && (
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
-            <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
+            {hospital && connectedWallet ? (
+              <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
+                onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} onStep={onStep}
+                view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView} />
+            ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />}
           </SceneBoundary>
         )}
 
-        {sceneActive && (passage || inside) && (
+        {sceneActive && !hospital && (passage || inside) && (
           <div ref={entryShade} className="ammons-entry-shade" data-moving={!!passage} aria-hidden="true" />
         )}
         {sceneActive && passage && <span className="sr-only" role="status">
@@ -469,46 +544,47 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         )}
 
         {!sceneActive && (
-          <div className="ammons-poster">
-            <Image src="/demon.webp" alt="The Ammons house, with its gabled roof and enclosed front porch." fill sizes="(min-width: 1200px) 1080px, calc(100vw - 40px)" className="object-cover" />
-            <div className="ammons-poster-content">
-              <span className="ammons-address">3860 Carolina Street · Gary, Indiana</span>
+          <div className="tour-poster">
+            <Image src={story.image!.src} alt={story.image!.alt} fill sizes="(min-width: 1200px) 1080px, calc(100vw - 40px)" className="object-cover" />
+            <div className="tour-poster-content">
+              <span className="tour-address">{story.address} · Gary, Indiana</span>
               {unavailable ? (
                 <>
                   <p className="max-w-sm text-center text-sm" role="status">The 3D view couldn’t open. The full story is still available below.</p>
-                  {canAccess && <button type="button" className="ammons-enter" onClick={startScene}><HouseIcon />Try 3D again</button>}
+                  {canAccess && <button type="button" className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Try 3D again</button>}
                 </>
               ) : canAccess ? (
                 <>
                   <p className="font-display text-3xl sm:text-4xl">Some stories stay with a place.</p>
-                  <button type="button" className="ammons-enter" onClick={startScene}><HouseIcon />Explore in 3D</button>
+                  <button type="button" className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Explore in 3D</button>
                 </>
               ) : !connectedWallet ? (
-                <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. It must own at least one Gary Ghost from the {collectionLabel} collection to explore in 3D.</p>
+                <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. {requirement}</p>
               ) : checkingOwnership ? (
                 <p className="max-w-sm text-center text-sm" role="status">
                   Checking {gen2MintConfigured ? "OG and V2 Gary Ghost" : "OG Gary Ghost"} ownership on Ethereum mainnet…
                 </p>
-              ) : verificationError ? (
+              ) : verificationError || (verified && ownsLocally && !canAccess) ? (
                 <>
-                  <p className="max-w-sm text-center text-sm" role="alert">Collection ownership could not be verified. Retry the check to access the 3D house.</p>
-                  <button type="button" className="ammons-enter" disabled={ownership.isFetching || v2Ownership.isFetching} onClick={() => {
+                  <p className="max-w-sm text-center text-sm" role="alert">We couldn’t confirm eligibility. {requirement}</p>
+                  <button type="button" className="tour-enter" disabled={ownership.isFetching || v2Ownership.isFetching} onClick={() => {
                     void ownership.refetch();
-                    if (gen2MintConfigured) void v2Ownership.refetch();
+                    if (hasV2Contract) void v2Ownership.refetch();
+                    setRetrySession(value => value + 1);
                   }}>
                     {ownership.isFetching || v2Ownership.isFetching ? "Checking…" : "Retry ownership check"}
                   </button>
                 </>
               ) : !ownsLocally ? (
-                <p className="max-w-sm text-center text-sm" role="status">This wallet does not own a Gary Ghost from the {collectionLabel} collection. Connect a wallet that owns at least one to explore in 3D.</p>
+                <p className="max-w-sm text-center text-sm" role="status">This wallet doesn’t qualify yet. {requirement}</p>
               ) : authChecking || serverAccess === null ? (
                 <p className="max-w-sm text-center text-sm" role="status">Verifying your wallet session securely</p>
               ) : (
                 <>
                   <p className="max-w-sm text-center text-sm" role={authError ? "alert" : "status"}>
-                    {authError || "Sign a free message to verify ownership and open the 3D house. No transaction is sent."}
+                    {authError || "Sign a free message to verify ownership and open the 3D tour. No transaction is sent."}
                   </p>
-                  <button type="button" className="ammons-enter" onClick={() => void authenticateWallet()} disabled={authChecking}>
+                  <button type="button" className="tour-enter" onClick={() => void authenticateWallet()} disabled={authChecking}>
                     Verify wallet
                   </button>
                 </>
@@ -519,26 +595,26 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
 
         {sceneActive && !passage && (
           <>
-            {!ready && <p className="ammons-loading" role="status">{inside ? "Stepping inside…" : "Opening Carolina Street…"}</p>}
-            <div className="ammons-scene-label" role="status">{inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
-            {inside && room === "living" && (
-              <button type="button" className="ammons-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
+            {!ready && <p className="tour-loading" role="status">{inside ? "Stepping inside…" : hospital ? "Opening Tyler Street…" : "Opening Carolina Street…"}</p>}
+            <div className="tour-scene-label" role="status">{hospital ? hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
+            {!hospital && inside && room === "living" && (
+              <button type="button" className="tour-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
                 {seated ? "Stand up" : "Sit on couch"}
               </button>
             )}
             {seated ? null : inside ? (
-              <div className="ammons-walk" role="group" aria-label="Walk through the house">
+              <div className="tour-walk" role="group" aria-label="Walk through the building">
                 {(["w", "s"] as const).map(key => (
                   <button key={key} type="button" disabled={!ready} aria-label={key === "w" ? "Walk forward" : "Walk backward"}
                     onPointerDown={event => {
                       if (event.button !== 0) return;
                       event.currentTarget.setPointerCapture(event.pointerId);
-                      walkRef.current?.press(key);
+                      movement.current?.press(key);
                     }}
-                    onLostPointerCapture={() => walkRef.current?.release(key)}
+                    onLostPointerCapture={() => movement.current?.release(key)}
                     onContextMenu={event => event.preventDefault()}
                     onClick={event => {
-                      if (event.detail === 0) { walkRef.current?.press(key); walkRef.current?.release(key); }
+                      if (event.detail === 0) { movement.current?.press(key); movement.current?.release(key); }
                     }}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                       <path d={key === "w" ? "M5 15l7-7 7 7" : "M5 9l7 7 7-7"} />
@@ -546,7 +622,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                   </button>
                 ))}
               </div>
-            ) : (
+            ) : hospital ? null : (
               <button type="button" className="ammons-case-trigger" aria-label="Case file" aria-haspopup="dialog"
                 disabled={!ready} onClick={() => caseFile.current?.showModal()}>
                 <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
@@ -555,20 +631,28 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                 <span>Case file</span>
               </button>
             )}
-            {(!inside || room === "porch") && (
-              <button type="button" className="ammons-door" disabled={!ready} onClick={() => switchView(!inside)}>
+            {(!inside || (!hospital && room === "porch")) && (
+              <button type="button" className="tour-door" disabled={!ready} onClick={() => hospital ? visitHospital("hall") : switchView(!inside)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
                 </svg>
-                {inside ? "Go outside" : "Enter house"}
+                {inside ? "Go outside" : hospital ? "Enter hospital" : "Enter house"}
               </button>
             )}
           </>
         )}
       </div>
 
-      {sceneActive && inside && (
-        <div className="ammons-rooms" role="group" aria-label="Go to a room">
+      {sceneActive && hospital && inside && (
+        <div className="tour-rooms" role="group" aria-label="Hospital locations">
+          {(Object.keys(hospitalViews) as HospitalView[]).map(destination => (
+            <button key={destination} type="button" aria-pressed={hospitalView === destination}
+              disabled={!ready} onClick={() => visitHospital(destination)}>{hospitalViews[destination]}</button>
+          ))}
+        </div>
+      )}
+      {sceneActive && !hospital && inside && (
+        <div className="tour-rooms" role="group" aria-label="Go to a room">
           {(["porch", "living", "kitchen", "basement"] as const).map(destination => (
             <button key={destination} type="button" aria-pressed={destination === room} disabled={!ready} onClick={() => visit(destination)}>
               {rooms[destination].label}
@@ -577,16 +661,16 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         </div>
       )}
       {sceneActive && (
-        <div className="ammons-tools" aria-label="3D house controls" role="group">
-          <div className="ammons-tool-group">
-            <button type="button" className="ammons-tool" aria-pressed={!night} onClick={() => {
+        <div className="tour-tools" aria-label="3D tour controls" role="group">
+          <div className="tour-tool-group">
+            <button type="button" className="tour-tool" aria-pressed={!night} onClick={() => {
               setNight(false);
               if (room === "basement" || noteText === "3:03 AM") setNoteText(null);
             }}>Day</button>
-            <button type="button" className="ammons-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
+            <button type="button" className="tour-tool" aria-pressed={night} onClick={() => setNight(true)}>Night</button>
           </div>
           {inside && (
-            <button type="button" className="ammons-tool" aria-pressed={thirdPerson && !seated}
+            <button type="button" className="tour-tool" aria-pressed={thirdPerson && !seated}
               disabled={!ready || seated} onClick={() => {
                 setThirdPerson(value => !value);
                 viewerRef.current?.focus({ preventScroll: true });
@@ -594,7 +678,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           )}
           {inside && thirdPerson && hasV2 && !seated && (
             tokens.length ? (
-              <select aria-label="Play as your V2 ghost" className="ammons-tool bg-panel" value={avatarId}
+              <select aria-label="Play as your V2 ghost" className="tour-tool bg-panel" value={avatarId}
                 style={{ backgroundColor: "var(--color-panel)" }}
                 onChange={event => {
                   if (connectedWallet) setChoice({ wallet: connectedWallet, id: Number(event.target.value) });
@@ -602,24 +686,24 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
                 {tokens.map(({ tokenId }) => <option key={tokenId} value={tokenId}>Ghost #{tokenId}</option>)}
               </select>
             ) : wardrobe.isFetching ? <span role="status" className="text-xs">Finding your ghosts…</span>
-              : <button type="button" className="ammons-tool" onClick={() => void wardrobe.refetch()}>Retry loading ghosts</button>
+              : <button type="button" className="tour-tool" onClick={() => void wardrobe.refetch()}>Retry loading ghosts</button>
           )}
-          {!inside && <div className="ammons-tool-group">
-            <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom out on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(1.19)}>−</button>
-            <button type="button" className="ammons-tool ammons-tool-square" aria-label="Zoom in on the house" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
-            <button type="button" className="ammons-tool" disabled={!ready} onClick={() => controlsRef.current?.reset()}>Reset view</button>
+          {!inside && <div className="tour-tool-group">
+            <button type="button" className="tour-tool tour-tool-square" aria-label="Zoom out" disabled={!ready} onClick={() => controlsRef.current?.zoom(1.19)}>−</button>
+            <button type="button" className="tour-tool tour-tool-square" aria-label="Zoom in" disabled={!ready} onClick={() => controlsRef.current?.zoom(0.84)}>+</button>
+            <button type="button" className="tour-tool" disabled={!ready} onClick={() => controlsRef.current?.reset()}>Reset view</button>
           </div>}
-          <button type="button" className="ammons-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundStarting ? "Loading sound..." : soundOn ? "Animation sound on" : "Animation sound off"}</button>
-          <button type="button" className="ammons-tool ml-auto" onClick={exitScene}>View photo</button>
+          <button type="button" className="tour-tool" aria-pressed={soundOn} disabled={!ready || soundStarting} onClick={() => void toggleSound()}>{soundStarting ? "Loading sound..." : soundOn ? "Animation sound on" : "Animation sound off"}</button>
+          <button type="button" className="tour-tool ml-auto" onClick={exitScene}>View photo</button>
         </div>
       )}
-      <p id="ammons-viewer-help" className="ammons-caption">
+      <p id="tour-viewer-help" className="tour-caption">
         {sceneActive && (seated
           ? "Drag to look around. Select Stand up or press Escape to return to your spot. "
           : inside
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
-          : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the house when the view is focused. ")}
+          : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>
@@ -637,7 +721,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
           viewerRef.current?.focus({ preventScroll: true });
         }} />
       )}
-      {sceneActive && !inside && (
+      {sceneActive && !hospital && !inside && (
         <dialog ref={caseFile} className="ammons-case" aria-labelledby="ammons-case-title">
           <header>
             <div>
@@ -647,7 +731,7 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
             <button type="button" aria-label="Close case file" onClick={() => caseFile.current?.close()}>Close</button>
           </header>
           <div role="group" aria-label="Case file chapters">
-            {houseChapters.map(entry => (
+            {chapters.map(entry => (
               <button type="button" key={entry.id} aria-pressed={entry.id === selected}
                 onClick={() => setSelected(entry.id)}>{entry.label}</button>
             ))}
@@ -660,19 +744,19 @@ export function AmmonsHouseExperience({ story, onReadStory }: { story: GaryStory
         </dialog>
       )}
 
-      <div className="ammons-story-navigation" role="group" aria-label="Chapters of the Ammons house story">
-        {houseChapters.map(entry => (
-          <button key={entry.id} type="button" className="ammons-chapter-button" aria-pressed={selected === entry.id} aria-controls="ammons-story-chapter" onClick={() => setSelected(entry.id)}>
+      <div className="tour-story-navigation" role="group" aria-label="Story chapters">
+        {chapters.map(entry => (
+          <button key={entry.id} type="button" className="tour-chapter-button" aria-pressed={selected === entry.id} aria-controls="tour-story-chapter" onClick={() => setSelected(entry.id)}>
             <span>{entry.number}</span>{entry.label}
           </button>
         ))}
       </div>
-      <div className="ammons-story-chapter" id="ammons-story-chapter" aria-live="polite" aria-atomic="true">
+      <div className="tour-story-chapter" id="tour-story-chapter" aria-live="polite" aria-atomic="true">
         <p className="eyebrow mb-2">Chapter {active.number}</p>
         <h3 className="font-display text-3xl">{chapter.heading}</h3>
         <p className="mt-3 max-w-3xl text-base leading-relaxed text-bone/80">{chapter.paragraphs[0]}</p>
       </div>
-      <button type="button" className="ammons-read-story" aria-haspopup="dialog" aria-controls="gary-story-dialog" onClick={event => onReadStory(event.currentTarget)}>Read the complete story <span aria-hidden="true">↗</span></button>
+      <button type="button" className="tour-read-story" aria-haspopup="dialog" aria-controls="gary-story-dialog" onClick={event => onReadStory(event.currentTarget)}>Read the complete story <span aria-hidden="true">↗</span></button>
     </section>
   );
 }

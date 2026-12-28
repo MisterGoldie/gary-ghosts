@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 // Positions use the original drawing's scale with +Z facing forward.
-// Each band in ammons-ghost.webp unwraps a full turn with its seam at the back.
+// Each band in ghost-items/hooded-ghost.webp unwraps a full turn with its seam at the back.
 const hem = 2880, neck = 855, faceDepth = 240;
 const metresPerPixel = 0.000668;
 const { sin, cos, PI } = Math;

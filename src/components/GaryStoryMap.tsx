@@ -3,13 +3,19 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { garyStories, type GaryStory } from "@/lib/gary-stories";
-import { AmmonsHouseExperience } from "@/components/AmmonsHouseExperience";
+import { LocationExperience } from "@/components/exploration/LocationExperience";
 
+const locations = [
+  { id: "ammons-house", name: "The Ammons house" },
+  { id: "st-marys-mercy-hospital", name: "St. Mary’s Mercy Hospital" },
+];
 const zoomLevels = [1, 1.5, 2];
 const minimumMapWidth = 640;
 const mapIdleDelay = 3000;
 
 export function GaryStoryMap() {
+  const [location, setLocation] = useState(locations[0]);
+  const tour = garyStories.find(story => story.id === location.id)!;
   const [zoomIndex, setZoomIndex] = useState(0);
   const [selected, setSelected] = useState<GaryStory | null>(null);
   const [copyStatus, setCopyStatus] = useState("");
@@ -201,10 +207,16 @@ export function GaryStoryMap() {
           </p>
         </figure>
 
-        <AmmonsHouseExperience
-          story={garyStories.find(story => story.id === "ammons-house")!}
-          onReadStory={trigger => openStory(garyStories.find(story => story.id === "ammons-house")!, trigger)}
-        />
+        <div className="min-w-0">
+          <div className="tour-locations" role="group" aria-label="3D locations">
+            {locations.map(place => (
+              <button type="button" key={place.id} aria-pressed={location.id === place.id}
+                onClick={() => setLocation(place)}>{place.name}</button>
+            ))}
+          </div>
+          <LocationExperience key={tour.id} story={tour} title={location.name}
+            onReadStory={trigger => openStory(tour, trigger)} />
+        </div>
 
         <section aria-labelledby="gary-locations-heading" className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">
