@@ -1,9 +1,13 @@
-import { plan } from "./plan";
+import { plan, type InteriorPlans } from "./plan";
+import { directory, levels, type Level } from "./layout";
+import { addStairs, addElevator } from "./landings";
+import { furnishDepartment } from "./departments";
 
-export function hospitalInteriorPlan() {
-  const { box, sign, finish } = plan("St. Mary’s Mercy · Fifth floor");
-  const plaster = "#c8c1a8", sage = "#64817a", trim = "#344941", enamel = "#ded8bf";
-  const iron = "#535c58", wood = "#774838", frames = "#46332b";
+const plaster = "#c8c1a8", sage = "#64817a", trim = "#344941", enamel = "#ded8bf";
+const iron = "#535c58", wood = "#774838", frames = "#46332b";
+
+export function hospitalInteriorPlan(): InteriorPlans {
+  const { box, finish } = plan("Hospital shell");
   // Each wall segment carries its own dado, bumper rail and baseboard.
   function wall(x: number, z: number, length: number, alongZ = false) {
     const section = (y: number, height: number, thickness: number, color: string, solid = false) =>
@@ -32,23 +36,25 @@ export function hospitalInteriorPlan() {
   }
   box(0,3.48,0,18.2,.16,24.2,"#a69e89");
   for (const side of [-1,1]) {
-    wall(0,side*12,4);
-    windowBay(0,side*12,-side);
     wall(side*9,0,10,true);
     for (const end of [-1,1]) {
       wall(side*5.5,end*5,7);
-      wall(side*2,end*6.65,10.7,true);
+      if (side===1 && end===1) {
+        wall(2,4.15,5.7,true);
+        wall(2,10.5,3,true);
+        box(2,3,8,.18,.8,2,plaster);
+      } else wall(side*2,end*6.65,10.7,true);
       windowBay(side*9,end*2.65,-side,true);
       box(side*2,1.26,end*1.29,.29,2.52,.14,trim);
       for (const distance of [4,8]) {
         const z = end*distance;
+        if (side===1 && z===8) continue;
         box(side*1.84,1.21,z,.055,2.42,1.51,frames);
         box(side*1.8,1.16,z,.045,2.32,1.31,wood);
         box(side*1.77,1.72,z,.03,.59,.54,iron);
         box(side*1.75,1.72,z,.025,.51,.46,"#24333a");
         box(side*1.72,1.02,z+.49,.14,.07,.08,"#c8a367","metal");
         box(side*1.77,.23,z,.03,.36,1.29,iron);
-        sign(String(505+end*distance+side),side*1.77,1.67,z-1,.46,.23,-side*Math.PI/2);
       }
     }
     box(side*2,2.97,0,.19,.86,2.6,plaster);
@@ -62,14 +68,35 @@ export function hospitalInteriorPlan() {
     box(0,3.31,z,.64,.18,2.09,iron);
     for (const x of [-.16,.16]) box(x,3.2,z,.18,.05,1.92,z===-6 ? "#556258" : "#effde0","light");
   }
+  return { shell: finish(), levels: levels.map(department) };
+}
+
+function department(level: Level) {
+  const builder = plan("St. Mary’s Mercy · " + directory[level].hall);
+  const {box,sign,finish} = builder;
+  const rooms = directory[level];
+  const color = ["#733d30","#345772","#406354","#734b41","#344941"][level-1];
   for (const side of [-1,1]) {
+    for (const z of [-8,-4,4,8]) {
+      if (side===1 && z===8) continue;
+      const number = level*100 + (z+8)/2 + (side===1 ? 2 : 1);
+      sign(String(number),side*1.77,1.67,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,color);
+    }
     for (const x of [-1,1]) box(x,3.16,side*1.6,.025,.48,.025,iron);
     box(0,2.73,side*1.6,2.98,.48,.07,trim);
-    sign(side===1 ? "←  WARD    ·    RECORDS  →" : "←  RECORDS    ·    WARD  →",
-      0,2.73,side*1.64,2.95,.46,side===1 ? 0 : Math.PI);
+    const names = [rooms.ward, rooms.records];
+    if (side<0) names.reverse();
+    sign(("← " + names.join("  ·  ") + " →").toUpperCase(),0,2.73,side*1.64,2.95,.46,side===1 ? 0 : Math.PI,color);
+    sign(level+"   •   "+rooms.hall.toUpperCase(),-1.84,1.75,side*5.72,1.42,.38,Math.PI/2,color);
   }
-  sign("5",0,2.27,-11.73,.7,.76,0,"#813e2f");
+  addStairs(builder,level);
+  const doors = addElevator(builder,level);
+  if (level===5) furnishFifthFloor(builder);
+  else furnishDepartment(builder,level,color);
+  return { ...finish(), doors };
+}
 
+function furnishFifthFloor({box,sign}: ReturnType<typeof plan>) {
   // Iron bedsteads, folded blankets, pillows and drip stands.
   for (const z of [-3,0,3]) {
     box(-7.25,.46,z,2.37,.14,1.14,iron,"solid");
@@ -112,5 +139,4 @@ export function hospitalInteriorPlan() {
   }
   sign("MEDICAL RECORDS",8.87,2,0,2.24,.4,-Math.PI/2);
   for (let i=0;i<14;i++) box(4.6+Math.sin(i*7)*1.3,.006+i*.0005,Math.cos(i*11)*2.5,.21,.005,.3,i%2 ? enamel : "#bfa779");
-  return { ...finish(), ceilingHeight: 3.4 };
 }

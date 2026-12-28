@@ -1,11 +1,18 @@
 // Serializable instructions for the renderer. The actual building plans
 // are generated only by the protected hospital endpoint.
 type Box = [x: number, y: number, z: number, width: number, height: number, depth: number,
-  color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal"];
+  color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal", tilt?: number];
 type Sign = [text: string, x: number, y: number, z: number, width: number, height: number,
   yaw?: number, background?: string, ink?: string];
 export type Plan = { name: string; boxes: Box[]; signs: Sign[]; ceilingHeight?: number; doors?: { x: number; z: number; leaf: Plan }[] };
-export type HospitalPlans = { street: Plan; floor: Plan };
+export type InteriorPlans = { shell: Plan; levels: Plan[] };
+export type HospitalPlans = { street: Plan; floor: InteriorPlans };
+
+// Send the identical tile grid, walls and windows only once.
+export function floorPlan(plans: InteriorPlans, level: number): Plan {
+  const details = plans.levels[level-1];
+  return { ...details, ceilingHeight: 3.4, boxes: [...plans.shell.boxes, ...details.boxes] };
+}
 
 export function plan(name: string) {
   const boxes: Box[] = [], signs: Sign[] = [];

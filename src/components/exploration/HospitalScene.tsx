@@ -2,14 +2,15 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
-import { PerspectiveCamera, TextureLoader } from "three";
+import { PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
-import { advance, look, type MovementControls } from "@/lib/exploration/movement";
+import { look, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
 import type { HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
-import { hospitalArrivals, hospitalRoom, hospitalStreetView, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
+import { advanceHospital, buildHospital, createRide, nearElevator, type Building } from "@/lib/st-marys/building";
+import { elevation, elevatorZ, hospitalArrivals, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
 import { ExteriorOrbit } from "./ExteriorOrbit";
@@ -18,6 +19,8 @@ import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
 
+export type HospitalControls = MovementControls<HospitalRoom> & { ride: (floor: Level) => void };
+
 type Props = {
   view: HospitalView;
   visible: boolean;
@@ -25,7 +28,12 @@ type Props = {
   thirdPerson: boolean;
   avatarId?: number;
   controlsRef: MutableRefObject<ViewControls | null>;
-  walkRef: MutableRefObject<MovementControls<HospitalRoom> | null>;
+  walkRef: MutableRefObject<HospitalControls | null>;
+  level: Level;
+  onLevel: (level: Level) => void;
+  onElevator: () => void;
+  onNearElevator: (near: boolean) => void;
+  onRiding: (riding: boolean) => void;
   onRoomChange: (room: HospitalRoom) => void;
   entering: boolean;
   entryShade: MutableRefObject<HTMLDivElement | null>;
@@ -91,13 +99,17 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
   </>;
 }
 
-function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visible, onRoomChange, onStep, plans }: LoadedProps) {
-  const { camera, gl, scene } = useThree();
-  const [model, setModel] = useState<HospitalModel | null>(null);
+function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visible, onRoomChange, onStep, plans,
+  level, onLevel, onElevator, onNearElevator, onRiding }: LoadedProps) {
+  const { camera, gl } = useThree();
+  const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId);
   const spirit = useRef<ReturnType<typeof createHospitalGhost> | null>(null);
-  const pose = useRef({ ...hospitalArrivals[view === "street" ? "hall" : view] });
-  const walking = useWalking(pose, model?.obstacles, advance, onStep);
+  const eye = useRef(new Vector3());
+  const pose = useRef<WalkPose>({ ...hospitalArrivals.hall, floor: 0 });
+  const riding = useRef<{ shot: ReturnType<typeof createRide>; time: number } | null>(null);
+  const nearby = useRef<boolean | null>(null);
+  const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep);
   const reduced = useRef(false);
 
   // Widen the view even where corridor walls limit the follow distance.
@@ -113,14 +125,14 @@ function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visi
   }, [camera, thirdPerson]);
 
   useLayoutEffect(() => {
-    const floor = structure(plans.floor);
-    setModel(floor);
+    const building = buildHospital(plans.floor);
+    setModel(building);
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let disposed = false;
     const texture = new TextureLoader().load("/ghost-items/hooded-ghost.webp?v=2", art => {
       if (disposed) return;
       spirit.current = createHospitalGhost(art);
-      scene.add(spirit.current.group);
+      building.floors[4].group.add(spirit.current.group);
     });
     return () => {
       disposed = true;
@@ -128,28 +140,48 @@ function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visi
       spirit.current?.dispose();
       spirit.current = null;
       texture.dispose();
-      floor.dispose();
+      building.dispose();
     };
-  }, [scene, plans]);
+  }, [plans]);
 
   useEffect(() => {
     if (!model || !visible) return;
     const canvas = gl.domElement;
-    const gesture = createInteriorGesture(() => null,
-      (dx,dy) => look(pose.current, dx, dy, canvas.clientHeight), () => {});
+    const ray = new Raycaster();
+    const pointer = new Vector2();
+    const gesture = createInteriorGesture((x,y,touch) => {
+      if (!nearElevator(pose.current)) return false;
+      const rect = canvas.getBoundingClientRect();
+      pointer.set(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height);
+      ray.setFromCamera(pointer,camera);
+      const { origin, direction } = ray.ray;
+      if (direction.x<=0) return false;
+      const t = (2-origin.x)/direction.x;
+      const height = origin.y+t*direction.y-(pose.current.floor ?? 0);
+      return t>0 && height>0 && height<3.1 && Math.abs(origin.z+t*direction.z-elevatorZ)<(touch?1.72:1.48);
+    }, (dx,dy) => look(pose.current, dx, dy, canvas.clientHeight), onElevator);
     function down(event: PointerEvent) {
-      if (!gesture.start(event)) return;
+      if (riding.current || !gesture.start(event)) return;
       canvas.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
     function stop() { walking.stop(); gesture.cancel(); }
     walkRef.current = {
       stop,
-      press: walking.press,
+      press(key) { if (!riding.current) walking.press(key); },
       release: walking.release,
-      visit(room) {
+      ride(to) {
+        const from = levelAt(pose.current.floor ?? 0);
+        if (riding.current || !nearElevator(pose.current) || from===to) return;
         stop();
-        pose.current = { ...hospitalArrivals[room] };
+        const shot = createRide(model, camera, from, to);
+        riding.current = { shot, time: reduced.current ? shot.duration : 0 };
+        onRiding(true);
+      },
+      visit(room) {
+        if (riding.current) return;
+        stop();
+        pose.current = { ...hospitalArrivals[room], floor: elevation(levelAt(pose.current.floor ?? 0)) };
         walking.reset();
         player.current?.reset();
         follow.current?.reset();
@@ -172,23 +204,47 @@ function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visi
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [gl, model, walkRef, follow, player, walking, onReady, visible]);
+  }, [gl, camera, model, walkRef, follow, player, walking, onReady, visible, onElevator, onRiding]);
 
   useFrame((_, delta) => {
     if (!model || !visible) return;
     const dt = Math.min(delta, .07);
+    const ride = riding.current;
+    if (ride) {
+      ride.time = Math.min(ride.time+dt, ride.shot.duration);
+      const current = ride.shot.pose(ride.time);
+      model.show(current);
+      if (level!==current) onLevel(current);
+      if (player.current) player.current.group.visible = false;
+      if (ride.time < ride.shot.duration) return;
+      pose.current = ride.shot.exit;
+      riding.current = null;
+      walking.reset();
+      follow.current?.reset();
+      player.current?.reset();
+      if (player.current) player.current.group.visible = true;
+      onRiding(false);
+    }
     const p = pose.current;
     walking.update(dt);
+    const current = levelAt(p.floor ?? 0);
+    model.show(current);
+    if (current!==level) onLevel(current);
+    const near = nearElevator(p);
+    if (near!==nearby.current) { nearby.current = near; onNearElevator(near); }
     const room = hospitalRoom(p);
     if (room !== view) onRoomChange(room);
     if (player.current && follow.current) {
       const opacity = follow.current.place(camera,p,dt,reduced.current);
       player.current.update(p,performance.now()/1000,dt,reduced.current,opacity);
     } else {
-      camera.position.set(p.x,1.51,p.z);
+      camera.position.set(p.x,1.51+(p.floor ?? 0),p.z);
       camera.rotation.set(p.pitch,-p.yaw,0,"YXZ");
     }
-    spirit.current?.update(dt,camera.position,reduced.current);
+    if (current===5) {
+      eye.current.copy(camera.position).y -= elevation(5);
+      spirit.current?.update(dt,eye.current,reduced.current);
+    }
   });
   const haze = night ? "#192627" : "#989782";
   return <>
@@ -196,9 +252,12 @@ function FifthFloor({ night, view, walkRef, onReady, thirdPerson, avatarId, visi
     <fog attach="fog" args={[haze, night ? 4 : 9, night ? 25 : 38]} />
     <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#969684",night ? .85 : 1.65]} />
     <directionalLight position={[3,6,2]} intensity={night ? .45 : 1.1} />
+    <group position-y={elevation(level)}>
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}
     <pointLight position={[-6,2.9,1]} color="#afdeff" intensity={12} distance={7} />
     <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />
+    <pointLight position={[3.4,2.35,elevatorZ]} color="#ffdf9d" intensity={5} distance={4} />
+    </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;
 }
@@ -230,6 +289,6 @@ export default function HospitalScene(props: Props & {
   return <Canvas shadows={street} dpr={[1,1.5]} camera={camera} aria-hidden="true"
     frameloop={!props.visible ? "never" : street ? "demand" : "always"}>
     <RendererLifecycle onUnavailable={props.onUnavailable} />
-    {street ? <Street {...props} plans={plans} /> : <FifthFloor {...props} plans={plans} />}
+    {street ? <Street {...props} plans={plans} /> : <Interior {...props} plans={plans} />}
   </Canvas>;
 }

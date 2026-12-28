@@ -1,9 +1,9 @@
 import { useMemo, type RefObject } from "react";
-import type { Bounds, WalkKey, WalkPose } from "@/lib/exploration/movement";
+import type { WalkKey, WalkPose } from "@/lib/exploration/movement";
 
 // Inputs use the same stride and tap length in every building. Each floor
 // supplies its collision routine, including any stairs or level transitions.
-export function useWalking<P extends WalkPose, O extends Bounds>(
+export function useWalking<P extends WalkPose, O>(
   walker: RefObject<P>, obstacles: O[] | undefined,
   advance: (pose: P, obstacles: O[], keys: Set<WalkKey>, dt: number) => void,
   onStep: () => void,

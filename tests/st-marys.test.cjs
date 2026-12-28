@@ -5,11 +5,15 @@ require("./load-typescript.cjs");
 const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry.ts");
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
+const { floorPlan } = require("../src/lib/st-marys/plan.ts");
+const { advanceHospital, buildHospital, createRide, nearElevator } = require("../src/lib/st-marys/building.ts");
+const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
 const { createStreetTraffic } = require("../src/lib/st-marys/traffic.ts");
 const createHospitalExterior = night => structure(JSON.parse(JSON.stringify(hospitalExteriorPlan())), night);
-const createHospitalInterior = () => structure(JSON.parse(JSON.stringify(hospitalInteriorPlan())));
+const interiorPlans = JSON.parse(JSON.stringify(hospitalInteriorPlan()));
+const createHospitalInterior = () => structure(floorPlan(interiorPlans,5));
 const { hospitalArrivals, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
 const { blocks, walk } = require("../src/lib/exploration/movement.ts");
 const { createFollowCamera } = require("../src/lib/exploration/follow.ts");
@@ -150,6 +154,88 @@ test("walk both ways through the hospital doorways and stop at walls and furnitu
   walk(p,floor.obstacles,0,-p.x);
   walk(p,floor.obstacles,40,0);
   assert.ok(p.z < -11 && p.z > -12);
+});
+
+test("each floor has distinct rooms, clear arrivals and a working elevator", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  const camera = new PerspectiveCamera(48);
+  const follow = createFollowCamera(model.group);
+  assert.equal(model.floors.length,5);
+  for (const level of levels) {
+    const floor = model.floors[level-1];
+    assert.ok(floor.group.name.includes(directory[level].hall));
+    for (const pose of Object.values(hospitalArrivals)) {
+      const p = { ...pose, floor:elevation(level) };
+      assert.ok(!floor.obstacles.some(o => blocks(o,p.x,p.z)));
+      follow.place(camera,p,1/60,true);
+      assert.ok(camera.position.y>p.floor && camera.position.y<p.floor+3.4);
+    }
+    assert.ok(nearElevator(hospitalArrivals.hall));
+    assert.ok(!nearElevator(hospitalArrivals.ward));
+    for (const to of levels) {
+      if (level===to) continue;
+      camera.position.set(0,elevation(level)+1.51,9.4);
+      camera.rotation.set(0,0,0);
+      const ride = createRide(model,camera,level,to);
+      let previous = level;
+      for (let frame=0;frame<=Math.ceil(ride.duration*30);frame++) {
+        const at = ride.pose(Math.min(frame/30,ride.duration));
+        const doors = model.floors[at-1].doors;
+        assert.equal(doors.length,2);
+        const gap = doors[1].position.z-doors[0].position.z;
+        if (Math.abs(camera.position.x-2)<.2) assert.ok(gap>2.85);
+        if (previous!==at) {
+          assert.equal(gap,1);
+          assert.ok(camera.position.x>3);
+        }
+        previous = at;
+      }
+      assert.equal(previous,to);
+      assert.equal(ride.exit.floor,elevation(to));
+      assert.ok(!model.obstacles[to-1].some(o => blocks(o,ride.exit.x,ride.exit.z)));
+      assert.equal(camera.position.y,ride.exit.floor+1.51);
+      assert.ok(model.floors.every(f => f.doors[1].position.z-f.doors[0].position.z===1));
+    }
+  }
+});
+
+test("both stairwells connect all five floors in both directions and stop at the limits", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  const camera = new PerspectiveCamera();
+  const follow = createFollowCamera(model.group);
+  for (const end of [-1,1]) for (const direction of [-1,1]) {
+    const initial = direction===1 ? 1 : 5;
+    const p = {x:-direction,z:10*end,floor:elevation(initial),pitch:0,yaw:0};
+    const keys = new Set(["w"]);
+    function move(dx,dz,steps) {
+      p.yaw = Math.atan2(dx,-dz);
+      for (let i=0;i<steps;i++) {
+        const before = p.floor;
+        advanceHospital(p,model.obstacles,keys,.05);
+        assert.ok(Math.abs(before-p.floor)<.065);
+        if (i%8===0) {
+          follow.place(camera,p,.05,true);
+          assert.ok(camera.position.toArray().every(Number.isFinite));
+        }
+      }
+    }
+    for (let n=1;n<=4;n++) {
+      move(0,end,70);
+      assert.ok(Math.abs(p.z)>15.5);
+      assert.ok(Math.abs(p.floor-(elevation(initial)+(n-.5)*direction*3.6))<.001);
+      move(direction,0,23);
+      move(0,-end,70);
+      assert.equal(levelAt(p.floor),initial+n*direction);
+      assert.ok(Math.abs(p.z)<11);
+      assert.equal(p.onSteps,false);
+      move(-direction,0,23);
+    }
+    move(0,end,70);
+    assert.ok(Math.abs(p.z)<12);
+    assert.equal(p.floor,elevation(initial+direction*4));
+  }
 });
 
 test("a V2 player and chase camera stay on the fifth floor even at the house stair coordinates", t => {

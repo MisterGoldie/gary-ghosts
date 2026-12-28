@@ -98,7 +98,7 @@ export function hospitalExteriorPlan() {
   box(0, 1.78, 1.24, 2.8, 2.9, .14, iron);
   box(0, 3.84, 4, 5.6, .32, 6, "#6a6559");
   box(0, 3.65, 4, 1.5, .08, .46, "#fff0ce", "light");
-  sign("5   •   RECORDS", 0, 3.44, 1.23, 2.05, .37);
+  sign("1   •   LOBBY", 0, 3.44, 1.23, 2.05, .37);
   for (const s of [-1,1]) {
     box(s*2.74, 2, 4, .12, 3.4, 6, "#64776e");
     box(s*2.63, 1.23, 4, .12, .1, 6, timber);

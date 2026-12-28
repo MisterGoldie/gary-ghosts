@@ -27,9 +27,11 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
-    color: string, kind: Plan["boxes"][number][7] = "detail") {
+    color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0) {
     const batch = kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
-    batch.push({ matrix: new Matrix4().makeScale(w, h, d).setPosition(x, y, z), color: new Color(color) });
+    const matrix = new Matrix4().makeScale(w,h,d);
+    if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
+    batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color) });
     if (kind === "solid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
   }
 
@@ -60,9 +62,9 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     cleanup.push(() => { map.dispose(); plate.material.dispose(); plate.geometry.dispose(); });
   }
 
-  for (const [x,y,z,w,h,d,color,kind] of plan.boxes) {
+  for (const [x,y,z,w,h,d,color,kind,tilt] of plan.boxes) {
     if (kind === "window") box(x,y,z,w,h,d,night ? "#efc487" : color,night ? "light" : "detail");
-    else box(x,y,z,w,h,d,color,kind);
+    else box(x,y,z,w,h,d,color,kind,tilt);
   }
   for (const args of plan.signs) sign(...args);
 

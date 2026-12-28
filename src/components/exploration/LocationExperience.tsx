@@ -13,8 +13,9 @@ import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
 import { houseChapters, type HouseSceneProps } from "@/lib/ammons-house";
 import { hospitalMode, locationAccess, isSessionForWallet, type LocationAccess } from "@/lib/exploration/access";
-import { hospitalChapters, hospitalViews, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
-import { walkKey, type MovementControls } from "@/lib/exploration/movement";
+import { directory, hospitalChapters, levels, viewsOn, type Level, type HospitalView } from "@/lib/st-marys/layout";
+import { walkKey } from "@/lib/exploration/movement";
+import type { HospitalControls } from "./HospitalScene";
 import type { ViewControls } from "@/lib/exploration/view";
 import { rooms, type Room, type WalkControls } from "@/lib/ammons-interior";
 import { createAmbience } from "@/lib/exploration/ambience";
@@ -54,7 +55,16 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const hospital = story.id === "st-marys-mercy-hospital";
   const permission = hospital ? "canAccessHospital" : "canAccessHouse";
   const [hospitalView, setHospitalView] = useState<HospitalView>("street");
-  const hospitalWalk = useRef<MovementControls<HospitalRoom> | null>(null);
+  const hospitalWalk = useRef<HospitalControls | null>(null);
+  const [level, setLevel] = useState<Level>(1);
+  const [nearElevator, setNearElevator] = useState(false);
+  const [riding, setRiding] = useState(false);
+  const hospitalViews = viewsOn(level);
+  const elevator = useRef<HTMLDialogElement>(null);
+  const callElevator = useCallback(() => {
+    hospitalWalk.current?.stop();
+    elevator.current?.showModal();
+  }, []);
   const hydrated = useHydrated();
   const { address, isConnected } = useConnection();
   const { mutateAsync: signMessageAsync } = useSignMessage();
@@ -354,6 +364,9 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   function startScene() {
     if (!canAccess) return;
     setHospitalView("street");
+    setLevel(1);
+    setRiding(false);
+    setNearElevator(false);
     setPassage(null);
     setNoteText(null);
     setInside(false);
@@ -395,6 +408,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
 
   function visitHospital(destination: HospitalView) {
     const entering = destination !== "street";
+    if (!entering) { setLevel(1); setNearElevator(false); }
     if (entering !== inside) setReady(false);
     hospitalWalk.current?.stop();
     if (destination !== "street") hospitalWalk.current?.visit(destination);
@@ -456,7 +470,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <h2 id="tour-3d-heading" className="font-display text-4xl sm:text-5xl">{title}</h2>
         </div>
         <p className="max-w-md text-sm leading-relaxed text-muted">{hospital
-          ? "Explore the hospital from Tyler Street, then walk the fifth floor from the patient ward to the records room."
+          ? "Enter the lobby from Tyler Street. Take the elevator or follow the stairs at either end of the hall to the fifth-floor ward."
           : "Explore the house from the street, then step inside and follow the stairs down to the basement."}</p>
       </header>
 
@@ -475,7 +489,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           if (key) movement.current?.release(key);
         }}
         onKeyDown={event => {
-          if (!ready || event.ctrlKey || event.altKey || event.metaKey) return;
+          if (!ready || riding || event.ctrlKey || event.altKey || event.metaKey) return;
           if (hospital && inside && event.key === "Escape") { event.preventDefault(); visitHospital("street"); return; }
           if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
@@ -510,7 +524,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
               <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
                 entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} onStep={onStep}
-                view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView} />
+                view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
+                level={level} onLevel={setLevel} onElevator={callElevator} onNearElevator={setNearElevator} onRiding={setRiding} />
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
@@ -594,13 +609,16 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         {sceneActive && !passage && (
           <>
             {!ready && <p className="tour-loading" role="status">{inside ? "Stepping inside…" : hospital ? "Opening Tyler Street…" : "Opening Carolina Street…"}</p>}
-            <div className="tour-scene-label" role="status">{hospital ? hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{night ? "After dark" : "Daylight"}</span></div>
+            <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
+            {hospital && inside && nearElevator && !riding && (
+              <button type="button" className="tour-door" aria-haspopup="dialog" disabled={!ready} onClick={callElevator}>Elevator</button>
+            )}
             {!hospital && inside && room === "living" && (
               <button type="button" className="tour-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
                 {seated ? "Stand up" : "Sit on couch"}
               </button>
             )}
-            {seated ? null : inside ? (
+            {seated || riding ? null : inside ? (
               <div className="tour-walk" role="group" aria-label="Walk through the building">
                 {(["w", "s"] as const).map(key => (
                   <button key={key} type="button" disabled={!ready} aria-label={key === "w" ? "Walk forward" : "Walk backward"}
@@ -645,10 +663,27 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         <div className="tour-rooms" role="group" aria-label="Hospital locations">
           {(Object.keys(hospitalViews) as HospitalView[]).map(destination => (
             <button key={destination} type="button" aria-pressed={hospitalView === destination}
-              disabled={!ready} onClick={() => visitHospital(destination)}>{hospitalViews[destination]}</button>
+              disabled={!ready || riding} onClick={() => visitHospital(destination)}>{hospitalViews[destination]}</button>
           ))}
         </div>
       )}
+      {sceneActive && hospital && inside && (
+        <dialog ref={elevator} className="hospital-elevator" aria-labelledby="elevator-title"
+          onClose={() => viewerRef.current?.focus({ preventScroll: true })}>
+          <header>
+            <h3 id="elevator-title">Elevator</h3>
+            <button type="button" aria-label="Close elevator" onClick={() => elevator.current?.close()}>×</button>
+          </header>
+          {levels.map(number => (
+            <button key={number} type="button" disabled={number===level} aria-current={number===level ? "location" : undefined}
+              onClick={() => { elevator.current?.close(); hospitalWalk.current?.ride(number); }}>
+              <b>{number}</b> {directory[number].hall}
+              {number===level && <small>Here</small>}
+            </button>
+          ))}
+        </dialog>
+      )}
+
       {sceneActive && !hospital && inside && (
         <div className="tour-rooms" role="group" aria-label="Go to a room">
           {(["porch", "living", "kitchen", "basement"] as const).map(destination => (
@@ -669,14 +704,14 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           </div>
           {inside && (
             <button type="button" className="tour-tool" aria-pressed={thirdPerson && !seated}
-              disabled={!ready || seated} onClick={() => {
+              disabled={!ready || seated || riding} onClick={() => {
                 setThirdPerson(value => !value);
                 viewerRef.current?.focus({ preventScroll: true });
               }}>Third person</button>
           )}
           {inside && thirdPerson && hasV2 && !seated && (
             tokens.length ? (
-              <select aria-label="Play as your V2 ghost" className="tour-tool bg-panel" value={avatarId}
+              <select aria-label="Play as your V2 ghost" disabled={riding} className="tour-tool bg-panel" value={avatarId}
                 style={{ backgroundColor: "var(--color-panel)" }}
                 onChange={event => {
                   if (connectedWallet) setChoice({ wallet: connectedWallet, id: Number(event.target.value) });
@@ -702,6 +737,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
+        {sceneActive && inside && hospital && `Select ${hospitalViews.hall} to return to the elevator. Tap the doors or select Elevator to change floors. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>

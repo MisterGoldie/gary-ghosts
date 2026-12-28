@@ -787,6 +787,41 @@ html[data-wallet-transition]::view-transition-new(root) {
   .tour-walk button + button { border-top: 1px solid #f4e3c24d; }
   .tour-walk button:focus-visible { outline-offset: -4px; }
   .tour-walk button:active { background: #f4e3c2; color: #31251f; }
+  .hospital-elevator {
+    margin: auto;
+    width: min(21rem, 92vw);
+    max-height: 90svh;
+    overflow-y: auto;
+    border: 1px solid #b49b6d;
+    border-radius: .85rem;
+    padding: .65rem 1.15rem 1rem;
+    background: linear-gradient(120deg, #32413c, #151e1c);
+    color: #fff3d5;
+    box-shadow: 0 1rem 4rem #0008;
+  }
+  .hospital-elevator::backdrop { background: #090a09ab; }
+  .hospital-elevator header, .hospital-elevator > button {
+    display: flex;
+    align-items: center;
+    min-height: 3.25rem;
+    gap: .85rem;
+  }
+  .hospital-elevator header { justify-content: space-between; font-size: 1.35rem; }
+  .hospital-elevator header button { width: 44px; height: 44px; font: 1.6rem sans-serif; }
+  .hospital-elevator > button { width: 100%; text-align: left; border-top: 1px solid #e4d5a335; }
+  .hospital-elevator button:enabled { cursor: pointer; }
+  .hospital-elevator b {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    border: 1px solid #d6bc8a;
+    background: #131514;
+    font: 600 1rem Georgia, serif;
+  }
+  .hospital-elevator button:is(:hover, :focus-visible, :disabled) b { background: #f4d397; color: #342419; }
+  .hospital-elevator small { margin-left: auto; color: #f4d397; }
   .tour-rooms {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

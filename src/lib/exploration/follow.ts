@@ -17,7 +17,10 @@ export function createFollowCamera(room: Object3D) {
       box.getSize(size);
       if (Math.max(size.x, size.y, size.z) < 0.26) continue;
       if (mesh.parent === room) fixed.push(box.expandByScalar(0.09));
-      else moving.push({ parent: mesh.parent, local: box, world: new Box3() });
+      else if (!mesh.parent.matrixAutoUpdate && mesh.parent.parent === room) {
+        // Static storeys have a fixed offset. Avoid transforming every tile each frame.
+        fixed.push(box.applyMatrix4(mesh.parent.matrix).expandByScalar(0.09));
+      } else moving.push({ parent: mesh.parent, local: box, world: new Box3() });
     }
   });
 
@@ -43,8 +46,8 @@ export function createFollowCamera(room: Object3D) {
     reset() { distance = 0; lift = 0; },
     place(camera: Camera, pose: WalkPose, dt: number, snap: boolean) {
       for (const { parent, local, world } of moving) {
-        parent.updateMatrix();
-        world.copy(local).applyMatrix4(parent.matrix).expandByScalar(0.09);
+        parent.updateWorldMatrix(true, false);
+        world.copy(local).applyMatrix4(parent.matrixWorld).expandByScalar(0.09);
       }
       const floor = pose.floor ?? 0;
       const pitch = pose.pitch;
