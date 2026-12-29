@@ -84,8 +84,10 @@ function sessionRoute(auth) {
 test("model downloads require the signed wallet to still own the requested V2 token", async () => {
   let session = null, owner = address, calls = 0, exports = 0;
   const config = require("../src/lib/config.ts");
-  const { GET } = loadRoute("src/app/api/v2-ghosts/model/route.ts", {
-    "@/lib/api-protection":require("../src/lib/api-protection.ts"),
+  const protection = require("../src/lib/api-protection.ts");
+  const { GET, HEAD, POST } = loadRoute("src/app/api/v2-ghosts/model/route.ts", {
+    fflate:require("fflate"),
+    "@/lib/api-protection":{...protection,checkApiRateLimit:protection.createApiRateLimiter()},
     "@/lib/config":config,
     "@/lib/og-gallery":require("../src/lib/og-gallery.ts"),
     "@/lib/og-gallery-server":{ogReadClient:{async readContract(options) {
@@ -109,11 +111,25 @@ test("model downloads require the signed wallet to still own the requested V2 to
     req.cookies = {get:()=>({value:"session"})};
     return GET(req);
   }
+  const origin = "https://garyghosts.xyz";
+  function mobile(method,wallet=address,from=origin,walletHeader) {
+    const req = new Request(origin+"/api/v2-ghosts/model?tokenId=750",{
+      method,headers:method==="POST" ? {origin:from} : {"X-Wallet-Address":wallet},
+      body:method==="POST" ? new URLSearchParams({address:wallet}) : undefined,
+    });
+    if (walletHeader) req.headers.set("X-Wallet-Address",walletHeader);
+    req.cookies = {get:()=>({value:"session"})};
+    return method==="POST" ? POST(req) : HEAD(req);
+  }
   for (const id of ["0","751","-1","2.3","001","foo"]) assert.equal((await request(id)).status,400);
   assert.equal((await request()).status,401);
+  assert.equal((await mobile("POST")).status,401);
   session={address};
   const other="0x2222222222222222222222222222222222222222";
   assert.equal((await request("750",other)).status,401);
+  assert.equal((await mobile("POST",other)).status,401);
+  assert.equal((await mobile("POST",address,origin,other)).status,401);
+  assert.equal((await mobile("POST",address,"https://example.org")).status,400);
   assert.equal(calls,0);
   const result = await request();
   assert.equal(result.status,200);
@@ -121,12 +137,25 @@ test("model downloads require the signed wallet to still own the requested V2 to
   assert.match(result.headers.get("Content-Disposition"),/750\.glb/);
   assert.match(result.headers.get("Cache-Control"),/private, no-store/);
   assert.equal((await result.arrayBuffer()).byteLength,131073);
+  const check = await mobile("HEAD");
+  assert.equal(check.status,200);
+  assert.equal(check.body,null);
+  assert.equal(exports,1);
+  const archive = await mobile("POST");
+  assert.equal(archive.status,200);
+  assert.equal(archive.headers.get("Content-Type"),"application/zip");
+  assert.equal(archive.headers.get("Content-Disposition"),'attachment; filename="Gary-Ghosts-V2-750.zip"');
+  assert.match(archive.headers.get("Cache-Control"),/private, no-store/);
+  const files = require("fflate").unzipSync(new Uint8Array(await archive.arrayBuffer()));
+  assert.deepEqual(Object.keys(files),["Gary-Ghosts-V2-750.glb"]);
+  assert.deepEqual(Buffer.from(files["Gary-Ghosts-V2-750.glb"]),Buffer.alloc(131073,123));
   owner = other;
+  assert.equal((await mobile("POST")).status,403);
   assert.equal((await request()).status,403);
   owner = null;
   assert.equal((await request()).status,503);
-  assert.equal(exports,1);
-  assert.equal(calls,3);
+  assert.equal(exports,2);
+  assert.equal(calls,6);
 });
 
 test("the house sign-in message passes SIWE validation, expires after five minutes and works only once", async () => {
