@@ -256,6 +256,79 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
   assert.deepEqual(visited,[109,202,301,409,501,509]);
 });
 
+test("only selected room doors creep open, yield to the walker, and stay quiet with reduced motion", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  for (const level of levels) for (const room of model.floors[level-1].rooms) {
+    const p = {x:0,z:room.z,floor:elevation(level),yaw:0,pitch:0};
+    const tick = (seconds,reduced=false) => {
+      for (let i=0;i<seconds*20;i++) updateRoomDoors(model,p,.05,reduced,()=>0);
+    };
+    tick(25,true);
+    tick(5);
+    assert.equal(room.progress,0);
+    tick(2);
+    if (![202,409,501].includes(room.number)) {
+      tick(30);
+      assert.equal(room.progress,0);
+      continue;
+    }
+    assert.ok(room.progress>0 && room.progress<1);
+    assert.ok(blocks(room.barrier,room.side*2,p.z));
+    p.x=room.side*1.35;
+    tick(.7);
+    assert.equal(room.progress,1);
+    p.x=room.side*3;
+    tick(30);
+    assert.equal(room.progress,1);
+    p.x=0;
+    p.z=0;
+    tick(1);
+    assert.equal(room.progress,0);
+    p.z=room.z;
+    tick(25);
+    assert.equal(room.progress,0);
+  }
+});
+
+test("drawers move with their collision bounds, wait for clearance and stay open until the visitor leaves", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  const seen = [];
+  for (const level of levels) for (const room of model.floors[level-1].rooms) {
+    const drawer = room.drawer;
+    if (!drawer) continue;
+    seen.push(room.number);
+    const {x,z,dx,dz,barrier,group} = drawer;
+    const p = {x:x+.5*dx,z:z+.5*dz,floor:elevation(level),yaw:0,pitch:0};
+    const tick = (seconds,reduced=false) => {
+      for (let i=0;i<seconds*20;i++) updateRoomDoors(model,p,.05,reduced,()=>.5);
+    };
+    openRoom(room);
+    tick(30,true);
+    tick(9);
+    assert.equal(drawer.progress,0);
+    tick(7);
+    assert.ok(drawer.progress>0 && drawer.progress<1);
+    assert.ok(!blocks(barrier,p.x,p.z));
+    p.x=room.side*4;
+    p.z=room.z;
+    tick(3);
+    assert.equal(drawer.progress,1);
+    assert.ok(blocks(barrier,x+.5*dx,z+.5*dz));
+    assert.ok(Math.abs(group.position.distanceTo(new Vector3(x,0,z))-.44)<1e-6);
+    tick(60);
+    assert.equal(drawer.progress,1);
+    p.x=0;
+    tick(2);
+    assert.equal(drawer.progress,1);
+    tick(6);
+    assert.equal(drawer.progress,0);
+    assert.ok(!blocks(barrier,x+.5*dx,z+.5*dz));
+  }
+  assert.deepEqual(seen,[109,301,409,501]);
+});
+
 test("both stairwells connect all five floors in both directions and stop at the limits", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());

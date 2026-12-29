@@ -2,7 +2,7 @@ import { Group, MathUtils, Vector3, type Camera } from "three";
 import { advance, blocks, type Bounds, type WalkKey, type WalkPose } from "../exploration/movement";
 import { elevation, elevatorZ, levelAt, levels, stairs, storey, type Level } from "./layout";
 import { floorPlan, type InteriorPlans } from "./plan";
-import { structure, type SideDoor } from "./structure";
+import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
 
 export function buildHospital(plans: InteriorPlans) {
   const group = new Group();
@@ -44,19 +44,65 @@ export function nearbyDoor(model: Building, p: WalkPose) {
 
 export function openRoom(room: SideDoor) {
   room.opening = true;
+  room.creep = 0;
+  room.hold = 0;
 }
 
-export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduced: boolean) {
+function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, reduced: boolean, random: () => number) {
+  if (!drawer.travel) {
+    if (!inside || reduced) return;
+    drawer.wait ||= 4+random()*13;
+    drawer.wait -= dt;
+    if (drawer.wait>0) return;
+    drawer.travel = .32+random()*.24;
+    drawer.duration = 1.4+random()*2.2;
+    drawer.hold = 2+random()*4;
+  }
+  if (!inside) drawer.hold = Math.max(0,drawer.hold-dt);
+  const opening = inside || drawer.hold>0;
+  const next = reduced ? (inside ? 1 : 0) :
+    MathUtils.clamp(drawer.progress+(opening?1:-1)*dt/drawer.duration,0,1);
+  if (next===drawer.progress && next===1) return;
+  const travelAt = (t: number) => drawer.travel*MathUtils.smootherstep(t,0,1);
+  const distance = travelAt(next);
+  const change = distance-travelAt(drawer.progress);
+  // Test the next leading edge before sliding it into the player's space.
+  if (inside && change>0 && blocks(drawer.barrier,p.x-drawer.dx*change,p.z-drawer.dz*change)) return;
+  drawer.progress = next;
+  placeDrawer(drawer,distance);
+  if (next===0) {
+    drawer.travel = 0;
+    drawer.wait = 18+random()*34;
+  }
+}
+
+export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduced: boolean, random = Math.random) {
   const level = levelAt(p.floor ?? 0);
+  const inside = roomAt(model,p);
   for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
     const { z, side, hinge, barrier } = room;
     const distance = Math.abs(p.z-z);
+    const here = level===i+1;
+    if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random);
+    // Count down in the corridor only. The chapel and service doors stay quiet.
+    if (here && !reduced && !room.opening && room.progress===0 && Math.abs(p.x)<2 && distance<8 &&
+        (room.number===202 || room.number===409 || room.number===501)) {
+      room.wait ||= 6+random()*16;
+      room.wait -= dt;
+      if (room.wait<=0) {
+        room.creep = 2.1+random()*2.4;
+        room.hold = room.creep+7+random()*9;
+        room.wait = 45+random()*60;
+        room.opening = true;
+      }
+    }
+    room.hold = here ? Math.max(0,room.hold-dt) : 0;
     // Allow a continuous walk through the door, including on touch devices.
-    if (level===i+1 && distance<.61 && p.x*side>1.22 && p.x*side<2) openRoom(room);
-    if (level!==i+1 || distance>3.7) room.opening = false;
+    if (here && distance<.61 && p.x*side>1.22 && p.x*side<2) openRoom(room);
+    if (!here || (distance>3.7 && !room.hold)) room.opening = false;
     const target = room.opening ? 1 : 0;
     if (room.progress===target) continue;
-    room.progress = reduced ? target : MathUtils.clamp(room.progress+(room.opening?1:-1)*dt/.68,0,1);
+    room.progress = reduced ? target : MathUtils.clamp(room.progress+(room.opening?1:-1)*dt/(room.creep || .68),0,1);
     const angle = MathUtils.smootherstep(room.progress,0,1)*Math.PI/2;
     hinge.rotation.y = side*angle;
     // Keep the swinging panel solid as it folds against the inside jamb.

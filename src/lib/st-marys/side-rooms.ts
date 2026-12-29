@@ -43,7 +43,47 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   for (const y of [1.62,2.31]) part(8.72,y,0,.063,.052,2.53,dark);
   part(8.72,.93,0,.37,.11,2.83,cream);
 
+  let drawer: RoomPlan["drawer"];
   function counter(x: number,dz: number,w: number) {
+    // The bedside drawer opens toward the foot of the bed. The others face the aisle.
+    if (number!==202) {
+      const bedside = number===501;
+      const dx = bedside ? -side : 0, forward = bedside ? 0 : -Math.sign(dz);
+      const width = .94;
+      const center = bedside ? x : x-w/2+.54;
+      const tray = plan("Drawer");
+      // Use the front edge as the origin, with positive local Z pointing out.
+      function frame(u: number,y: number,v: number,a: number,h: number,b: number,color: string) {
+        box(side*center+forward*u+dx*(.465+v),y,z+dz-dx*u+forward*(.465+v),
+          bedside?b:a,h,bedside?a:b,color);
+      }
+      part(x,.29,dz,w,.58,.93,steel,"solid");
+      part(x,.94,dz,w+.11,.08,1.04,cream);
+      if (!bedside) {
+        const remaining = w-1.08;
+        part(x+.54,.74,dz,remaining,.32,.93,steel);
+        for (const s of [-1,1]) {
+          part(x+.54+s*remaining*.25,.5,dz,remaining*.46,.68,.95,accent);
+          part(x+.54+s*remaining*.25,.71,dz,remaining*.16,.038,1.04,steel,"metal");
+        }
+      }
+      frame(0,.74,-.86,1,.32,.12,dark);
+      for (const s of [-1,1]) frame(s*.505,.74,-.46,.05,.32,.92,steel);
+      frame(0,.31,.012,width,.44,.038,accent);
+      frame(0,.45,.05,.31,.04,.06,steel);
+      tray.box(0,.74,.012,width,.278,.055,accent);
+      tray.box(0,.61,-.35,.9,.035,.71,oak);
+      tray.box(0,.715,-.69,.9,.19,.036,oak);
+      for (const s of [-1,1]) {
+        tray.box(s*.435,.71,-.35,.038,.19,.69,oak);
+        tray.box(s*.15,.75,.072,.038,.04,.074,steel);
+      }
+      tray.box(0,.75,.112,.35,.043,.038,steel);
+      tray.box(-.085,.647,-.235,.5,.038,.35,"#ae8860");
+      tray.box(-.05,.67,-.215,.44,.013,.29,cream);
+      drawer = { x: side*center+dx*.465, z: z+dz+forward*.465, dx, dz:forward, width, tray:tray.finish() };
+      return;
+    }
     part(x,.45,dz,w,.9,.93,steel,"solid");
     part(x,.94,dz,w+.11,.08,1.04,cream);
     for (const s of [-1,1]) {
@@ -133,5 +173,5 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
       part(7.56,1.49,dz,.046,.095,.046,"#ffd075","light");
     }
   }
-  return {number,name,side,z,leaf:door.finish()};
+  return {number,name,side,z,leaf:door.finish(),drawer};
 }

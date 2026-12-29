@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
-import type { Plan, RoomPlan } from "./plan";
+import type { DrawerPlan, Plan, RoomPlan } from "./plan";
 import type { Bounds } from "../exploration/movement";
 
 // Batch by shape and finish. Only solid walls and furniture block a walker.
@@ -94,7 +94,18 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     doors.push(door.group);
     cleanup.push(door.dispose);
   }
-  const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf }) => {
+  function addDrawer({tray, ...info}: DrawerPlan): Drawer {
+    const panel = assemble(tray,night,weather);
+    panel.group.rotation.y = Math.atan2(info.dx,info.dz);
+    group.add(panel.group);
+    cleanup.push(panel.dispose);
+    const barrier = { left:0, right:0, back:0, front:0 };
+    obstacles.push(barrier);
+    const drawer = { ...info, group:panel.group, barrier, progress:0, wait:0, hold:0, duration:0, travel:0 };
+    placeDrawer(drawer,0);
+    return drawer;
+  }
+  const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf, drawer }) => {
     const panel = assemble(leaf, night, weather);
     const hinge = panel.group;
     hinge.position.set(side*2,0,z-.83);
@@ -102,15 +113,35 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     cleanup.push(panel.dispose);
     const barrier = { left: side*2-.06, right: side*2+.06, back:z-.83, front:z+.83 };
     obstacles.push(barrier);
-    return { number, name, side, z, hinge, barrier, progress:0, opening:false };
+    return { number, name, side, z, hinge, barrier, progress:0, opening:false,
+      wait:0, creep:0, hold:0, drawer:drawer && addDrawer(drawer) };
   });
   return { group, doors, rooms, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;
-export type SideDoor = Omit<RoomPlan,"leaf"> & {
+export type Drawer = Omit<DrawerPlan,"tray"> & {
+  group: Group; barrier: Bounds; progress: number;
+  wait: number; hold: number; duration: number; travel: number;
+};
+
+export function placeDrawer(drawer: Drawer, distance: number) {
+  const { x,z,dx,dz,width,group,barrier } = drawer;
+  group.position.set(x+dx*distance,0,z+dz*distance);
+  const reach = distance+.13;
+  barrier.left = x+(dx ? Math.min(0,dx*reach) : -width/2);
+  barrier.right = x+(dx ? Math.max(0,dx*reach) : width/2);
+  barrier.back = z+(dz ? Math.min(0,dz*reach) : -width/2);
+  barrier.front = z+(dz ? Math.max(0,dz*reach) : width/2);
+}
+
+export type SideDoor = Omit<RoomPlan,"leaf" | "drawer"> & {
   hinge: Group;
   barrier: Bounds;
   progress: number;
   opening: boolean;
+  wait: number;
+  creep: number;
+  hold: number;
+  drawer?: Drawer;
 };
