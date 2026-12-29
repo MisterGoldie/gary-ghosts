@@ -52,32 +52,37 @@ type LoadedProps = Props & { plans: HospitalPlans };
 
 function Street({ night, visible, controlsRef, onReady, plans, entering, entryShade, onDoorOpen, onEnter }: LoadedProps) {
   const [model, setModel] = useState<HospitalModel | null>(null);
-  const traffic = useRef<ReturnType<typeof createStreetTraffic> | null>(null);
+  const [traffic, setTraffic] = useState<ReturnType<typeof createStreetTraffic> | null>(null);
   const invalidate = useThree(state => state.invalidate);
   useLayoutEffect(() => {
     const building = structure(plans.street, night);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const cars = createStreetTraffic(night);
-    building.group.add(cars.group);
     setModel(building);
+    return () => building.dispose();
+  }, [plans, night]);
+  // Keep traffic independent of the exterior, which rebuilds its windows at night.
+  useLayoutEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const cars = createStreetTraffic();
+    setTraffic(cars);
     function syncMotion() {
       cars.group.visible = !reduced.matches;
-      traffic.current = reduced.matches ? null : cars;
       invalidate();
     }
     syncMotion();
     reduced.addEventListener("change", syncMotion);
     return () => {
       reduced.removeEventListener("change", syncMotion);
-      traffic.current = null;
       cars.dispose();
-      building.dispose();
     };
-  }, [plans, night, invalidate]);
+  }, [invalidate]);
+  useLayoutEffect(() => {
+    traffic?.setNight(night);
+    invalidate();
+  }, [traffic, night, invalidate]);
   useEffect(() => { if (visible) invalidate(); }, [visible, invalidate]);
   useFrame((_, delta) => {
-    if (!visible || !traffic.current) return;
-    traffic.current.update(Math.min(delta,.1));
+    if (!visible || !traffic?.group.visible) return;
+    traffic.update(Math.min(delta,.1));
     invalidate();
   });
   useEffect(() => { if (model && !entering) onReady(); }, [model, entering, onReady]);
@@ -93,6 +98,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
     {night && <pointLight position={[0,3,10]} color="#ffc471" intensity={36} distance={12} />}
     {entering && <pointLight position={[0,3.35,4]} color="#fff0cd" intensity={16} distance={7} />}
     {model && <primitive object={model.group} dispose={null} />}
+    {traffic && <primitive object={traffic.group} dispose={null} />}
     {entering && model ? (
       <DoorwayShot doors={model.doors} createEntry={createHospitalEntry} visible={visible}
         entryShade={entryShade} onDoorOpen={onDoorOpen} onComplete={onEnter} />

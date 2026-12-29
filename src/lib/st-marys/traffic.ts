@@ -94,23 +94,27 @@ function pavement(night: boolean) {
   return map;
 }
 
-export function createStreetTraffic(night: boolean) {
-  const group = new Group();
-  group.name = "Tyler Street traffic";
-  const paint = new MeshStandardMaterial({vertexColors:true, roughness:.54});
-  const lenses = new MeshBasicMaterial({vertexColors:true});
-  const pool = pavement(night);
-  const shadow = new MeshBasicMaterial({map:pool,transparent:true,depthWrite:false});
-  const footprint = new PlaneGeometry(14,6).rotateX(-Math.PI/2).translate(3,.024,0);
-  const tires = wheel();
+function lighting(night: boolean) {
   const lamps = parts();
   for (const side of [-1,1]) {
     lamps.box(2.205,.757,side*.66,.042,.163,.37,night?"#fff3c6":"#bfc6bf");
     lamps.box(-2.205,.765,side*.663,.042,.173,.36,night?"#ff3925":"#a42821");
   }
-  const lights = lamps.finish();
+  return { lights: lamps.finish(), pool: pavement(night) };
+}
+
+export function createStreetTraffic(night = false) {
+  const group = new Group();
+  group.name = "Tyler Street traffic";
+  const paint = new MeshStandardMaterial({vertexColors:true, roughness:.54});
+  const lenses = new MeshBasicMaterial({vertexColors:true});
+  const day = lighting(false), dusk = lighting(true);
+  const initial = night ? dusk : day;
+  const shadow = new MeshBasicMaterial({map:initial.pool,transparent:true,depthWrite:false});
+  const footprint = new PlaneGeometry(14,6).rotateX(-Math.PI/2).translate(3,.024,0);
+  const tires = wheel();
   const fleet = ["#983e30","#c7bba2","#395664","#527062","#b28a54"].map((color,i) => body(color,i%2===1));
-  const vehicles: { car: Group; wheels: InstancedMesh; speed: number }[] = [];
+  const vehicles: { car: Group; wheels: InstancedMesh; lamps: Mesh; speed: number }[] = [];
   // Same speed within each lane preserves the uneven gaps without overtaking.
   for (const direction of [1,-1]) {
     const starts = direction>0 ? [-217,-92,-9,114,179] : [-195,-125,21,107,218];
@@ -119,12 +123,18 @@ export function createStreetTraffic(night: boolean) {
       const shell = new Mesh(fleet[direction>0 ? i : (i+3)%fleet.length],paint);
       shell.castShadow = true;
       const wheels = new InstancedMesh(tires,paint,4);
-      car.add(shell, wheels, new Mesh(lights,lenses), new Mesh(footprint,shadow));
+      const lamps = new Mesh(initial.lights,lenses);
+      car.add(shell, wheels, lamps, new Mesh(footprint,shadow));
       car.rotation.y = direction>0 ? 0 : Math.PI;
       car.position.set(x,roadHeight,20+direction*2.25);
       group.add(car);
-      vehicles.push({car,wheels,speed:direction>0 ? 10.4 : -8.8});
+      vehicles.push({car,wheels,lamps,speed:direction>0 ? 10.4 : -8.8});
     });
+  }
+  function setNight(enabled: boolean) {
+    const mode = enabled ? dusk : day;
+    shadow.map = mode.pool;
+    for (const {lamps} of vehicles) lamps.geometry = mode.lights;
   }
   const spin = new Matrix4();
   let elapsed = 0;
@@ -141,9 +151,9 @@ export function createStreetTraffic(night: boolean) {
     }
   }
   update(0);
-  return { group, update, dispose() {
+  return { group, update, setNight, dispose() {
     for (const {wheels} of vehicles) wheels.dispose();
-    for (const resource of [...fleet,tires,lights,footprint,paint,lenses,shadow,pool]) resource.dispose();
+    for (const resource of [...fleet,tires,footprint,paint,lenses,shadow,day.lights,day.pool,dusk.lights,dusk.pool]) resource.dispose();
     group.clear();
   }};
 }

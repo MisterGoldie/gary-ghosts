@@ -61,6 +61,36 @@ test("Tyler Street cars pass in opposing lanes and recycle beyond the building",
   }
 });
 
+test("switching day and night relights the same cars without interrupting travel or wheel rotation", t => {
+  const traffic = createStreetTraffic(true);
+  const uninterrupted = createStreetTraffic(true);
+  t.after(() => { traffic.dispose(); uninterrupted.dispose(); });
+  const cars = [...traffic.group.children];
+  const nightLights = cars[0].children[2].geometry;
+  const nightPool = cars[0].children[3].material.map;
+  function checkMotion() {
+    cars.forEach((car,i) => {
+      const expected = uninterrupted.group.children[i];
+      assert.equal(traffic.group.children[i],car);
+      assert.deepEqual(car.position,expected.position);
+      assert.deepEqual(car.children[1].instanceMatrix.array,expected.children[1].instanceMatrix.array);
+    });
+  }
+  for (const night of [false,true,false,true]) {
+    traffic.update(13.25);
+    uninterrupted.update(13.25);
+    traffic.setNight(night);
+    checkMotion();
+    for (const car of cars) {
+      assert.equal(car.children[2].geometry===nightLights,night);
+      assert.equal(car.children[3].material.map===nightPool,night);
+    }
+    traffic.update(.05);
+    uninterrupted.update(.05);
+    checkMotion();
+  }
+});
+
 test("hospital weather shares a disposable noise texture and leaves lamps clear", () => {
   for (const [model,height] of [[createHospitalExterior(true),0],[createHospitalInterior(),3.4]]) {
     const maps = new Set();
