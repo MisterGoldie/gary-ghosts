@@ -6,7 +6,7 @@ const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
 const { floorPlan } = require("../src/lib/st-marys/plan.ts");
-const { advanceHospital, buildHospital, createRide, nearElevator } = require("../src/lib/st-marys/building.ts");
+const { advanceHospital, buildHospital, createRide, nearElevator, nearbyDoor, openRoom, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
 const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
@@ -198,6 +198,62 @@ test("each floor has distinct rooms, clear arrivals and a working elevator", t =
       assert.ok(model.floors.every(f => f.doors[1].position.z-f.doors[0].position.z===1));
     }
   }
+});
+
+test("numbered rooms open from the hall, allow entry and exit, and close only when clear", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  const visited = [];
+  const follow = createFollowCamera(model.group);
+  const camera = new PerspectiveCamera();
+  for (const level of levels) {
+    const floor = model.floors[level-1];
+    for (const room of floor.rooms) {
+      const {z,side} = room;
+      const p = { x:0, z, floor:elevation(level), yaw:side*Math.PI/2, pitch:0 };
+      assert.equal(nearbyDoor(model,p),room);
+      assert.ok(blocks(room.barrier,side*2,z));
+      openRoom(room);
+      updateRoomDoors(model,p,.3,false);
+      assert.ok(room.hinge.rotation.y*side>0 && room.hinge.rotation.y*side<Math.PI/2);
+      updateRoomDoors(model,p,.5,false);
+      assert.ok(!blocks(room.barrier,side*2,z));
+      assert.equal(nearbyDoor(model,p),undefined);
+      function stride(key,frames) {
+        const keys = new Set([key]);
+        for (let i=0;i<frames;i++) {
+          advanceHospital(p,model.obstacles,keys,.05);
+          updateRoomDoors(model,p,.05,false);
+        }
+      }
+      stride("w",50);
+      assert.ok(p.x*side>4);
+      assert.equal(roomAt(model,p),room);
+      follow.place(camera,p,.05,true);
+      assert.ok(camera.position.toArray().every(Number.isFinite));
+      updateRoomDoors(model,p,30,false);
+      assert.equal(room.progress,1);
+      stride("s",50);
+      assert.ok(Math.abs(p.x)<.1);
+      assert.equal(roomAt(model,p),undefined);
+      p.z=0;
+      updateRoomDoors(model,p,1,false);
+      assert.equal(room.progress,0);
+      p.z=z;
+      stride("w",50);
+      assert.equal(roomAt(model,p),room);
+      stride("s",50);
+      p.z=0;
+      updateRoomDoors(model,p,.01,true);
+      assert.equal(room.progress,0);
+      visited.push(room.number);
+    }
+    const locked = { x:0,z:4,floor:elevation(level),yaw:-Math.PI/2,pitch:0 };
+    assert.equal(nearbyDoor(model,locked),undefined);
+    advanceHospital(locked,model.obstacles,new Set(["w"]),2);
+    assert.ok(locked.x > -2);
+  }
+  assert.deepEqual(visited,[109,202,301,409,501,509]);
 });
 
 test("both stairwells connect all five floors in both directions and stop at the limits", t => {

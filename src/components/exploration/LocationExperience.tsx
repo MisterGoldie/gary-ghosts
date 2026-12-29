@@ -57,7 +57,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const [hospitalView, setHospitalView] = useState<HospitalView>("street");
   const hospitalWalk = useRef<HospitalControls | null>(null);
   const [level, setLevel] = useState<Level>(1);
-  const [nearElevator, setNearElevator] = useState(false);
+  const [hospitalPrompt, setHospitalPrompt] = useState("");
+  const [roomLabel, setRoomLabel] = useState("");
   const [riding, setRiding] = useState(false);
   const hospitalViews = viewsOn(level);
   const elevator = useRef<HTMLDialogElement>(null);
@@ -65,6 +66,13 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     hospitalWalk.current?.stop();
     elevator.current?.showModal();
   }, []);
+  function activateHospitalDoor() {
+    if (hospitalPrompt==="Elevator") callElevator();
+    else {
+      hospitalWalk.current?.openDoor();
+      viewerRef.current?.focus({ preventScroll: true });
+    }
+  }
   const hydrated = useHydrated();
   const { address, isConnected } = useConnection();
   const { mutateAsync: signMessageAsync } = useSignMessage();
@@ -366,7 +374,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     setHospitalView("street");
     setLevel(1);
     setRiding(false);
-    setNearElevator(false);
+    setHospitalPrompt("");
+    setRoomLabel("");
     setPassage(null);
     setNoteText(null);
     setInside(false);
@@ -408,7 +417,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
 
   function visitHospital(destination: HospitalView) {
     const entering = destination !== "street";
-    if (!entering) { setLevel(1); setNearElevator(false); }
+    if (!entering) { setLevel(1); setHospitalPrompt(""); setRoomLabel(""); }
     if (entering !== inside) setReady(false);
     hospitalWalk.current?.stop();
     if (destination !== "street") hospitalWalk.current?.visit(destination);
@@ -494,6 +503,11 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
           if (inside) {
+            if (hospital && hospitalPrompt && event.key.toLowerCase()==="e" && !event.repeat) {
+              event.preventDefault();
+              activateHospitalDoor();
+              return;
+            }
             if (event.key.toLowerCase() === "v" && !seated && !event.repeat) {
               setThirdPerson(value => !value);
               return;
@@ -525,7 +539,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
                 entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
-                level={level} onLevel={setLevel} onElevator={callElevator} onNearElevator={setNearElevator} onRiding={setRiding} />
+                level={level} onLevel={setLevel} onElevator={callElevator} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
@@ -609,9 +623,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         {sceneActive && !passage && (
           <>
             {!ready && <p className="tour-loading" role="status">{inside ? "Stepping inside…" : hospital ? "Opening Tyler Street…" : "Opening Carolina Street…"}</p>}
-            <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
-            {hospital && inside && nearElevator && !riding && (
-              <button type="button" className="tour-door" aria-haspopup="dialog" disabled={!ready} onClick={callElevator}>Elevator</button>
+            <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : roomLabel || hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
+            {hospital && inside && hospitalPrompt && !riding && (
+              <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
+                disabled={!ready} onClick={activateHospitalDoor}>{hospitalPrompt}</button>
             )}
             {!hospital && inside && room === "living" && (
               <button type="button" className="tour-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
@@ -662,7 +677,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
       {sceneActive && hospital && inside && (
         <div className="tour-rooms" role="group" aria-label="Hospital locations">
           {(Object.keys(hospitalViews) as HospitalView[]).map(destination => (
-            <button key={destination} type="button" aria-pressed={hospitalView === destination}
+            <button key={destination} type="button" aria-pressed={!roomLabel && hospitalView === destination}
               disabled={!ready || riding} onClick={() => visitHospital(destination)}>{hospitalViews[destination]}</button>
           ))}
         </div>
@@ -737,7 +752,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
-        {sceneActive && inside && hospital && `Select ${hospitalViews.hall} to return to the elevator. Tap the doors or select Elevator to change floors. `}
+        {sceneActive && inside && hospital && `Tap a door with a lit sign or press E nearby to open it. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>

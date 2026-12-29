@@ -4,7 +4,8 @@ type Box = [x: number, y: number, z: number, width: number, height: number, dept
   color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal", tilt?: number];
 type Sign = [text: string, x: number, y: number, z: number, width: number, height: number,
   yaw?: number, background?: string, ink?: string];
-export type Plan = { name: string; boxes: Box[]; signs: Sign[]; ceilingHeight?: number; doors?: { x: number; z: number; leaf: Plan }[] };
+export type RoomPlan = { number: number; name: string; side: number; z: number; leaf: Plan };
+export type Plan = { name: string; boxes: Box[]; signs: Sign[]; ceilingHeight?: number; doors?: { x: number; z: number; leaf: Plan }[]; rooms?: RoomPlan[] };
 export type InteriorPlans = { shell: Plan; levels: Plan[] };
 export type HospitalPlans = { street: Plan; floor: InteriorPlans };
 

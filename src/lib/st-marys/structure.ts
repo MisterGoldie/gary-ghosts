@@ -3,7 +3,7 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
-import type { Plan } from "./plan";
+import type { Plan, RoomPlan } from "./plan";
 import type { Bounds } from "../exploration/movement";
 
 // Batch by shape and finish. Only solid walls and furniture block a walker.
@@ -94,7 +94,23 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     doors.push(door.group);
     cleanup.push(door.dispose);
   }
-  return { group, doors, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
+  const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf }) => {
+    const panel = assemble(leaf, night, weather);
+    const hinge = panel.group;
+    hinge.position.set(side*2,0,z-.83);
+    group.add(hinge);
+    cleanup.push(panel.dispose);
+    const barrier = { left: side*2-.06, right: side*2+.06, back:z-.83, front:z+.83 };
+    obstacles.push(barrier);
+    return { number, name, side, z, hinge, barrier, progress:0, opening:false };
+  });
+  return { group, doors, rooms, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;
+export type SideDoor = Omit<RoomPlan,"leaf"> & {
+  hinge: Group;
+  barrier: Bounds;
+  progress: number;
+  opening: boolean;
+};

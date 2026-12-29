@@ -9,7 +9,7 @@ import type { ViewControls } from "@/lib/exploration/view";
 import type { HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
-import { advanceHospital, buildHospital, createRide, nearElevator, type Building } from "@/lib/st-marys/building";
+import { advanceHospital, buildHospital, createRide, nearbyDoor, nearElevator, openRoom, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
@@ -19,7 +19,10 @@ import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
 
-export type HospitalControls = MovementControls<HospitalRoom> & { ride: (floor: Level) => void };
+export type HospitalControls = MovementControls<HospitalRoom> & {
+  ride: (floor: Level) => void;
+  openDoor: () => void;
+};
 
 type Props = {
   view: HospitalView;
@@ -32,7 +35,8 @@ type Props = {
   level: Level;
   onLevel: (level: Level) => void;
   onElevator: () => void;
-  onNearElevator: (near: boolean) => void;
+  onPrompt: (prompt: string) => void;
+  onRoomLabel: (label: string) => void;
   onRiding: (riding: boolean) => void;
   onRoomChange: (room: HospitalRoom) => void;
   entering: boolean;
@@ -100,7 +104,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 }
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visible, onRoomChange, onStep, plans,
-  level, onLevel, onElevator, onNearElevator, onRiding }: LoadedProps) {
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding }: LoadedProps) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId);
@@ -108,7 +112,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
   const eye = useRef(new Vector3());
   const pose = useRef<WalkPose>({ ...hospitalArrivals.hall, floor: 0 });
   const riding = useRef<{ shot: ReturnType<typeof createRide>; time: number } | null>(null);
-  const nearby = useRef<boolean | null>(null);
+  const nearby = useRef("");
+  const label = useRef("");
   const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep);
   const reduced = useRef(false);
 
@@ -150,16 +155,26 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
     const ray = new Raycaster();
     const pointer = new Vector2();
     const gesture = createInteriorGesture((x,y,touch) => {
-      if (!nearElevator(pose.current)) return false;
+      const p = pose.current;
+      if (Math.abs(p.x)>=2) return null;
       const rect = canvas.getBoundingClientRect();
       pointer.set(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height);
       ray.setFromCamera(pointer,camera);
       const { origin, direction } = ray.ray;
-      if (direction.x<=0) return false;
-      const t = (2-origin.x)/direction.x;
-      const height = origin.y+t*direction.y-(pose.current.floor ?? 0);
-      return t>0 && height>0 && height<3.1 && Math.abs(origin.z+t*direction.z-elevatorZ)<(touch?1.72:1.48);
-    }, (dx,dy) => look(pose.current, dx, dy, canvas.clientHeight), onElevator);
+      const side = Math.sign(direction.x);
+      if (!side) return null;
+      const t = (side*2-origin.x)/direction.x;
+      const height = origin.y+t*direction.y-(p.floor ?? 0);
+      if (t<=0 || height<=0 || height>3.1) return null;
+      const z = origin.z+t*direction.z;
+      if (side===1 && nearElevator(p) && Math.abs(z-elevatorZ)<(touch?1.72:1.48)) return "elevator";
+      return model.floors[levelAt(p.floor ?? 0)-1].rooms.find(room =>
+        room.side===side && !room.opening && Math.abs(room.z-p.z)<3.5 &&
+        Math.abs(z-room.z)<(touch?1.15:.95)) ?? null;
+    }, (dx,dy) => look(pose.current, dx, dy, canvas.clientHeight), target => {
+      if (target==="elevator") onElevator();
+      else if (target) openRoom(target);
+    });
     function down(event: PointerEvent) {
       if (riding.current || !gesture.start(event)) return;
       canvas.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
@@ -170,6 +185,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
       stop,
       press(key) { if (!riding.current) walking.press(key); },
       release: walking.release,
+      openDoor() {
+        const door = nearbyDoor(model,pose.current);
+        if (door && !riding.current) openRoom(door);
+      },
       ride(to) {
         const from = levelAt(pose.current.floor ?? 0);
         if (riding.current || !nearElevator(pose.current) || from===to) return;
@@ -230,9 +249,14 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
     const current = levelAt(p.floor ?? 0);
     model.show(current);
     if (current!==level) onLevel(current);
-    const near = nearElevator(p);
-    if (near!==nearby.current) { nearby.current = near; onNearElevator(near); }
-    const room = hospitalRoom(p);
+    updateRoomDoors(model,p,dt,reduced.current);
+    const inside = roomAt(model,p);
+    const door = nearbyDoor(model,p);
+    const prompt = door ? "Open "+door.number : nearElevator(p) && p.x>-.6 ? "Elevator" : "";
+    if (prompt!==nearby.current) { nearby.current = prompt; onPrompt(prompt); }
+    const title = inside ? inside.number+" · "+inside.name : "";
+    if (title!==label.current) { label.current = title; onRoomLabel(title); }
+    const room = inside ? "hall" : hospitalRoom(p);
     if (room !== view) onRoomChange(room);
     if (player.current && follow.current) {
       const opacity = follow.current.place(camera,p,dt,reduced.current);
@@ -257,6 +281,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
     <pointLight position={[-6,2.9,1]} color="#afdeff" intensity={12} distance={7} />
     <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />
     <pointLight position={[3.4,2.35,elevatorZ]} color="#ffdf9d" intensity={5} distance={4} />
+    {model?.floors[level-1].rooms.map(room =>
+      <pointLight key={room.number} position={[room.side*5.6,2.94,room.z]} color={room.number===509?"#ffc881":"#e4f3dc"} intensity={11} distance={5} />
+    )}
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;

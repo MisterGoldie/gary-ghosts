@@ -2,7 +2,7 @@ import { Group, MathUtils, Vector3, type Camera } from "three";
 import { advance, blocks, type Bounds, type WalkKey, type WalkPose } from "../exploration/movement";
 import { elevation, elevatorZ, levelAt, levels, stairs, storey, type Level } from "./layout";
 import { floorPlan, type InteriorPlans } from "./plan";
-import { structure } from "./structure";
+import { structure, type SideDoor } from "./structure";
 
 export function buildHospital(plans: InteriorPlans) {
   const group = new Group();
@@ -27,6 +27,45 @@ export function buildHospital(plans: InteriorPlans) {
   };
 }
 export type Building = ReturnType<typeof buildHospital>;
+
+export function roomAt(model: Building, p: WalkPose) {
+  const rooms = model.floors[levelAt(p.floor ?? 0)-1].rooms;
+  return rooms.find(room => Math.abs(p.z-room.z)<3 && p.x*room.side>=2);
+}
+
+export function nearbyDoor(model: Building, p: WalkPose) {
+  const rooms = model.floors[levelAt(p.floor ?? 0)-1].rooms;
+  return rooms.find(room => {
+    const toward = p.x*room.side;
+    return !room.opening && toward<2 && Math.abs(p.z-room.z)<2.2 &&
+      (toward>.35 || (toward>=-.75 && Math.sin(p.yaw)*room.side>.45));
+  });
+}
+
+export function openRoom(room: SideDoor) {
+  room.opening = true;
+}
+
+export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduced: boolean) {
+  const level = levelAt(p.floor ?? 0);
+  for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
+    const { z, side, hinge, barrier } = room;
+    const distance = Math.abs(p.z-z);
+    // Allow a continuous walk through the door, including on touch devices.
+    if (level===i+1 && distance<.61 && p.x*side>1.22 && p.x*side<2) openRoom(room);
+    if (level!==i+1 || distance>3.7) room.opening = false;
+    const target = room.opening ? 1 : 0;
+    if (room.progress===target) continue;
+    room.progress = reduced ? target : MathUtils.clamp(room.progress+(room.opening?1:-1)*dt/.68,0,1);
+    const angle = MathUtils.smootherstep(room.progress,0,1)*Math.PI/2;
+    hinge.rotation.y = side*angle;
+    // Keep the swinging panel solid as it folds against the inside jamb.
+    const tip = side*(2+1.66*Math.sin(angle));
+    barrier.left = Math.min(side*2,tip)-.06;
+    barrier.right = Math.max(side*2,tip)+.06;
+    barrier.front = z-.83+1.66*Math.cos(angle)+.06;
+  }
+}
 
 export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkKey>, dt: number) {
   advance(p,floors[levelAt(p.floor ?? 0)-1],keys,dt,(pose,walls,x,z) => {

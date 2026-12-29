@@ -2,14 +2,14 @@ import { plan, type InteriorPlans } from "./plan";
 import { directory, levels, type Level } from "./layout";
 import { addStairs, addElevator } from "./landings";
 import { furnishDepartment } from "./departments";
+import { addSideRoom, sideRooms } from "./side-rooms";
 
 const plaster = "#c8c1a8", sage = "#64817a", trim = "#344941", enamel = "#ded8bf";
 const iron = "#535c58", wood = "#774838", frames = "#46332b";
 
-export function hospitalInteriorPlan(): InteriorPlans {
-  const { box, finish } = plan("Hospital shell");
-  // Each wall segment carries its own dado, bumper rail and baseboard.
-  function wall(x: number, z: number, length: number, alongZ = false) {
+// Each wall segment carries its own dado, bumper rail and baseboard.
+function wallFor({box}: ReturnType<typeof plan>) {
+  return function wall(x: number, z: number, length: number, alongZ = false) {
     const section = (y: number, height: number, thickness: number, color: string, solid = false) =>
       box(x,y,z,alongZ ? thickness : length,height,alongZ ? length : thickness,color,solid ? "solid" : "detail");
     section(1.7,3.4,.18,plaster,true);
@@ -17,7 +17,13 @@ export function hospitalInteriorPlan(): InteriorPlans {
     section(1.28,.05,.21,trim);
     section(.9,.13,.29,frames);
     section(.09,.18,.24,trim);
-  }
+  };
+}
+
+export function hospitalInteriorPlan(): InteriorPlans {
+  const shell = plan("Hospital shell");
+  const { box, finish } = shell;
+  const wall = wallFor(shell);
   function windowBay(x: number, z: number, side: number, alongZ = false) {
     const pane = (u: number, y: number, w: number, h: number, depth: number, color: string, lit = false) =>
       box(x+(alongZ ? depth*side : u), y, z+(alongZ ? u : depth*side),
@@ -39,23 +45,10 @@ export function hospitalInteriorPlan(): InteriorPlans {
     wall(side*9,0,10,true);
     for (const end of [-1,1]) {
       wall(side*5.5,end*5,7);
-      if (side===1 && end===1) {
-        wall(2,4.15,5.7,true);
-        wall(2,10.5,3,true);
-        box(2,3,8,.18,.8,2,plaster);
-      } else wall(side*2,end*6.65,10.7,true);
+      wall(side*2,end*4.15,5.7,true);
       windowBay(side*9,end*2.65,-side,true);
       box(side*2,1.26,end*1.29,.29,2.52,.14,trim);
-      for (const distance of [4,8]) {
-        const z = end*distance;
-        if (side===1 && z===8) continue;
-        box(side*1.84,1.21,z,.055,2.42,1.51,frames);
-        box(side*1.8,1.16,z,.045,2.32,1.31,wood);
-        box(side*1.77,1.72,z,.03,.59,.54,iron);
-        box(side*1.75,1.72,z,.025,.51,.46,"#24333a");
-        box(side*1.72,1.02,z+.49,.14,.07,.08,"#c8a367","metal");
-        box(side*1.77,.23,z,.03,.36,1.29,iron);
-      }
+      closedDoor(shell,side,end*4);
     }
     box(side*2,2.97,0,.19,.86,2.6,plaster);
     box(side*2,2.53,0,.29,.16,2.72,trim);
@@ -71,15 +64,42 @@ export function hospitalInteriorPlan(): InteriorPlans {
   return { shell: finish(), levels: levels.map(department) };
 }
 
+function closedDoor({box}: ReturnType<typeof plan>, side: number, z: number) {
+  box(side*1.84,1.21,z,.055,2.42,1.51,frames);
+  box(side*1.8,1.16,z,.045,2.32,1.31,wood);
+  box(side*1.77,1.72,z,.03,.59,.54,iron);
+  box(side*1.75,1.72,z,.025,.51,.46,"#24333a");
+  box(side*1.72,1.02,z+.49,.14,.07,.08,"#c8a367","metal");
+  box(side*1.77,.23,z,.03,.36,1.29,iron);
+}
+
 function department(level: Level) {
   const builder = plan("St. Mary’s Mercy · " + directory[level].hall);
   const {box,sign,finish} = builder;
   const rooms = directory[level];
+  const wall = wallFor(builder);
+  const doors = addElevator(builder,level);
+  const accessible = [];
   const color = ["#733d30","#345772","#406354","#734b41","#344941"][level-1];
   for (const side of [-1,1]) {
     for (const z of [-8,-4,4,8]) {
-      if (side===1 && z===8) continue;
       const number = level*100 + (z+8)/2 + (side===1 ? 2 : 1);
+      if (Math.abs(z)===8) {
+        const end = Math.sign(z);
+        wall(side*2,end*10.5,3,true);
+        if (side===1 && z===8) {
+          box(2,3,8,.18,.8,2,plaster);
+          continue;
+        }
+        if (sideRooms[number]) {
+          wall(side*9,z,6,true);
+          wall(side*5.5,end*11,7);
+          accessible.push(addSideRoom(builder,number,side,z,color));
+          continue;
+        }
+        wall(side*2,z,2,true);
+        closedDoor(builder,side,z);
+      }
       sign(String(number),side*1.77,1.67,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,color);
     }
     for (const x of [-1,1]) box(x,3.16,side*1.6,.025,.48,.025,iron);
@@ -90,10 +110,9 @@ function department(level: Level) {
     sign(level+"   •   "+rooms.hall.toUpperCase(),-1.84,1.75,side*5.72,1.42,.38,Math.PI/2,color);
   }
   addStairs(builder,level);
-  const doors = addElevator(builder,level);
   if (level===5) furnishFifthFloor(builder);
   else furnishDepartment(builder,level,color);
-  return { ...finish(), doors };
+  return { ...finish(), doors, rooms: accessible };
 }
 
 function furnishFifthFloor({box,sign}: ReturnType<typeof plan>) {
