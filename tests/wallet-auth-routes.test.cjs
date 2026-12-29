@@ -25,6 +25,7 @@ function loadRoute(path, imports, processEnv = { NODE_ENV: "production" }) {
     exports,
     Request,
     Response,
+    ReadableStream,
     URL,
     process: { env: processEnv },
     require(name) {
@@ -80,6 +81,54 @@ function sessionRoute(auth) {
   return { ...loaded.exports, getDeletedCookie: () => deletedCookie };
 }
 
+test("model downloads require the signed wallet to still own the requested V2 token", async () => {
+  let session = null, owner = address, calls = 0, exports = 0;
+  const config = require("../src/lib/config.ts");
+  const { GET } = loadRoute("src/app/api/v2-ghosts/model/route.ts", {
+    "@/lib/api-protection":require("../src/lib/api-protection.ts"),
+    "@/lib/config":config,
+    "@/lib/og-gallery":require("../src/lib/og-gallery.ts"),
+    "@/lib/og-gallery-server":{ogReadClient:{async readContract(options) {
+      calls++;
+      assert.equal(options.address,config.gen2Contract);
+      assert.equal(options.functionName,"ownerOf");
+      assert.equal(options.args[0],750n);
+      assert.equal(options.blockTag,"latest");
+      if (!owner) throw new Error("RPC down");
+      return owner;
+    }}},
+    "@/lib/exploration/access":access,
+    "@/lib/wallet-auth":{AUTH_COOKIE:"session",getWalletSession:async()=>session},
+    "@/lib/characters/export-ghost":{exportGhost:async id=>{
+      assert.equal(id,750); exports++;
+      return Buffer.alloc(131073,123);
+    }},
+  }).exports;
+  function request(id="750",wallet=address) {
+    const req = new Request("https://garyghosts.xyz/api/v2-ghosts/model?tokenId="+id,{headers:{"X-Wallet-Address":wallet}});
+    req.cookies = {get:()=>({value:"session"})};
+    return GET(req);
+  }
+  for (const id of ["0","751","-1","2.3","001","foo"]) assert.equal((await request(id)).status,400);
+  assert.equal((await request()).status,401);
+  session={address};
+  const other="0x2222222222222222222222222222222222222222";
+  assert.equal((await request("750",other)).status,401);
+  assert.equal(calls,0);
+  const result = await request();
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get("Content-Type"),"model/gltf-binary");
+  assert.match(result.headers.get("Content-Disposition"),/750\.glb/);
+  assert.match(result.headers.get("Cache-Control"),/private, no-store/);
+  assert.equal((await result.arrayBuffer()).byteLength,131073);
+  owner = other;
+  assert.equal((await request()).status,403);
+  owner = null;
+  assert.equal((await request()).status,503);
+  assert.equal(exports,1);
+  assert.equal(calls,3);
+});
+
 test("the house sign-in message passes SIWE validation, expires after five minutes and works only once", async () => {
   const records = new Map();
   const redis = {
@@ -110,6 +159,7 @@ test("the house sign-in message passes SIWE validation, expires after five minut
   const wallet = privateKeyToAccount(generatePrivateKey());
   const { nonce, message, expiresAt } = await auth.createWalletChallenge(wallet.address.toLowerCase());
   const parsed = siwe.parseSiweMessage(message);
+  assert.equal(parsed.statement,access.ownershipStatement);
   assert.match(nonce, /^[a-zA-Z0-9]{8,}$/);
   assert.equal(parsed.address, wallet.address);
   assert.equal(parsed.uri, "https://garyghosts.xyz");
@@ -119,6 +169,24 @@ test("the house sign-in message passes SIWE validation, expires after five minut
     message: parsed, nonce, address: wallet.address, domain: "garyghosts.xyz", chainId: 1,
   }));
   const signature = await wallet.signMessage({ message });
+  const { verifyWallet } = require("../src/lib/verify-wallet.ts");
+  const originalFetch = global.fetch;
+  try {
+    let prompt = message;
+    global.fetch = async path => Response.json(path.endsWith("/challenge")
+      ? {message:prompt,nonce}
+      : {authenticated:true,address:wallet.address});
+    let signed = 0;
+    const sign = async value => { signed++; assert.equal(value,message); return signature; };
+    const session = await verifyWallet(wallet.address,sign);
+    assert.equal(session.address,wallet.address);
+    await assert.rejects(verifyWallet(address,sign),/challenge/);
+    prompt = message.replace(access.ownershipStatement,"Unexpected message");
+    await assert.rejects(verifyWallet(wallet.address,sign),/challenge/);
+    assert.equal(signed,1);
+  } finally {
+    global.fetch = originalFetch;
+  }
   const consume = () => auth.consumeChallenge(wallet.address, nonce, message, signature);
   const pending = await consume();
   assert.ok(await auth.verifyWalletSignature(pending.address, pending.message, pending.signature));

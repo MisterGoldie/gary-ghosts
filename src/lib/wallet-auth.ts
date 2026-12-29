@@ -7,7 +7,7 @@ import { gen2Contract, siteOrigin } from "./config";
 import { OG_MAINNET_ADDRESS } from "./mint-target";
 import { ogReadClient } from "./og-gallery-server";
 import { ogGalleryAbi } from "./og-gallery";
-import { locationAccess } from "./exploration/access";
+import { locationAccess, ownershipStatement } from "./exploration/access";
 
 // The __Host- prefix gives production cookies the strongest browser scoping.
 // Local HTTP development cannot set a Secure __Host- cookie, so use a dev-only name.
@@ -44,7 +44,7 @@ export async function createWalletChallenge(rawAddress: string) {
     domain: new URL(siteOrigin).host,
     uri: siteOrigin,
     address,
-    statement: "Sign in to verify Gary Ghost ownership for 3D tours in Explore Gary.",
+    statement: ownershipStatement,
     version: "1",
     chainId: 1,
     nonce,

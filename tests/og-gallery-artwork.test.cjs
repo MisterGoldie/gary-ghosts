@@ -63,6 +63,7 @@ function componentHarness(name, initialProps, queries) {
       };
       if (name === "wagmi") return {};
       if (name === "./WalletButton") return {};
+      if (name === "./GhostModelDownload") return { GhostModelDownload: "model-download" };
       if (name.startsWith("@/")) return require(path.resolve(__dirname, "../src", name.slice(2)));
       throw new Error("Unexpected component import: " + name);
     },
@@ -199,10 +200,14 @@ test("selecting another NFT cannot carry the previous NFT's cached image into it
 test("V2 ghost details pair its 2D artwork with the matching token's 3D model", () => {
   const view = componentHarness("GhostDetails", {
     token: { ...token, tokenId: 399 },
+    address: "0x123",
     collection: "V2",
     onClose() {},
   });
   let tree = nodes(view.render());
+  const download = tree.find(node => node.type === "model-download");
+  assert.equal(download.props.tokenId,399);
+  assert.equal(download.props.address,"0x123");
   const toggle = tree.find(node => node.type === "button" && node.props.children === "3D model");
   assert.ok(toggle);
   assert.equal(toggle.props["aria-pressed"], false);
@@ -222,6 +227,7 @@ test("V2 ghost details pair its 2D artwork with the matching token's 3D model", 
 test("OG ghost details stay on their existing 2D artwork without a mismatched V2 model", () => {
   const view = componentHarness("GhostDetails", { token, collection: "OG", onClose() {} });
   const tree = nodes(view.render());
+  assert.ok(!tree.some(node => node.type === "model-download"));
   assert.ok(!tree.some(node => node.type === "button" && node.props.children === "3D model"));
   assert.ok(tree.some(node => node.type?.name === "GhostArtwork"));
 });
@@ -233,6 +239,7 @@ test("V2 token zero stays on its 2D artwork because no matching 3D model is defi
     onClose() {},
   });
   const tree = nodes(view.render());
+  assert.ok(!tree.some(node => node.type === "model-download"));
   assert.ok(!tree.some(node => node.type === "button" && node.props.children === "3D model"));
   assert.ok(tree.some(node => node.type?.name === "GhostArtwork"));
 });

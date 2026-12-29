@@ -13,6 +13,7 @@ import { fetchOwnedOgGhosts, fetchOwnedV2Ghosts, fetchOgMetadata, fetchV2Metadat
 import { previewBackground } from "@/lib/v2-preview-background";
 import { useHydrated } from "@/lib/useHydrated";
 import { WalletButton } from "./WalletButton";
+import { GhostModelDownload } from "./GhostModelDownload";
 
 const PAGE_SIZE = OG_GALLERY_PAGE_SIZE;
 type LoadedGhostArtwork = { source: string; src: string };
@@ -141,7 +142,7 @@ function GhostCard({ token, collection, onSelect }: {
   );
 }
 
-function GhostDetails({ token, collection, preview, onClose }: { token: OwnedOgToken; collection: Collection; preview?: LoadedGhostArtwork; onClose: () => void }) {
+function GhostDetails({ token, collection, address, preview, onClose }: { token: OwnedOgToken; collection: Collection; address: Address; preview?: LoadedGhostArtwork; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [artworkView, setArtworkView] = useState<"2d" | "3d">("2d");
   const metadata = useGhostMetadata(token, collection, true, true);
@@ -194,6 +195,7 @@ function GhostDetails({ token, collection, preview, onClose }: { token: OwnedOgT
           {artworkView === "3d" && has3DModel
             ? <OwnedGhost3DPreview tokenId={token.tokenId} name={name} poseOnIdle />
             : <GhostArtwork token={token} metadata={metadata} preview={preview} background={has3DModel ? previewBackground(token.tokenId) : undefined} expanded allowRetry />}
+          {has3DModel && <GhostModelDownload address={address} tokenId={token.tokenId} />}
         </div>
         <div>
           <p className="text-xs uppercase tracking-[0.16em] text-muted">{collection} Collection / #{token.tokenId}</p>
@@ -307,7 +309,7 @@ function ConnectedGallery({ address, collection }: { address: Address; collectio
           )}
         </>
       )}
-      {selected && <GhostDetails key={selected.tokenId} token={selected} collection={collection} preview={selection?.preview} onClose={closeDetails} />}
+      {selected && <GhostDetails key={selected.tokenId} token={selected} collection={collection} address={address} preview={selection?.preview} onClose={closeDetails} />}
     </div>
   );
 }

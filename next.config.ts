@@ -5,6 +5,9 @@ import { baselineSecurityPolicy } from "./src/lib/security-policy";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/api/v2-ghosts/model": ["./public/ghost-*/*.webp", "./public/ghost-shoes/*.svg"],
+  },
   distDir: process.env.NEXT_BUILD_DIR || ".next",
   typescript: process.env.NEXT_BUILD_TSCONFIG ? { tsconfigPath: process.env.NEXT_BUILD_TSCONFIG } : {},
   images: {

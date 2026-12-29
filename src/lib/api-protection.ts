@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 
 type Bucket = { count: number; expires: number };
-type Category = "wallet" | "metadata";
-const limits = { wallet: 30, metadata: 120 } as const;
+type Category = "wallet" | "metadata" | "model";
+const limits = { wallet: 30, metadata: 120, model: 12 } as const;
 
 // Only a proxy that overwrites this header may supply the client address.
 export function apiClientKey(request: Request, env = process.env) {

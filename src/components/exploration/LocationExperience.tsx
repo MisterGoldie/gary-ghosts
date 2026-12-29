@@ -12,7 +12,8 @@ import { gen2Contract, gen2MintConfigured } from "@/lib/config";
 import { OG_MAINNET_ADDRESS } from "@/lib/mint-target";
 import { ogGalleryAbi } from "@/lib/og-gallery";
 import { houseChapters, type HouseSceneProps } from "@/lib/ammons-house";
-import { hospitalMode, locationAccess, isSessionForWallet, type LocationAccess } from "@/lib/exploration/access";
+import { hospitalMode, locationAccess, isSessionForWallet } from "@/lib/exploration/access";
+import { verifyWallet, type SessionResult } from "@/lib/verify-wallet";
 import { directory, hospitalChapters, levels, viewsOn, type Level, type HospitalView } from "@/lib/st-marys/layout";
 import { walkKey } from "@/lib/exploration/movement";
 import type { HospitalControls } from "./HospitalScene";
@@ -48,7 +49,6 @@ function LocationIcon({ hospital }: { hospital: boolean }) {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3V10Z" /><path d="M9 20v-7h6v7M6 9v-4h3" /></svg>;
 }
 
-type SessionResult = Partial<LocationAccess> & { authenticated?: boolean; address?: string };
 const hasV2Contract = gen2MintConfigured && gen2Contract.toLowerCase() !== OG_MAINNET_ADDRESS.toLowerCase();
 
 export function LocationExperience({ story, title, onReadStory }: { story: GaryStory; title: string; onReadStory: (trigger: HTMLButtonElement) => void }) {
@@ -204,21 +204,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     setAuthChecking(true);
     setAuthError("");
     try {
-      const challengeResponse = await fetch("/api/auth/challenge", {
-        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ address }),
-      });
-      if (!challengeResponse.ok) throw new Error("challenge");
-      const challenge = await challengeResponse.json() as { nonce?: string; message?: string };
-      if (!challenge.nonce || !challenge.message) throw new Error("challenge");
-      const signature = await signMessageAsync({ message: challenge.message });
-      const verifyResponse = await fetch("/api/auth/verify", {
-        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-        body: JSON.stringify({ address, nonce: challenge.nonce, message: challenge.message, signature }),
-      });
-      if (!verifyResponse.ok) throw new Error("verification");
-      const result = await verifyResponse.json() as SessionResult;
-      if (result.authenticated !== true || !isSessionForWallet(result.address, address)) throw new Error("verification");
+      const result = await verifyWallet(address, message => signMessageAsync({ account:address, message }));
       setServerAccess(result);
     } catch {
       setServerAccess({ authenticated: false });
