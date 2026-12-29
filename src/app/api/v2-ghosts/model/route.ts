@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { zipSync } from "fflate";
 import { checkApiRateLimit, createWorkPool } from "@/lib/api-protection";
 import { AUTH_COOKIE, getWalletSession } from "@/lib/wallet-auth";
 import { isSessionForWallet } from "@/lib/exploration/access";
@@ -25,10 +24,10 @@ async function model(request: NextRequest) {
   if (limited) return limited;
   try {
     const session = await getWalletSession(request.cookies.get(AUTH_COOKIE)?.value);
-    const zip = request.method==="POST";
+    const nativeDownload = request.method==="POST";
     const walletHeader = request.headers.get("X-Wallet-Address");
     let wallet = walletHeader;
-    if (zip && session) {
+    if (nativeDownload && session) {
       if (request.headers.get("origin")!==url.origin ||
           request.headers.get("content-type")?.split(";")[0]!=="application/x-www-form-urlencoded" ||
           Number(request.headers.get("content-length"))>128) {
@@ -52,9 +51,7 @@ async function model(request: NextRequest) {
       request.signal.throwIfAborted();
       // Check access before offering the native form without generating twice.
       if (request.method==="HEAD") return new Response(null,{status:200,headers});
-      const name = `Gary-Ghosts-V2-${id}`;
-      const glb = await exportGhost(Number(id),request.signal);
-      const bytes = zip ? zipSync({[`${name}.glb`]:glb},{level:1}) : glb;
+      const bytes = await exportGhost(Number(id),request.signal);
       // Some textured models exceed the buffered function response limit.
       let offset = 0;
       const stream = new ReadableStream<Uint8Array>({
@@ -66,8 +63,8 @@ async function model(request: NextRequest) {
         },
       });
       return new Response(stream,{headers:{
-        ...headers, "Content-Type":zip ? "application/zip" : "model/gltf-binary",
-        "Content-Disposition":`attachment; filename="${name}.${zip ? "zip" : "glb"}"`,
+        ...headers, "Content-Type":nativeDownload ? "application/octet-stream" : "model/gltf-binary",
+        "Content-Disposition":`attachment; filename="Gary-Ghosts-V2-${id}.glb"`,
       }});
     },request.signal);
   } catch {

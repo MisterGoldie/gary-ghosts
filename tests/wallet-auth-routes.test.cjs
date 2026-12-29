@@ -86,7 +86,6 @@ test("model downloads require the signed wallet to still own the requested V2 to
   const config = require("../src/lib/config.ts");
   const protection = require("../src/lib/api-protection.ts");
   const { GET, HEAD, POST } = loadRoute("src/app/api/v2-ghosts/model/route.ts", {
-    fflate:require("fflate"),
     "@/lib/api-protection":{...protection,checkApiRateLimit:protection.createApiRateLimiter()},
     "@/lib/config":config,
     "@/lib/og-gallery":require("../src/lib/og-gallery.ts"),
@@ -141,14 +140,12 @@ test("model downloads require the signed wallet to still own the requested V2 to
   assert.equal(check.status,200);
   assert.equal(check.body,null);
   assert.equal(exports,1);
-  const archive = await mobile("POST");
-  assert.equal(archive.status,200);
-  assert.equal(archive.headers.get("Content-Type"),"application/zip");
-  assert.equal(archive.headers.get("Content-Disposition"),'attachment; filename="Gary-Ghosts-V2-750.zip"');
-  assert.match(archive.headers.get("Cache-Control"),/private, no-store/);
-  const files = require("fflate").unzipSync(new Uint8Array(await archive.arrayBuffer()));
-  assert.deepEqual(Object.keys(files),["Gary-Ghosts-V2-750.glb"]);
-  assert.deepEqual(Buffer.from(files["Gary-Ghosts-V2-750.glb"]),Buffer.alloc(131073,123));
+  const attachment = await mobile("POST");
+  assert.equal(attachment.status,200);
+  assert.equal(attachment.headers.get("Content-Type"),"application/octet-stream");
+  assert.equal(attachment.headers.get("Content-Disposition"),'attachment; filename="Gary-Ghosts-V2-750.glb"');
+  assert.match(attachment.headers.get("Cache-Control"),/private, no-store/);
+  assert.deepEqual(Buffer.from(await attachment.arrayBuffer()),Buffer.alloc(131073,123));
   owner = other;
   assert.equal((await mobile("POST")).status,403);
   assert.equal((await request()).status,403);

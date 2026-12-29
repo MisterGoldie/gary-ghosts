@@ -31,7 +31,7 @@ function downloadHarness() {
     };
     const exports = {};
     vm.runInNewContext(source,{
-      require:name=>imports[name], exports, AbortController, navigator, File, URLSearchParams,
+      require:name=>imports[name], exports, AbortController, navigator, File,
       URL:{createObjectURL:()=>"blob:download"},
       document:{createElement:()=>({click(){saved.push(this.download);},remove(){}})},
       fetch:async (path,options)=>{
@@ -44,11 +44,6 @@ function downloadHarness() {
         header.write("glTF");
         header.writeUInt32LE(2,4);
         header.writeUInt32LE(status===206 ? 1024 : 12,8);
-        if (options.method==="POST") {
-          assert.equal(options.body.get("address"),address);
-          const archive = require("fflate").zipSync({"Gary-Ghosts-V2-415.glb":header});
-          return new Response(archive,{status,headers:{"Content-Type":"application/zip"}});
-        }
         return new Response(header,{status,headers:{"Content-Type":"model/gltf-binary"}});
       },
     });
@@ -75,29 +70,27 @@ test("the download button signs only when required and saves only a complete GLB
 
 test("mobile waits for a second tap to share a named file and never opens a blob link",async () => {
   const prepare = downloadHarness();
-  for (const extension of ["glb","zip"]) {
-    const shared = [];
-    const nav = {
-      userAgent:"iPhone",canShare:({files})=>files[0].name.endsWith("."+extension),
-      share:async ({files})=>shared.push(...files),
-    };
-    const {control,saved,methods} = await prepare([401,200],nav);
-    assert.deepEqual(methods,extension==="glb" ? ["GET","GET"] : ["POST","POST"]);
-    assert.equal(shared.length,0);
-    await control().props.onClick();
-    assert.equal(shared[0].name,"Gary-Ghosts-V2-415."+extension);
-    assert.equal(shared[0].type,extension==="glb" ? "model/gltf-binary" : "application/zip");
-    nav.share=async()=>{throw new DOMException("Cancelled","AbortError");};
-    await control().props.onClick();
-    assert.equal(control().type,"button");
-    nav.share=async()=>{throw new Error("sharing unavailable");};
-    await control().props.onClick();
-    assert.equal(control().type,"form");
-    assert.deepEqual(saved,[]);
-  }
+  const shared = [];
+  const nav = {
+    userAgent:"iPhone",canShare:({files})=>files[0].name.endsWith(".glb"),
+    share:async ({files})=>shared.push(...files),
+  };
+  const {control,saved,methods} = await prepare([401,200],nav);
+  assert.deepEqual(methods,["GET","GET"]);
+  assert.equal(shared.length,0);
+  await control().props.onClick();
+  assert.equal(shared[0].name,"Gary-Ghosts-V2-415.glb");
+  assert.equal(shared[0].type,"model/gltf-binary");
+  nav.share=async()=>{throw new DOMException("Cancelled","AbortError");};
+  await control().props.onClick();
+  assert.equal(control().type,"button");
+  nav.share=async()=>{throw new Error("sharing unavailable");};
+  await control().props.onClick();
+  assert.equal(control().type,"form");
+  assert.deepEqual(saved,[]);
 });
 
-test("embedded browsers without file sharing get a same-origin ZIP form only after verification",async () => {
+test("embedded browsers without file sharing get a direct GLB form only after verification",async () => {
   const prepare = downloadHarness();
   const nav = {maxTouchPoints:5};
   const {control,saved,methods} = await prepare([401,200],nav);
@@ -105,6 +98,7 @@ test("embedded browsers without file sharing get a same-origin ZIP form only aft
   assert.deepEqual(saved,[]);
   assert.equal(control().type,"form");
   assert.equal(control().props.method,"post");
+  assert.equal(control().props.children[1].props.children,"Download GLB");
   assert.equal(control().props.action,"/api/v2-ghosts/model?tokenId=415");
   const denied = await prepare([403],nav);
   assert.equal(denied.control().type,"button");

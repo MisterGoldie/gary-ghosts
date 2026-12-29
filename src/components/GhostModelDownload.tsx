@@ -5,7 +5,7 @@ import type { Address } from "viem";
 import { useSignMessage } from "wagmi";
 import { verifyWallet } from "@/lib/verify-wallet";
 
-type Ready = {kind:"desktop"; url:string} | {kind:"share"; file:File} | {kind:"zip"};
+type Ready = {kind:"desktop"; url:string} | {kind:"share"; file:File} | {kind:"native"};
 const glbType = "model/gltf-binary";
 
 function canShareFile(file: File) {
@@ -25,9 +25,8 @@ function delivery(filename: string) {
   if (!mobile && !touch) return "desktop";
   if (typeof File!=="undefined" && typeof nav.share==="function") {
     if (canShareFile(new File(["glTF"],filename,{type:glbType}))) return "share";
-    if (canShareFile(new File(["PK"],filename.replace(/\.glb$/,".zip"),{type:"application/zip"}))) return "shareZip";
   }
-  return "zip";
+  return "native";
 }
 
 export function GhostModelDownload({address,tokenId}: {address: Address; tokenId: number}) {
@@ -56,8 +55,8 @@ export function GhostModelDownload({address,tokenId}: {address: Address; tokenId
       await navigator.share({files:[file]});
     } catch (err) {
       if ((err as Error)?.name==="AbortError") return;
-      setReady({kind:"zip"});
-      setError("This browser couldn't share the file. Try the ZIP download.");
+      setReady({kind:"native"});
+      setError("This browser couldn't share the file. Try downloading the GLB directly.");
     }
   }
 
@@ -67,10 +66,8 @@ export function GhostModelDownload({address,tokenId}: {address: Address; tokenId
     pending.current = controller;
     const {signal} = controller;
     const mode = delivery(filename);
-    const zipped = mode==="shareZip";
     const request = () => fetch(endpoint,{
-      method:mode==="zip" ? "HEAD" : zipped ? "POST" : "GET",
-      body:zipped ? new URLSearchParams({address}) : undefined,
+      method:mode==="native" ? "HEAD" : "GET",
       headers:{"X-Wallet-Address":address}, cache:"no-store", signal,
     });
     setError("");
@@ -90,20 +87,15 @@ export function GhostModelDownload({address,tokenId}: {address: Address; tokenId
       if (response.status===429) return setError("Please wait a minute before downloading again.");
       if (response.status!==200) throw new Error("download");
       if (signal.aborted || !container.current) return;
-      if (mode==="zip") return setReady({kind:"zip"});
-      if (response.headers.get("Content-Type")!==(zipped ? "application/zip" : glbType)) throw new Error("download");
+      if (mode==="native") return setReady({kind:"native"});
+      if (response.headers.get("Content-Type")!==glbType) throw new Error("download");
       const blob = await response.blob();
-      if (zipped) {
-        const end = new DataView(await blob.slice(-22).arrayBuffer());
-        if (end.getUint32(0,true)!==0x06054b50) throw new Error("incomplete ZIP");
-      } else {
-        const header = new DataView(await blob.slice(0,12).arrayBuffer());
-        if (header.getUint32(0,true)!==0x46546c67 || header.getUint32(8,true)!==blob.size) throw new Error("incomplete");
-      }
+      const header = new DataView(await blob.slice(0,12).arrayBuffer());
+      if (header.getUint32(0,true)!==0x46546c67 || header.getUint32(8,true)!==blob.size) throw new Error("incomplete");
       if (signal.aborted || !container.current) return;
-      if (mode!=="desktop") {
-        const file = new File([blob],zipped ? filename.replace(/\.glb$/,".zip") : filename,{type:blob.type});
-        return setReady(canShareFile(file) ? {kind:"share",file} : {kind:"zip"});
+      if (mode==="share") {
+        const file = new File([blob],filename,{type:blob.type});
+        return setReady(canShareFile(file) ? {kind:"share",file} : {kind:"native"});
       }
       const url = URL.createObjectURL(blob);
       setReady({kind:"desktop",url});
@@ -123,35 +115,28 @@ export function GhostModelDownload({address,tokenId}: {address: Address; tokenId
     }
   }
 
-  const zipForm = (
-    <form method="post" action={endpoint}>
-      <input type="hidden" name="address" value={address} />
-      <button type="submit" className={ready?.kind==="share" ? "mt-2 p-2 text-sm underline" : "btn btn-outline w-full"}>
-        Download ZIP
-      </button>
-    </form>
-  );
-
   return (
     <div className="mt-3 text-center" ref={container}>
       {ready?.kind==="desktop" ? (
         <a className="btn btn-outline w-full" href={ready.url} download={filename}>Save GLB again</a>
       ) : ready?.kind==="share" ? (
         <button type="button" className="btn btn-outline w-full" onClick={()=>share(ready.file)}>
-          Save or share {ready.file.type===glbType ? "GLB" : "ZIP"}
+          Save or share GLB
         </button>
-      ) : ready?.kind==="zip" ? zipForm : (
+      ) : ready?.kind==="native" ? (
+        <form method="post" action={endpoint}>
+          <input type="hidden" name="address" value={address} />
+          <button type="submit" className="btn btn-outline w-full">Download GLB</button>
+        </form>
+      ) : (
         <button type="button" className="btn btn-outline w-full" disabled={!!status}
           onClick={download} aria-live="polite">{status || "Download 3D model"}</button>
       )}
       <p className="mt-2 text-xs text-muted" aria-live="polite">
-        {ready?.kind==="share" ? (ready.file.type===glbType
-          ? "Choose Save to Files to keep the 3D model."
-          : "Choose Save to Files, then open the ZIP to extract the GLB.")
-          : ready?.kind==="zip" ? "Open the ZIP in Files to extract the GLB. If downloads are blocked, open My Ghosts in your regular browser."
+        {ready?.kind==="share" ? "Choose Save to Files to keep the 3D model."
+          : ready?.kind==="native" ? "If downloads are blocked, open My Ghosts in your regular browser."
           : "Static GLB · Wallet sign-in may be required"}
       </p>
-      {ready?.kind==="share" && zipForm}
       {error && <p className="mt-2 text-sm text-bone" role="alert">{error}</p>}
     </div>
   );
