@@ -1,4 +1,4 @@
-import { plan, type InteriorPlans } from "./plan";
+import { interiorSignGreen, plan, type InteriorPlans } from "./plan";
 import { directory, levels, type Level } from "./layout";
 import { addStairs, addElevator } from "./landings";
 import { furnishDepartment } from "./departments";
@@ -100,14 +100,14 @@ function department(level: Level) {
         wall(side*2,z,2,true);
         closedDoor(builder,side,z);
       }
-      sign(String(number),side*1.77,1.75,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,color);
+      sign(String(number),side*1.77,1.75,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,interiorSignGreen);
     }
     for (const x of [-1,1]) box(x,3.16,side*1.6,.025,.48,.025,iron);
     box(0,2.73,side*1.6,2.98,.48,.07,trim);
     const names = [rooms.ward, rooms.records];
     if (side<0) names.reverse();
-    sign(("← " + names.join("  ·  ") + " →").toUpperCase(),0,2.73,side*1.64,2.95,.46,side===1 ? 0 : Math.PI,color);
-    sign(level+"   •   "+rooms.hall.toUpperCase(),-1.84,1.75,side*5.72,1.42,.38,Math.PI/2,color);
+    sign(("← " + names.join("  ·  ") + " →").toUpperCase(),0,2.73,side*1.64,2.95,.46,side===1 ? 0 : Math.PI,interiorSignGreen);
+    sign(level+"   •   "+rooms.hall.toUpperCase(),-1.84,1.75,side*5.72,1.42,.38,Math.PI/2,interiorSignGreen);
   }
   addStairs(builder,level);
   if (level===5) furnishFifthFloor(builder);
@@ -156,6 +156,6 @@ function furnishFifthFloor({box,sign}: ReturnType<typeof plan>) {
       }
     }
   }
-  sign("MEDICAL RECORDS",8.87,2,0,2.24,.4,-Math.PI/2);
+  sign("MEDICAL RECORDS",8.87,2,0,2.24,.4,-Math.PI/2,interiorSignGreen);
   for (let i=0;i<14;i++) box(4.6+Math.sin(i*7)*1.3,.006+i*.0005,Math.cos(i*11)*2.5,.21,.005,.3,i%2 ? enamel : "#bfa779");
 }

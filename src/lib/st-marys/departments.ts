@@ -1,11 +1,11 @@
-import type { plan } from "./plan";
+import { interiorSignGreen, type plan } from "./plan";
 import { directory, type Level } from "./layout";
 
 export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Exclude<Level,5>, accent: string) {
   const steel = "#687473", white = "#e2ddc4", wood = "#80583b", black = "#252e2d";
   const rooms = directory[level];
-  sign(rooms.ward.toUpperCase(),-8.87,2,0,2.3,.44,Math.PI/2,accent);
-  sign(rooms.records.toUpperCase(),8.87,2,0,2.3,.44,-Math.PI/2,accent);
+  sign(rooms.ward.toUpperCase(),-8.87,2,0,2.3,.44,Math.PI/2,interiorSignGreen);
+  sign(rooms.records.toUpperCase(),8.87,2,0,2.3,.44,-Math.PI/2,interiorSignGreen);
   function desk(x: number,z: number,width: number) {
     box(x,.45,z,width,.9,.86,wood,"solid");
     box(x,.935,z,width+.08,.07,.96,white);
@@ -43,7 +43,7 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     // Admissions counter with a service bell, ledgers and a mail sorter.
     box(-6.24,.52,0,1,1.04,4.6,wood,"solid");
     box(-6.24,1.07,0,1.18,.09,4.78,white);
-    sign("ADMISSIONS",-5.728,.7,0,1.54,.34,Math.PI/2,accent);
+    sign("ADMISSIONS",-5.728,.7,0,1.54,.34,Math.PI/2,interiorSignGreen);
     box(-6,1.14,0,.21,.055,.21,black,"round");
     box(-6,1.21,0,.15,.098,.15,"#d5a14f","round");
     for (let i=0;i<5;i++) box(-6.1,1.14+i*.064,1.3+i*.03,.43,.06,.54,i%2 ? white : accent);

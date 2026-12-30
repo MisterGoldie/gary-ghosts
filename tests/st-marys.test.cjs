@@ -99,6 +99,13 @@ const { structure } = require("../src/lib/st-marys/structure.ts");
 const { createStreetTraffic } = require("../src/lib/st-marys/traffic.ts");
 const createHospitalExterior = night => structure(JSON.parse(JSON.stringify(hospitalExteriorPlan())), night);
 const interiorPlans = JSON.parse(JSON.stringify(hospitalInteriorPlan()));
+test("all hospital floors and room doors use the same green signs", () => {
+  for (const level of interiorPlans.levels) {
+    const signs = [...level.signs, ...level.rooms.flatMap(room => room.leaf.signs)];
+    assert.ok(signs.length > 0);
+    for (const sign of signs) assert.equal(sign[7], "#406354", sign[0]);
+  }
+});
 const createHospitalInterior = () => structure(floorPlan(interiorPlans,5));
 const { hospitalArrivals, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
 const { blocks, walk } = require("../src/lib/exploration/movement.ts");

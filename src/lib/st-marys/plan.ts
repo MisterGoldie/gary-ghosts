@@ -2,6 +2,8 @@
 // are generated only by the protected hospital endpoint.
 type Box = [x: number, y: number, z: number, width: number, height: number, depth: number,
   color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal", tilt?: number];
+export const interiorSignGreen = "#406354";
+
 type Sign = [text: string, x: number, y: number, z: number, width: number, height: number,
   yaw?: number, background?: string, ink?: string];
 export type DrawerPlan = {

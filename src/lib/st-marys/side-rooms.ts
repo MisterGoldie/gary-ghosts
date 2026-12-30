@@ -1,4 +1,4 @@
-import { plan, type RoomPlan } from "./plan";
+import { interiorSignGreen, plan, type RoomPlan } from "./plan";
 
 // The end bays have unused space beyond the existing ward and records walls.
 export const sideRooms: Record<number,string> = {
@@ -13,7 +13,7 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   const door = plan(name);
   const handle = plan("Brass lever");
   door.box(0,1.2,.83,.09,2.38,1.65,oak);
-  door.sign(String(number),-side*.052,1.21,.83,.42,.21,-side*Math.PI/2,accent);
+  door.sign(String(number),-side*.052,1.21,.83,.42,.21,-side*Math.PI/2,interiorSignGreen);
   for (const s of [-1,1]) {
     door.box(s*.05,1.73,.83,.035,.66,.66,dark);
     door.box(s*.073,1.73,.83,.02,.56,.56,"#43504b");
@@ -25,7 +25,7 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   box(side*2,2.91,z,.18,.98,2,"#c8c1a8");
   box(side*2,2.47,z,.32,.15,2,oak);
   box(side*1.85,2.79,z,.15,.41,1.94,dark);
-  sign(number+"  ·  "+name.toUpperCase(),side*1.765,2.79,z,1.9,.36,-side*Math.PI/2,accent);
+  sign(number+"  ·  "+name.toUpperCase(),side*1.765,2.79,z,1.9,.36,-side*Math.PI/2,interiorSignGreen);
   box(side*1.81,2.56,z,.14,.052,1.49,"#ffe4a0","light");
 
   // Local coordinates run from the hallway to the window, mirrored across the hall.

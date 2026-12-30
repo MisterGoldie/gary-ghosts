@@ -1,4 +1,4 @@
-import { plan, type Plan } from "./plan";
+import { interiorSignGreen, plan, type Plan } from "./plan";
 import { elevatorZ, stairs, storey, type Level } from "./layout";
 
 type Builder = ReturnType<typeof plan>;
@@ -19,10 +19,10 @@ export function addStairs({box,sign}: Builder, level: Level) {
       const x = -direction;
       if (next<1 || next>5) {
         box(x,1.4,end*start,1.88,2.8,.17,plaster,"solid");
-        sign("FLOOR  "+level,x,1.66,end*(start-.1),1.08,.46,yaw,iron);
+        sign("FLOOR  "+level,x,1.66,end*(start-.1),1.08,.46,yaw,interiorSignGreen);
         continue;
       }
-      sign((direction>0 ? "UP" : "DOWN")+"  •  "+next,x,3.07,end*(start-.11),1.7,.38,yaw,iron);
+      sign((direction>0 ? "UP" : "DOWN")+"  •  "+next,x,3.07,end*(start-.11),1.7,.38,yaw,interiorSignGreen);
     }
     if (level===5) {
       box(0,3.5,end*(start+far)/2,4,.2,far-start,"#a69e89");
@@ -30,7 +30,7 @@ export function addStairs({box,sign}: Builder, level: Level) {
     }
     // Each storey owns both flights to the one above, joined at the far wall.
     box(0,storey/2-.1,end*(far-landing/2),4,.2,landing,stone);
-    sign("STAIRS   "+level+"  /  "+(level+1),0,storey/2+1.5,end*(far-.1),1.7,.46,yaw,iron);
+    sign("STAIRS   "+level+"  /  "+(level+1),0,storey/2+1.5,end*(far-.1),1.7,.46,yaw,interiorSignGreen);
     box(0,storey/2+2.22,end*(far-.12),1.45,.12,.09,"#f2dea4","light");
     for (const x of [-1,1]) {
       const center = storey/2 + x*storey/4 + rise/2;
@@ -58,7 +58,7 @@ export function addElevator({box,sign}: Builder, level: Level): NonNullable<Plan
   box(3.44,2.62,z,2.9,.13,2.15,iron);
   box(3.55,2.54,z,1.33,.04,.64,"#ffe8ab","light");
   box(4.88,1.3,z,.12,2.6,2.2,"#694836");
-  sign("ST. MARY’S",4.81,1.59,z,1.43,.29,-Math.PI/2,iron);
+  sign("ST. MARY’S",4.81,1.59,z,1.43,.29,-Math.PI/2,interiorSignGreen);
   for (const s of [-1,1]) {
     box(3.45,1.3,z+s*1.1,2.9,2.6,.12,"#76513d");
     box(3.53,.93,z+s*.982,2.54,.075,.084,brass);
@@ -71,7 +71,7 @@ export function addElevator({box,sign}: Builder, level: Level): NonNullable<Plan
     doors.push({x:2.025,z:z+s*.5,leaf:leaf.finish()});
   }
   box(1.94,2.81,z,.28,.52,2.2,iron);
-  sign("ELEVATOR   •   "+level,1.787,2.8,z,1.93,.38,-Math.PI/2,iron);
+  sign("ELEVATOR   •   "+level,1.787,2.8,z,1.93,.38,-Math.PI/2,interiorSignGreen);
   box(1.83,1.23,z+1.32,.105,.46,.2,iron);
   box(1.77,1.23,z+1.32,.04,.107,.106,"#ffbe55","light");
   return doors;
