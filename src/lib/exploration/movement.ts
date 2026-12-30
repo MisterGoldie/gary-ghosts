@@ -71,10 +71,11 @@ export function createJump() {
   };
 }
 
-export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
+export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number, mode: "first-person" | "orbit") {
   if (!view) return;
-  pose.yaw += view.right * dt * 2.1;
-  pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch + view.forward * dt * 1.6));
+  const direction = mode === "first-person" ? -1 : 1;
+  pose.yaw += direction * view.right * dt * 2.1;
+  pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch + direction * view.forward * dt * 1.6));
 }
 
 export function readController(includeIdle = false) {

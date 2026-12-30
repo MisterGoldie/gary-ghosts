@@ -40,7 +40,7 @@ export function useWalking<P extends WalkPose, O>(
       update(delta: number, allowController = true, seated = false) {
         const dt = Math.min(delta, .07);
         const input = allowController ? readController() : undefined;
-        controllerLook(walker.current, input?.view, dt);
+        controllerLook(walker.current, input?.view, dt, player.current && !seated ? "orbit" : "first-person");
         return move(dt, seated ? undefined : input?.move) || !!input?.view;
       },
     };

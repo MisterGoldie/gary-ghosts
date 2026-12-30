@@ -42,8 +42,11 @@ test("Xbox sticks and D-pad work in all four directions", () => {
     const { move, view } = controllerInput(pad);
     assert.ok(move.right===x && move.forward===-y);
     const pose = { yaw:0, pitch:0 };
-    controllerLook(pose,view,.05);
+    controllerLook(pose,view,.05,"orbit");
     assert.ok(Math.sign(pose.yaw)===x && Math.sign(pose.pitch)===-y);
+    const firstPerson = { yaw:0, pitch:0 };
+    controllerLook(firstPerson,view,.05,"first-person");
+    assert.ok(Math.sign(firstPerson.yaw)===-x && Math.sign(firstPerson.pitch)===y);
     pad.axes.fill(0);
     assert.equal(controllerInput(pad),undefined);
     pad.buttons[button] = { pressed:true };
