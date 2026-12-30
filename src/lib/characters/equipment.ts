@@ -629,7 +629,8 @@ function backItem(name: string, material: MeshPhongMaterial) {
 
 function guitar(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   const face = builder(), back = builder();
-  const frontUV: UV = (x,y) => [(x-200)/1500,(-y-300)/1400];
+  // Full instrument drawn on a 2048px canvas, cropped to its transparent bounds.
+  const frontUV: UV = (x,y) => [(x*1.024-440)/1170,(-y*1.024-350)/1340];
   const rearUV: UV = (x,y) => [1-x/2000,-y/2000];
   // Work in the generator frame, with up along positive Y. Each carved
   // piece has two independent painted caps and a continuous bevelled rim.
@@ -655,23 +656,25 @@ function guitar(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   }
 
   const body = new Shape();
-  body.moveTo(1050,-1092);
-  body.bezierCurveTo(1070,-1050,1162,-1148,1231,-1142);
-  body.bezierCurveTo(1296,-1137,1308,-1087,1342,-1097);
-  body.bezierCurveTo(1376,-1110,1319,-1191,1372,-1254);
-  body.bezierCurveTo(1470,-1302,1551,-1342,1511,-1450);
-  body.bezierCurveTo(1480,-1546,1351,-1630,1287,-1603);
-  body.bezierCurveTo(1188,-1572,1187,-1455,1142,-1400);
-  body.bezierCurveTo(1103,-1354,1037,-1363,1019,-1315);
-  body.bezierCurveTo(1002,-1274,1099,-1320,1111,-1254);
-  body.bezierCurveTo(1124,-1199,1025,-1131,1050,-1092);
-  carve(body,"#a73a35",58,7);
+  body.moveTo(1007,-1240);
+  body.bezierCurveTo(1027,-1201,1042,-1272,1097,-1264);
+  body.bezierCurveTo(1120,-1261,1123,-1241,1126,-1224);
+  body.lineTo(1208,-1225);
+  body.bezierCurveTo(1248,-1238,1271,-1204,1247,-1156);
+  body.bezierCurveTo(1225,-1111,1281,-1109,1312,-1160);
+  body.bezierCurveTo(1342,-1209,1323,-1258,1412,-1290);
+  body.bezierCurveTo(1519,-1328,1553,-1394,1503,-1482);
+  body.bezierCurveTo(1467,-1540,1336,-1620,1267,-1599);
+  body.bezierCurveTo(1206,-1576,1191,-1516,1180,-1460);
+  body.bezierCurveTo(1161,-1364,1079,-1362,1029,-1308);
+  body.quadraticCurveTo(997,-1271,1007,-1240);
+  carve(body,"#a73a35",58,4);
 
   const neck = new Shape();
   neck.moveTo(592,-613);
   neck.lineTo(640,-575);
-  neck.lineTo(1196,-1200);
-  neck.lineTo(1123,-1260);
+  neck.lineTo(1219,-1243);
+  neck.lineTo(1180,-1290);
   neck.closePath();
   carve(neck,"#c28949",33,3);
 
@@ -690,30 +693,18 @@ function guitar(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
     return [(1530-0.86*dy-0.08*dx)/2000,(467+0.69*dx+0.36*dy)/2000];
   });
   for(let i=0;i<6;i++) {
-    const x=518+i*11, y=-437-i*29;
-    face.rod(steel,[x,y,0],[x-30,y-10,0],7);
-    face.ball("#899197",[x-32,y-10,0],[10,12,8],frontUV);
+    const x=518+i*11, y=-434-i*29;
+    face.rod(steel,[x,y,0],[x-30,y-9,0],5);
+    const key = i===1 || i===2 ? [10,5,7] as Point : [9,10,8] as Point;
+    face.ball("#899197",[x-31,y-9,0],key,frontUV);
     face.ball(brass,[x,y,17],[7,7,3],frontUV);
   }
 
-  // Complete the neck hidden by the sheet in both source layers.
-  const at = (t:number, lateral:number, z:number):Point =>
-    [616+544*t+0.77*lateral,-594-636*t+0.64*lateral,z];
-  face.add(new ExtrudeGeometry(neck,{depth:3,bevelEnabled:false}).translate(0,0,17),
-    "#56402d",frontUV);
-  for(let i=0;i<21;i++) {
-    const t=i/22;
-    const half=30+15*t;
-    face.rod(steel,at(t,-half,21),at(t,half,21),2.5,frontUV);
-  }
-  for(let i=0;i<6;i++) {
-    const lane=i-2.5;
-    face.rod("#ebd8ad",at(0,lane*8,23),at(1,lane*12,23),1.4,frontUV);
-  }
-  back.rod("#663c24",at(0.16,0,-18),at(0.91,0,-18),8,rearUV);
-  back.box("#c4b18e",[1120,-1184,-38],[89,102,6],0.71);
+  // The new drawing already includes the frets, strings and dot inlays.
+  back.rod("#663c24",[708,-698,-18],[1147,-1203,-18],8,rearUV);
+  back.box("#c4b18e",[1188,-1294,-38],[89,102,6],0.71);
   for(const x of [-1,1]) for(const y of [-1,1]) {
-    back.ball(ink,[1120+x*25-y*26,-1184+x*21+y*30,-42],[4,4,2]);
+    back.ball(ink,[1188+x*25-y*26,-1294+x*21+y*30,-42],[4,4,2]);
   }
   const group = new Group();
   group.name = "Guitar";
