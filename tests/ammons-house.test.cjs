@@ -1230,12 +1230,58 @@ test("Afro Puffs preserve the drawn curls, green ties and center part", () => {
     assert.ok(Math.abs((1 - front.uv.y) * 440 - y) < 0.1);
   }
   assert.equal(atPixel(312, 310).length, 0);
+  // Both lower locks must reach the same depth in front of and behind the sheet.
+  const [left, right] = group.getObjectsByProperty("name", "Parted Hair");
+  for (const [x, y] of [[52,325],[80,349],[101,370],[119,385]]) {
+    const near = atPixel(312-x,y).filter(hit => hit.object === left);
+    const far = atPixel(312+x,y).filter(hit => hit.object === right);
+    assert.ok(near.length && far.length);
+    assert.ok(Math.abs(near[0].point.z - far[0].point.z) < 0.002);
+    assert.ok(Math.abs(near.at(-1).point.z - far.at(-1).point.z) < 0.002);
+  }
   for (const [x,y,part] of [[230,277,"Afro Puff"], [408,281,"Afro Puff"],
     [256,311,"Parted Hair"], [386,307,"Parted Hair"]]) {
     const hits = atPixel(x, y);
     const tie = hits.filter(h => h.object.name === "Green Hair Tie");
     const strand = hits.filter(h => h.object.name === part);
     assert.ok(tie[0].distance < strand.at(-1).distance && strand[0].distance < tie.at(-1).distance);
+  }
+});
+
+test("puff sides sample the inner curls and stitched patches cross the hat seam", () => {
+  const { createHeadwear } = require("../src/lib/characters/headwear.ts");
+  const puffs = createHeadwear({ "Head Item": "Afro Puffs" }).group;
+  const clusters = puffs.getObjectsByProperty("name", "Afro Puff");
+  assert.equal(clusters.length, 2);
+  for (const puff of clusters) {
+    const { position, profile } = puff.geometry.attributes;
+    for (const side of [-1, 1]) {
+      let edge = 0;
+      for (let i = 1; i < position.count; i++) {
+        if (side * position.getX(i) > side * position.getX(edge)) edge = i;
+      }
+      assert.ok(profile.getX(edge) > 0.99);
+      assert.ok(Math.abs(profile.getY(edge)*624 - (position.getX(edge) < 0 ? 152 : 463)) < 50);
+    }
+  }
+  for (const [head, part, width, height, row] of [
+    ["Baseball Cap", "Cap Crown", 365, 239, 90],
+    ["Santa Hat", "Santa Hat Tail", 700, 642, 186],
+  ]) {
+    const mesh = createHeadwear({ "Head Item": head }).group.getObjectByName(part);
+    const { position, uv, profile } = mesh.geometry.attributes;
+    let center = 0, distance = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      if (position.getX(i) <= 0) continue;
+      const d = Math.abs((1-uv.getY(i))*height-row) + 1000*Math.abs(position.getZ(i));
+      if (d < distance - 1e-5 || (Math.abs(d-distance)<1e-5 && position.getX(i)>position.getX(center))) {
+        center = i;
+        distance = d;
+      }
+    }
+    assert.ok(distance < 5);
+    assert.equal(profile.getX(center), 0);
+    assert.ok(Math.abs(uv.getX(center-1)-uv.getX(center+1))*width < 0.1);
   }
 });
 
@@ -1252,6 +1298,36 @@ test("Dumbo ears show the correct artwork and left/right orientation from either
       return hit.uv.x;
     });
     assert.ok(u[0] < u[1] && u[1] < 0.5 && u[2] > 0.5 && u[2] < u[3]);
+  }
+});
+
+test("Dumbo ears, pigtails and hats have continuous side normals and color transitions", () => {
+  const { createHeadwear } = require("../src/lib/characters/headwear.ts");
+  for (const head of ["Dumbo Ears", "Pigtails", "Baseball Cap", "Santa Hat"]) {
+    const { group, layers } = createHeadwear({ "Head Item": head });
+    const joins = new Map();
+    let matched = 0, blended = 0;
+    group.updateMatrixWorld(true);
+    group.traverse(mesh => {
+      if (!layers.some(layer => layer.material === mesh.material)) return;
+      const { position, normal, profile } = mesh.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const n = new THREE.Vector3().fromBufferAttribute(normal, i);
+        assert.ok(Math.abs(n.length()-1) < 0.001, head + " " + mesh.name);
+        const weight = profile.getX(i);
+        if (weight > 0 && weight < 1) blended++;
+        if (head !== "Dumbo Ears" || weight !== 1) continue;
+        const key = new THREE.Vector3().fromBufferAttribute(position, i).toArray()
+          .map(v => Math.round(v * 1e6)).join(",");
+        const prior = joins.get(key);
+        if (prior && prior.material !== mesh.material) {
+          assert.ok(prior.n.distanceTo(n) < 1e-5);
+          matched++;
+        } else joins.set(key, { material: mesh.material, n });
+      }
+    });
+    assert.ok(blended > 0, head);
+    if (head === "Dumbo Ears") assert.ok(matched > 100);
   }
 });
 

@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
+import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
 import { crownRadiusAt } from "./sheet";
 import { applyInkOutline } from "./ink";
@@ -7,6 +7,66 @@ import { spring } from "./motion";
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 type Section = [row: number, left: number, right: number, radius: number];
+
+// Round the traced contours between samples without moving the original landmarks.
+function contour(rows: number[][], j: number) {
+  const i = Math.floor(j / 3), t = (j % 3) / 3;
+  if (!t) return rows[i];
+  return rows[i].map((b, k) => {
+    const a = rows[Math.max(0, i - 1)][k], c = rows[i + 1][k];
+    const d = rows[Math.min(rows.length - 1, i + 2)][k];
+    return b + 0.5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)));
+  });
+}
+
+// Keep distinct UVs on either side of a join, but share the lighting normal.
+// The texture fades into the local pigment where projection stretches the ink.
+function rounded(geometry: BufferGeometry, sides: number, pigment: string,
+  half = false, mate?: BufferGeometry) {
+  const tint = new Color(pigment);
+  const stride = sides + 1;
+  const normals = geometry.attributes.normal;
+  const profile = new Float32BufferAttribute(new Float32Array(normals.count * 4), 4);
+  const sum = new Vector3(), v = new Vector3();
+  for (let i = 0; i < normals.count; i++) {
+    const angle = (i % stride) / sides * Math.PI * (half ? 1 : 2);
+    const facing = Math.abs(half ? Math.sin(angle) : Math.cos(angle));
+    profile.setXYZW(i, 1 - MathUtils.smoothstep(facing, 0.05, 0.54), tint.r, tint.g, tint.b);
+  }
+  geometry.setAttribute("profile", profile);
+  for (let start = 0; start < normals.count; start += stride) {
+    const p = geometry.attributes.position;
+    const pole = v.fromBufferAttribute(p, start).distanceToSquared(
+      sum.fromBufferAttribute(p, start + sides / 2)) < 1e-14;
+    // A collapsed ring is a single point. Avoid a pinwheel of alternating
+    // artwork and side color across its triangles.
+    if (pole) {
+      for (let k = start; k < start + stride; k++) profile.setX(k, 1);
+    }
+    if (half && !mate) continue;
+    const other = mate?.attributes.normal ?? normals;
+    if (pole) {
+      sum.set(0, 0, 0);
+      for (let k = start; k < start + stride; k++) {
+        sum.add(v.fromBufferAttribute(normals, k));
+        if (mate) sum.add(v.fromBufferAttribute(other, k));
+      }
+      sum.normalize();
+      for (let k = start; k < start + stride; k++) {
+        normals.setXYZ(k, sum.x, sum.y, sum.z);
+        other.setXYZ(k, sum.x, sum.y, sum.z);
+      }
+    } else {
+      for (const offset of mate ? [0, sides] : [0]) {
+        const a = start + offset, b = start + sides - offset;
+        sum.fromBufferAttribute(normals, a).add(v.fromBufferAttribute(other, b)).normalize();
+        normals.setXYZ(a, sum.x, sum.y, sum.z);
+        other.setXYZ(b, sum.x, sum.y, sum.z);
+      }
+    }
+  }
+  return geometry;
+}
 
 function surface(rows: number, sides: number, sample: (row: number, t: number) => Vertex) {
   const vertices: number[] = [], uv: number[] = [], indices: number[] = [];
@@ -25,6 +85,27 @@ function surface(rows: number, sides: number, sample: (row: number, t: number) =
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// The source drawings cut each cloth patch off at the silhouette. Join
+// the two halves inside the cloth, keeping the stitches on the outer edges.
+function joinPatch(mesh: Mesh, sides: number, direction: number, width: number, height: number,
+  top: number, bottom: number, center: (row: number) => number, span: number, fullWrap = false) {
+  const { uv, profile } = mesh.geometry.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const angle = 2*Math.PI*((i % (sides+1))/sides - 0.5);
+    if (direction*Math.sin(angle) < 0) continue;
+    const row = (1-uv.getY(i))*height;
+    const depth = Math.abs(Math.cos(angle));
+    const blend = (1-MathUtils.smoothstep(depth,0.38,0.72))
+      * MathUtils.smoothstep(row,top-15,top) * (1-MathUtils.smoothstep(row,bottom,bottom+15));
+    const x = center(row) - direction*span*depth;
+    // Do not fold the sampled edge back over the stitches on the wide tail.
+    const wrap = fullWrap ? MathUtils.smoothstep(row,top-25,top)
+      * (1-MathUtils.smoothstep(row,bottom,bottom+25)) : blend;
+    uv.setX(i,MathUtils.lerp(uv.getX(i),x/width,wrap));
+    profile.setX(i,profile.getX(i)*(1-blend));
+  }
 }
 
 export function createHeadwear(look: Record<string, string>) {
@@ -54,13 +135,25 @@ export function createHeadwear(look: Record<string, string>) {
       color, side: DoubleSide, specular: "#141414", shininess: 18,
       alphaTest: name === "Santa Hat" ? 0.25 : 0,
     });
+    const curls = name === "Afro Puffs";
+    const smooth = curls || ["Dumbo Ears", "Dumbo Ears Back", "Pigtails", "Santa Hat", "Baseball Cap"].includes(key);
+    material.customProgramCacheKey = () => curls ? "curl-profile" : name === "Santa Hat" ? "santa-profile" : smooth ? "round-profile" : "headwear";
     material.onBeforeCompile = shader => {
+      if (smooth) {
+        shader.vertexShader = "attribute vec4 profile; varying vec4 vProfile;\n" + shader.vertexShader
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\n vProfile = profile;");
+        shader.fragmentShader = "varying vec4 vProfile;\n" + shader.fragmentShader;
+      }
       shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
         #ifdef USE_MAP
           vec4 art = texture2D(map, vMapUv);
           ${name === "Santa Hat"
             ? "diffuseColor.rgb = art.rgb;\n          diffuseColor.a *= art.a;"
             : "diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);"}
+          ${curls ? `vec4 curl = texture2D(map, vProfile.yz);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuse, curl.rgb, curl.a), vProfile.x);`
+          : smooth ? `diffuseColor.rgb = mix(diffuseColor.rgb, vProfile.yzw, vProfile.x);
+          diffuseColor.a = mix(diffuseColor.a, opacity, vProfile.x);` : ""}
         #endif
       `).replace("#include <opaque_fragment>", `
         outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.4;
@@ -74,6 +167,9 @@ export function createHeadwear(look: Record<string, string>) {
     return material;
   }
   function add(geometry: BufferGeometry, material: MeshPhongMaterial, p: Point = [0, 0, 0]) {
+    if (material === materials.get("Baseball Cap") && !geometry.hasAttribute("profile")) {
+      geometry.setAttribute("profile", new Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 4), 4));
+    }
     const mesh = new Mesh(geometry, material);
     mesh.position.set(...p);
     group.add(mesh);
@@ -86,30 +182,36 @@ export function createHeadwear(look: Record<string, string>) {
   // The fourth value supplies depth independently of the illustrated width.
   function volume(mat: MeshPhongMaterial, width: number, height: number, origin: Point, scale: number,
     sections: Section[], ripple = 0, earBack?: [row: number, left: number, right: number][],
-    verticalScale = scale) {
+    verticalScale = scale, pigment = "#" + mat.color.getHexString()) {
+    const smooth = head !== "Bull Horns";
+    const rows = smooth ? (sections.length - 1) * 3 + 1 : sections.length;
+    const outline = Array.from({ length: rows }, (_, j) => smooth ? contour(sections, j) : sections[j]);
+    const back = earBack && Array.from({ length: rows }, (_, j) => contour(earBack, j));
     function sample(j: number, t: number, rear = false): Vertex {
-      const [row, left, right, depth] = sections[j];
+      const [row, left, right, depth] = outline[j];
       const a = t * 2 * pi + pi;
-      const fold = 1 + ripple * (Math.sin(7 * a + j * 0.7) + 0.55 * Math.cos(11 * a));
+      const fold = 1 + ripple * (Math.sin(7 * a + j * 0.7 / 3) + 0.55 * Math.cos(11 * a));
       const mid = (left + right) / 2;
       const dx = (right - left) / 2 * Math.sin(a);
       // Inset the profile UVs so the ink outline doesn't stretch into a
       // broad black stripe when looking straight across the character.
-      const inset = 1 - 0.12 * Math.sin(a) ** 6;
+      const inset = 1 - (smooth ? 0.035 : 0.12) * Math.sin(a) ** 6;
       const x = (mid + dx * fold - origin[0]) * scale;
       const y = origin[1] - row * verticalScale;
       const z = origin[2] + depth * Math.cos(a) * scale * fold;
-      if (rear && earBack) {
+      if (rear && back) {
         // From behind, increasing model X runs left across the supplied artwork.
-        const [v, l, r] = earBack[j];
+        const [v, l, r] = back[j];
         return [x, y, z, (l + r - (r - l) * Math.sin(a) * inset) / (2 * 640), v / 360];
       }
       return [x, y, z, (mid + dx * inset) / width, row / height];
     }
-    if (!earBack) return add(surface(sections.length, 36, sample), mat);
-    add(surface(sections.length, 18, (j, t) => sample(j, 0.75 + t / 2, true)),
-      finish("#e98a94", "Dumbo Ears Back"));
-    return add(surface(sections.length, 18, (j, t) => sample(j, 0.25 + t / 2)), mat);
+    if (!smooth) return add(surface(rows, 36, sample), mat);
+    if (!earBack) return add(rounded(surface(rows, 56, sample), 56, pigment), mat);
+    const rear = surface(rows, 24, (j, t) => sample(j, 0.75 + t / 2, true));
+    const front = surface(rows, 24, (j, t) => sample(j, 0.25 + t / 2));
+    add(rounded(rear, 24, pigment, true), finish("#e98a94", "Dumbo Ears Back"));
+    return add(rounded(front, 24, pigment, true, rear), mat);
   }
 
   const head = look["Head Item"];
@@ -151,7 +253,9 @@ export function createHeadwear(look: Record<string, string>) {
     // Radii traced every five degrees from the two separate curl clusters,
     // starting at the right edge. Round off the tops cropped by the NFT frame.
     function puff(cx: number, cy: number, radii: number[]) {
-      const steps = 24;
+      const steps = 40;
+      const side = new Float32BufferAttribute(new Float32Array((steps+1)*(radii.length+1)*4), 4);
+      let vertex = 0;
       const geometry = surface(steps + 1, radii.length, (j, t) => {
         const angle = 2 * pi * t;
         const latitude = pi * j / steps;
@@ -161,11 +265,19 @@ export function createHeadwear(look: Record<string, string>) {
         const radius = span * MathUtils.lerp(142, rim, span ** 2);
         const px = cx + radius * Math.cos(angle);
         const py = cy - radius * Math.sin(angle);
-        const depth = Math.cos(latitude) * (138 + (rim - 142) * span ** 2
-          + 6 * Math.sin(9 * latitude + cx) * span);
+        // Continue the lobes around the sides instead of extruding each ink
+        // outline into a dark ring. Keep the front silhouette at latitude pi/2.
+        const lobe = Math.sin(10*angle + 3*Math.cos(latitude) + cx) * span**2;
+        const sideCurl = Math.cos(11*Math.atan2(py-cy, 135*Math.cos(latitude)) + cx);
+        const depth = Math.cos(latitude) * (132 + 11*lobe
+          + 9*sideCurl + 6*Math.sin(9*latitude + cx)*span);
+        const blend = 1 - MathUtils.smoothstep(Math.abs(Math.cos(latitude)), 0.35, 0.78);
+        side.setXYZW(vertex++, blend, (cx + depth*0.85)/624, 1-(cy + (py-cy)*0.81)/440, 0);
         return [xAt(px), yAt(py), -0.008 + depth * 0.00096,
           px / 624, Math.max(0.5, py) / 440];
       });
+      rounded(geometry, radii.length, "#68432b");
+      geometry.setAttribute("profile", side);
       const cluster = add(geometry, hair);
       cluster.name = "Afro Puff";
       (cx < 312 ? leftPuff : rightPuff)(cluster);
@@ -186,23 +298,32 @@ export function createHeadwear(look: Record<string, string>) {
     // Sweep the parted locks across the crown and sample the striped ties
     // separately so their small green highlights stay visible between curls.
     function lock(name: string, rows: Section[]) {
-      add(surface(rows.length, 32, (j, t) => {
+      const geometry = surface(rows.length, 32, (j, t) => {
         const [py, left, right, depth] = rows[j];
         const angle = 2 * pi * t;
         const px = MathUtils.lerp(left, right, (1 + Math.sin(angle)) / 2);
-        return [xAt(px), yAt(py), 0.014 + depth * Math.cos(angle) * 0.00096, px / 624, py / 440];
-      }), hair).name = name;
+        const centerZ = name === "Parted Hair" ? 0 : 0.014;
+        return [xAt(px), yAt(py), centerZ + depth * Math.cos(angle) * 0.00096, px / 624, py / 440];
+      });
+      rounded(geometry, 32, "#68432b");
+      const profile = geometry.attributes.profile;
+      for (let i = 0; i < profile.count; i++) {
+        const [py, left, right] = rows[Math.floor(i/33)];
+        const z = Math.cos(2*pi*(i%33)/32);
+        profile.setXYZW(i, 1-MathUtils.smoothstep(Math.abs(z),0.25,0.68),
+          ((left+right)/2 + (right-left)*z*0.39)/624, 1-py/440, 0);
+      }
+      add(geometry, hair).name = name;
     }
-    lock("Parted Hair", [
-      [288,304,304,0],[299,282,305,59],[310,255,306,84],[321,240,306,92],
-      [340,224,300,93],[353,214,290,86],[364,205,256,68],[381,191,221,44],
-      [397,179,196,26],[411,175,175,0],
-    ]);
-    lock("Parted Hair", [
+    // Use the same sweep on both sides of the crown. Only the shape is
+    // reflected: each half still samples its own lines in the drawing.
+    const sweep: Section[] = [
       [285,320,320,0],[292,317,353,55],[303,317,382,79],[315,317,397,91],
-      [330,319,410,96],[345,329,417,90],[355,348,424,81],[365,393,430,58],
-      [385,419,441,37],[403,445,445,0],
-    ]);
+      [330,319,410,96],[345,329,417,90],[355,348,424,81],[365,393,430,68],
+      [385,419,443,46],[403,448,448,0],
+    ];
+    lock("Parted Hair", sweep.map(([y,l,r,d]) => [y,624-r,624-l,d]));
+    lock("Parted Hair", sweep);
     lock("Green Hair Tie", [
       [269,233,233,0],[278,225,246,15],[289,224,256,21],[300,231,262,20],
       [310,239,263,15],[322,254,254,0],
@@ -217,7 +338,8 @@ export function createHeadwear(look: Record<string, string>) {
       [[577,76],[597,56],[606,23],[620,25]], [[588,156],[616,165],[622,193]],
       [[548,265],[571,251],[584,260],[582,283]], [[133,286],[122,300],[127,318],[141,325]],
     ]) {
-      const strand = line("#100c09", 0.00145, ...curl.map(([x,y]): Point => [xAt(x), yAt(y), -0.008]));
+      const strand = line("#100c09", 0.00145, ...curl.map(([x,y],i): Point =>
+        [xAt(x), yAt(y), -0.008 + 0.036*Math.sin(i*1.2)]));
       (curl[0][0] < 312 ? leftPuff : rightPuff)(strand);
     }
   }
@@ -230,7 +352,7 @@ export function createHeadwear(look: Record<string, string>) {
       const band = add(new SphereGeometry(1,20,12), finish("#4a270e"), tie);
       band.scale.set(0.019,0.038,0.044);
       band.rotation.z = side*0.48;
-      const tail = volume(hair,768,420,[bandX,0,0],0.00095,sections,0.035);
+      const tail = volume(hair,768,420,[bandX,0,0],0.00095,sections,0.023);
       tail.geometry.translate(0,bandY*0.00095,0);
       tail.geometry.scale(1,0.00079/0.00095,1);
       tail.position.set(...tie);
@@ -252,7 +374,7 @@ export function createHeadwear(look: Record<string, string>) {
     // well below the center of the brow in the original drawing.
     const cuff = [[0,0.144],[0.08,0.173],[0.26,0.186],[0.68,0.191],
       [0.91,0.188],[1,0.18],[0.96,0.133]];
-    add(surface(cuff.length,72,(j,t) => {
+    add(rounded(surface(cuff.length,72,(j,t) => {
       const a = (t-0.5)*2*pi;
       const x = Math.sin(a), z = Math.cos(a);
       const [v,r] = cuff[j];
@@ -263,14 +385,15 @@ export function createHeadwear(look: Record<string, string>) {
       const top = 222 + 36*u + 37*u*u + 12*u**8;
       const bottom = 304 + 37*u + 37*u*u;
       return [x*r,y,z*r*0.88,(247+209*u)/700,MathUtils.lerp(top,bottom,v)/642];
-    }),hat).name = "Santa Hat Cuff";
+    }),72,"#e4d1b5"),hat).name = "Santa Hat Cuff";
 
     // Sink the red fabric into the rolled cuff along its entire slope.
     const crown = [[14,350,350,0],[22,305,396,49],[44,244,434,85],
       [73,185,461,114],[108,142,486,135],[153,113,471,151],[197,92,455,160],
       [225,82,450,163],[260,69,440,157]];
-    add(surface(crown.length,64,(j,t) => {
-      const [row,left,right,depth] = crown[j];
+    const crownRows = Array.from({length:(crown.length-1)*3+1}, (_,j) => contour(crown,j));
+    add(rounded(surface(crownRows.length,64,(j,t) => {
+      const [row,left,right,depth] = crownRows[j];
       const a = (t-0.5)*2*pi;
       const x = Math.sin(a), z = Math.cos(a);
       const blend = MathUtils.smoothstep(row,108,260);
@@ -278,16 +401,17 @@ export function createHeadwear(look: Record<string, string>) {
       const y = 1.305 - row*0.00081 - blend*(0.028*x+0.026*x*x);
       return [(px-246)*0.00094,y,depth*z*0.00092,
         (px-7*x**7)/700,Math.min(row,209+36*x+37*x*x)/642];
-    }),hat).name = "Santa Hat Crown";
+    }),64,"#ae2924"),hat).name = "Santa Hat Crown";
     const origin: Point = [246,1.305,0];
     const tail = volume(hat,700,642,origin,0.00094,[
       [103,461,461,0],[125,409,518,65],[155,395,547,87],[186,410,565,94],
       [223,437,576,82],[249,455,577,66],[278,486,577,51],[327,506,578,40],
       [383,529,581,30],[411,536,584,27],[447,563,600,21],[482,587,610,13],[493,601,601,0]]);
     tail.name = "Santa Hat Tail";
+    joinPatch(tail,56,1,700,642,149,233,y => 547 + (y-160)*0.37, 68, true);
     const pom = volume(hat,700,642,origin,0.00094,[
       [467,624,624,0],[485,564,649,46],[515,544,669,68],[549,542,675,72],
-      [580,558,660,55],[601,574,641,33],[612,607,607,0]],0.065);
+      [580,558,660,55],[601,574,641,33],[612,607,607,0]],0.04,undefined,0.00094,"#e4d1b5");
     pom.name = "Santa Hat Pom-Pom";
     for (const part of [tail,pom]) {
       // Compensate for the player's vertical stretch around the hat tip.
@@ -309,9 +433,9 @@ export function createHeadwear(look: Record<string, string>) {
   if (head === "Baseball Cap") {
     const cap = finish("#315d85", head);
     // Fit the lower band around the temples, lifting it over the brow.
-    const rim = (z: number) => 1.002 + 0.045 * Math.max(0, z);
+    const rim = (z: number) => 1.002 + 0.0225 * (z + Math.sqrt(z*z + 0.012));
     const turn = 0.32;
-    add(surface(25, 72, (j, t) => {
+    const dome = add(rounded(surface(25, 72, (j, t) => {
       const a = (t - 0.5) * 2 * pi;
       const x = Math.sin(a), z = Math.cos(a);
       const latitude = j * pi / 48;
@@ -322,7 +446,10 @@ export function createHeadwear(look: Record<string, string>) {
       const edge = 134 + 66 * Math.max(0, (211 - px) / 192) ** 1.8 + 11 * Math.max(0, (px - 211) / 77);
       return [0.174*x*r, MathUtils.lerp(1.205, rim(z), drop), 0.154*z*r,
         px / 365, MathUtils.lerp(16, edge, drop) / 239];
-    }), cap).name = "Cap Crown";
+    }),72,"#315d85"), cap);
+    dome.name = "Cap Crown";
+    joinPatch(dome,72,1,365,239,65,112,y => 270 + (y-75)*0.31, 40);
+    joinPatch(dome,72,-1,365,239,127,184,y => 25 - (y-145)*0.08, 46);
     // Turn the fabric inward until it meets the sheet along the open rim.
     add(surface(2,72,(j,t) => {
       const a = (t - 0.5) * 2 * pi;
@@ -350,11 +477,35 @@ export function createHeadwear(look: Record<string, string>) {
     }
     const top = add(surface(13,48,(j,t) => bill(t,j/12,0)),cap);
     top.name = "Cap Bill";
-    add(surface(13,48,(j,t) => {
+    const under = add(surface(13,48,(j,t) => {
       const [x,y,z] = bill(t,1-j/12,1);
       return [x,y,z,(284+45*t+10*(1-j/12))/365,(177+28*(1-j/12)+9*t)/239];
-    }),cap).name = "Cap Underside";
-    add(surface(3,48,(j,t) => bill(t,1,j/2)),cap).name = "Cap Edge";
+    }),cap);
+    under.name = "Cap Underside";
+    const edge = add(surface(9,48,(j,t) => {
+      const theta = pi*j/8;
+      const [x,y,z,u,v] = bill(t,1,(1-Math.cos(theta))/2);
+      const radius = 0.0035*Math.sin(theta);
+      const a = turn + (2*t-1)*1.09;
+      return [x+radius*Math.sin(a), y, z+radius*Math.cos(a), u, v];
+    }),cap);
+    edge.name = "Cap Edge";
+    // The bill converges to a single point at each temple. Carry the
+    // neighboring face normal through those tips and around the rolled lip.
+    for (const face of [top, under]) {
+      const n = face.geometry.attributes.normal;
+      const lip = edge.geometry.attributes.normal;
+      for (let j = 0; j <= 12; j++) {
+        for (const side of [0, 48]) {
+          const tip = j*49 + side, neighbor = tip + (side ? -1 : 1);
+          n.setXYZ(tip, n.getX(neighbor), n.getY(neighbor), n.getZ(neighbor));
+        }
+      }
+      for (let k = 0; k <= 48; k++) {
+        const source = (face === top ? 12*49 : 0) + k;
+        lip.setXYZ((face === top ? 0 : 8*49)+k, n.getX(source), n.getY(source), n.getZ(source));
+      }
+    }
   }
   if (head === "Ski Mask") {
     const mask = finish("#36393e", head);
