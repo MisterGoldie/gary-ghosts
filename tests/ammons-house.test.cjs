@@ -231,23 +231,6 @@ test("shoe taps get touch padding without capturing drags or going through walls
   assert.equal(hit(220, 240, true), false);
 });
 
-test("tour cursor and player controls can move independently", () => {
-  const { controllerInput } = require("../src/lib/exploration/movement.ts");
-  const pad = { mapping:"standard", axes:[0,-1,1,0], buttons:[] };
-  pad.buttons[14] = { pressed:true };
-  const both = controllerInput(pad,true);
-  assert.equal(both.move.forward,1);
-  assert.equal(both.view.right,1);
-  assert.equal(both.cursor.right,-1);
-  pad.buttons[14].pressed = false;
-  pad.buttons[4] = { pressed:true };
-  const pointing = controllerInput(pad,true);
-  assert.equal(pointing.move.forward,1);
-  assert.equal(pointing.view,undefined);
-  assert.equal(pointing.cursor.right,1);
-  assert.equal(controllerInput(pad).view.right,1);
-});
-
 test("Xbox B is available without stick movement or an A action", () => {
   const { controllerInput } = require("../src/lib/exploration/movement.ts");
   const pad = { mapping:"standard", axes:[0,0,0,0], buttons:[{}, {pressed:true}] };
@@ -258,11 +241,14 @@ test("Xbox B is available without stick movement or an A action", () => {
 });
 
 test("controller menus wait for release, select once with A and dismiss with B", () => {
-  const buttons = require("../src/lib/exploration/menu-cursor.ts").menuButtons();
+  const buttons = require("../src/lib/exploration/menu-buttons.ts").menuButtons();
   assert.equal(buttons(true,false), undefined);
   buttons(false,false);
-  assert.equal(buttons(true,false), "select");
+  assert.equal(buttons(true,false), "next");
   assert.equal(buttons(true,false), undefined);
+  buttons(false,false);
+  assert.equal(buttons(false,false,true), "previous");
+  assert.equal(buttons(false,false,true), undefined);
   buttons(false,false);
   assert.equal(buttons(false,true), "close");
   assert.equal(buttons(false,true), undefined);

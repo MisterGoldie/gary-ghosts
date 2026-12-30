@@ -429,7 +429,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
           for (const book of model.bookcase.books) offer(book, "Read " + book.story.title, book.bounds);
           if (standing.current) offer("coffee","Drink coffee",model.coffee.bounds,2);
           else {
-            offer(true,"Read book",bookBounds);
+            offer(true,"Open book",bookBounds);
             offer("couch","Sit on couch",couchBounds,1);
           }
           if (!target && standing.current) label = "Stand up";

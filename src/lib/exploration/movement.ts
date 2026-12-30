@@ -29,19 +29,17 @@ export function stickVector(x: number, y: number) {
   return { right:x*scale, forward:-y*scale };
 }
 
-export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping" | "id">, menu = false) {
+export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping" | "id">) {
   if (pad.mapping !== "standard" && !/xbox|xinput/i.test(pad.id)) return;
   const pressed = (index: number) => Number(!!pad.buttons[index]?.pressed);
   const arrows = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12));
   const left = stickVector(pad.axes[0],pad.axes[1]);
   const right = stickVector(pad.axes[2],pad.axes[3]);
-  const pointing = menu && !!pressed(4);
-  const move = menu ? left : arrows ?? left;
-  const view = pointing ? undefined : right;
-  const cursor = menu ? arrows ?? (pointing ? right : undefined) : undefined;
+  const move = arrows ?? left;
+  const view = right;
   const select = !!pressed(0);
   const back = !!pressed(1);
-  if (move || view || select || back || cursor) return { move, view, select, back, cursor };
+  if (move || view || select || back) return { move, view, select, back };
 }
 
 export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
@@ -56,7 +54,7 @@ export function readController(includeIdle = false) {
     let idle = false;
     for (const pad of navigator.getGamepads()) {
       if (!pad?.connected) continue;
-      let input = controllerInput(pad);
+      const input = controllerInput(pad);
       idle = true;
       if (!input) continue;
       if (!document.hasFocus()) return;
@@ -64,8 +62,6 @@ export function readController(includeIdle = false) {
         // Only tour menus share movement. Never pass A/B through to the scene.
         if (!document.querySelector("[data-tour-menu]") ||
             document.querySelector("dialog[open]:not([data-tour-menu]), [aria-modal=true]:not([data-tour-menu])")) return;
-        input = controllerInput(pad,true);
-        if (!input) return;
         return { ...input, menu:true, select:false, back:false };
       }
       return { ...input, menu:false };

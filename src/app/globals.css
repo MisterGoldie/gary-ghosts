@@ -639,22 +639,9 @@ html[data-wallet-transition]::view-transition-new(root) {
     color: #faf6ee;
   }
 
-  .tour-menu-cursor {
-    position: fixed;
-    z-index: 9999;
-    pointer-events: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: 2px solid #fff8e9;
-    box-shadow: 0 0 0 1px #181511bb, inset 0 0 0 1px #181511aa, 0 1px 6px #0006;
-    transform: translate(-50%, -50%);
-    transition: border-color 100ms, background 100ms;
-  }
-  .tour-menu-cursor.is-target {
-    border-color: #80ffac;
-    background: #34da772f;
-  }
+  .pad-hint { display: none; }
+  [data-gamepad] .pad-hint { display: inline; font: bold 16px sans-serif; }
+  .ammons-book-note .pad-hint { order: 1; margin-top: .75rem; }
   .ammons-book-note {
     position: absolute;
     top: 50%;

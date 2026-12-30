@@ -23,7 +23,7 @@ import { createAmbience } from "@/lib/exploration/ambience";
 import { createDoorEffects } from "@/lib/exploration/door-sound";
 import type { GaryStory } from "@/lib/gary-stories";
 import { ShelfBook } from "../ammons/ShelfBook";
-import { watchTourMenus } from "@/lib/exploration/menu-cursor";
+import { watchTourMenus } from "@/lib/exploration/menu-buttons";
 import { handwriting } from "../ammons/book-handwriting";
 import { useHydrated } from "@/lib/useHydrated";
 
@@ -551,6 +551,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         {sceneActive && noteText && (
           <div className="ammons-book-note" role="status" aria-live="polite">
             <button type="button" aria-label="Close note" onClick={() => setNoteText(null)}>×</button>
+            <small className="pad-hint">B &middot; Close {noteText === "boo" ? "book" : "note"}</small>
             {noteText === "groceries" ? (
               <div className={handwriting.className}>
                 <p className="underline">Groceries</p>
@@ -754,7 +755,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             "Walk with the left stick or D-pad. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
-        {sceneActive && inside && "In menus, move the cursor with the D-pad or LB + right stick. Press A to select or B to close. "}
+        {sceneActive && inside && "Press B to close. In bookshelf books, press A for the next page or X for the previous page. "}
         {sceneActive && inside && hospital && `Walk up to a door with a lit sign, then tap the door, select Open or press E. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.

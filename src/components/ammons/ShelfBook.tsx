@@ -45,7 +45,7 @@ export function ShelfBook({ story, onClose, onTurnPage }: { story: GaryStory; on
         if (event.key === "ArrowRight") turn(1);
         if (event.key === "ArrowLeft") turn(-1);
       }}>
-      <button type="button" className={styles.close} aria-label="Close book" onClick={onClose}>×</button>
+      <button type="button" className={styles.close} aria-label="Close book" onClick={onClose}><span className="pad-hint">B &middot; Close </span>×</button>
       <div className={styles.spread}>
         <div className={styles.front}>
           <h3>{story.title}</h3>
@@ -65,9 +65,9 @@ export function ShelfBook({ story, onClose, onTurnPage }: { story: GaryStory; on
             ))}
           </article>
           <div className={styles.turns}>
-            <button type="button" disabled={!page} onClick={() => turn(-1)}>Previous</button>
+            <button type="button" data-page="previous" disabled={!page} onClick={() => turn(-1)}><span className="pad-hint">X &middot; </span>Previous</button>
             <span>{page + 1} / {pages.length}</span>
-            <button type="button" disabled={page === last} onClick={() => turn(1)}>Next</button>
+            <button type="button" data-page="next" disabled={page === last} onClick={() => turn(1)}><span className="pad-hint">A &middot; </span>Next</button>
           </div>
         </div>
       </div>
