@@ -30,6 +30,21 @@ test("Xbox sticks and D-pad work in all four directions", () => {
     assert.deepEqual(controllerInput(pad).move,move);
   }
 });
+test("holding L3 sprints forward in both tours and releasing restores walking", () => {
+  const { controllerInput } = require("../src/lib/exploration/movement.ts");
+  const { advance, atRoom } = require("../src/lib/ammons-interior.ts");
+  for (const move of [advance, advanceHospital]) {
+    const keys = new Set();
+    const pad = { mapping:"standard", id:"Xbox", buttons:[] };
+    for (const [x,y,pressed,expected] of [[0,-1,true,.315],[0,-1,false,.175],[1,-1,true,.315],[1,0,true,.175],[0,1,true,.175],[0,0,true,0]]) {
+      pad.buttons[10] = { pressed };
+      keys.stick = controllerInput({...pad, axes:[x,y,0,0]})?.move;
+      const p = {...atRoom("living"), x:0, z:0, floor:0, yaw:0};
+      move(p,move === advance ? [] : [[]],keys,.1);
+      assert.ok(Math.abs(Math.hypot(p.x,p.z)-expected)<1e-6);
+    }
+  }
+});
 test("left stick moves both tours proportionally without changing the view", () => {
   const { stickVector } = require("../src/lib/exploration/movement.ts");
   const { advance, atRoom } = require("../src/lib/ammons-interior.ts");

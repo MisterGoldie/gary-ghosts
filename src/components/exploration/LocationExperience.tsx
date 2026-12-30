@@ -756,7 +756,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? "Drag to look around. Select Stand up or press B or Escape to return to your spot. "
           : inside
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
-            "Walk with the left stick or D-pad. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
+            "Walk with the left stick or D-pad. Press and hold the left stick (L3) while moving forward to sprint. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
         {sceneActive && "Use LB and RB to highlight controls, A to select and B to go back. Use the D-pad in menus. In bookshelf books, A turns forward and X turns back. "}

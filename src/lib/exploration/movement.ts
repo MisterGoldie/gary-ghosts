@@ -22,7 +22,7 @@ export function look(pose: WalkPose, dx: number, dy: number, height: number) {
   pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch - dy * speed));
 }
 
-export function stickVector(x: number, y: number) {
+export function stickVector(x: number, y: number): { right: number; forward: number; sprint?: boolean } | undefined {
   const radius = Math.hypot(x,y);
   if (!Number.isFinite(radius) || radius <= .2) return;
   const scale = Math.min(1,(radius-.2)/.8)/radius;
@@ -34,6 +34,7 @@ export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping
   const pressed = (index: number) => Number(!!pad.buttons[index]?.pressed);
   const arrows = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12));
   const left = stickVector(pad.axes[0],pad.axes[1]);
+  if (left && pressed(10) && left.forward >= Math.abs(left.right)) left.sprint = true;
   const right = stickVector(pad.axes[2],pad.axes[3]);
   const move = arrows ?? left;
   const view = right;
@@ -81,7 +82,8 @@ export function advance<P extends WalkPose, O extends Bounds>(pose: P, obstacles
   const right = (held.stick?.right ?? 0) + Number(held.has("d")) - Number(held.has("a"));
   const turn = Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"));
   pose.yaw += turn * seconds * 1.65;
-  const distance = seconds * 1.75 / Math.max(1, Math.hypot(forward, right));
+  const speed = held.stick?.sprint && forward > 0 ? 3.15 : 1.75;
+  const distance = seconds * speed / Math.max(1, Math.hypot(forward, right));
   walk(pose, obstacles, distance * forward, distance * right, canEnter);
 }
 
