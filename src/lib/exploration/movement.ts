@@ -29,15 +29,30 @@ export function stickVector(x: number, y: number) {
   return { right:x*scale, forward:-y*scale };
 }
 
-export function leftStick() {
+export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping" | "id">) {
+  if (pad.mapping !== "standard" && !/xbox|xinput/i.test(pad.id)) return;
+  const pressed = (index: number) => Number(!!pad.buttons[index]?.pressed);
+  const move = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12))
+    ?? stickVector(pad.axes[0],pad.axes[1]);
+  const view = stickVector(pad.axes[2],pad.axes[3]);
+  if (move || view) return { move, view };
+}
+
+export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
+  if (!view) return;
+  pose.yaw += view.right * dt * 2.1;
+  pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch + view.forward * dt * 1.6));
+}
+
+export function readController() {
   if (!navigator.getGamepads) return;
   try {
     for (const pad of navigator.getGamepads()) {
-      if (!pad?.connected || pad.mapping !== "standard") continue;
-      const stick = stickVector(pad.axes[0],pad.axes[1]);
-      if (!stick) continue;
+      if (!pad?.connected) continue;
+      const input = controllerInput(pad);
+      if (!input) continue;
       if (!document.hasFocus() || document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) return;
-      return stick;
+      return input;
     }
   } catch {
     // Embedded browsers may block controller access.

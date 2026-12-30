@@ -10,7 +10,7 @@ import { hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book"
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import { usePlayer } from "@/components/exploration/usePlayer";
 import { useWalking } from "@/components/exploration/useWalking";
-import { leftStick } from "@/lib/exploration/movement";
+import { readController } from "@/lib/exploration/movement";
 import { look } from "@/lib/exploration/movement";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import type { HouseSceneProps } from "@/lib/ammons-house";
@@ -426,7 +426,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   useEffect(() => {
     if (!visible || leaving || !navigator.getGamepads) return;
     const timer = window.setInterval(() => {
-      if (!standing.current && !seatMotion.current && !model?.bookcase.busy && leftStick()) invalidate();
+      if (!seatMotion.current && !model?.bookcase.busy && readController()) invalidate();
     }, 60);
     return () => window.clearInterval(timer);
   }, [visible, leaving, model, invalidate]);
@@ -449,7 +449,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       return;
     }
     const pose = walker.current;
-    if (walking.update(delta, visible && !standing.current && !seatMotion.current && !model.bookcase.busy)) invalidate();
+    if (walking.update(delta, visible && !seatMotion.current && !model.bookcase.busy, !!standing.current)) invalidate();
     const next = currentRoom(pose);
     if (room.current !== next) {
       model.bookLift.reset();

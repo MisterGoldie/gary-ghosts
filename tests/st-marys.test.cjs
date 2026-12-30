@@ -2,6 +2,21 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Box3, PerspectiveCamera, Texture, Vector3 } = require("three");
 require("./load-typescript.cjs");
+test("Xbox sticks and D-pad work in all four directions", () => {
+  const { controllerInput, controllerLook } = require("../src/lib/exploration/movement.ts");
+  for (const [x,y,button] of [[-1,0,14],[1,0,15],[0,-1,12],[0,1,13]]) {
+    const pad = { mapping:"standard", id:"Xbox", axes:[x,y,x,y], buttons:[] };
+    const { move, view } = controllerInput(pad);
+    assert.ok(move.right===x && move.forward===-y);
+    const pose = { yaw:0, pitch:0 };
+    controllerLook(pose,view,.05);
+    assert.ok(Math.sign(pose.yaw)===x && Math.sign(pose.pitch)===-y);
+    pad.axes.fill(0);
+    assert.equal(controllerInput(pad),undefined);
+    pad.buttons[button] = { pressed:true };
+    assert.deepEqual(controllerInput(pad).move,move);
+  }
+});
 test("left stick moves both tours proportionally without changing the view", () => {
   const { stickVector } = require("../src/lib/exploration/movement.ts");
   const { advance, atRoom } = require("../src/lib/ammons-interior.ts");
