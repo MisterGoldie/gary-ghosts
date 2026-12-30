@@ -8,28 +8,33 @@ const { createRequire } = require("node:module");
 const { pathToFileURL } = require("node:url");
 const wagmiRequire = createRequire(require.resolve("wagmi/package.json"));
 
-function loadTs(file, imports) {
+function loadTs(file, imports, env = {}) {
   const exports = {};
   const source = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(source, { exports, require: name => imports(name) });
+  vm.runInNewContext(source, { exports, require: name => imports(name), process: { env } });
   return exports;
 }
 
 // Load the actual app's settings without starting real browser wallet SDKs.
-function appSettings() {
+function appSettings(projectId = "") {
   return loadTs(path.resolve(__dirname, "../src/lib/wagmi.ts"), name => {
     if (name === "wagmi") return { createConfig: options => options, http: () => ({}) };
     if (name === "viem") return { fallback: () => ({}) };
     if (name === "wagmi/chains") return { mainnet: { id: 1 } };
     if (name === "wagmi/connectors/injected") return { injected: options => ({ id: "injected", options }) };
     if (name === "wagmi/connectors/coinbaseWallet") return { coinbaseWallet: options => ({ id: "coinbase", options }) };
+    if (name === "wagmi/connectors/walletConnect") return { walletConnect: options => ({ id: "walletConnect", options }) };
     throw new Error("Unexpected config import: " + name);
-  }).wagmiConfig;
+  }, { NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: projectId }).wagmiConfig;
 }
 
-test("the current browser-wallet and Coinbase connectors remain available without an unused WalletConnect SDK", () => {
+test("QR pairing is optional and preserves browser and Coinbase connectors", () => {
+  const qr = appSettings("test-project").connectors[2];
+  assert.equal(qr.id, "walletConnect");
+  assert.equal(qr.options.projectId, "test-project");
+  assert.equal(qr.options.showQrModal, true);
   const config = appSettings();
   assert.equal(config.connectors.length, 2);
   assert.equal(config.connectors[0].id, "injected");

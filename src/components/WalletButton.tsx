@@ -90,9 +90,11 @@ export function WalletButton({ className = "", inlineOptions = false }: { classN
               disabled={isPending}
               className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-bone/85 transition-colors hover:bg-black/5 hover:text-bone disabled:opacity-50"
             >
-              {connector.name}
+              {connector.id === "walletConnect" ? (
+                <span>WalletConnect<span className="block text-xs text-muted">Rainbow or MetaMask</span></span>
+              ) : connector.name}
               <span className="text-label uppercase tracking-[0.14em] text-muted">
-                {connector.type}
+                {connector.id === "walletConnect" ? "QR code" : connector.type}
               </span>
             </button>
           ))}
