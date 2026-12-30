@@ -625,7 +625,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             )}
             {!hospital && inside && controllerPrompt && (
               <span className="tour-door controller-action" role="status">
-                <span>A</span>{controllerPrompt}
+                {controllerPrompt !== "Stand up" && <><span>A</span>{controllerPrompt}</>}
+                {seated && <><span className="controller-back">B</span>Stand up</>}
               </span>
             )}
             {!hospital && inside && !controllerPrompt && room === "living" && (
@@ -747,7 +748,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
       )}
       <p id="tour-viewer-help" className="tour-caption">
         {sceneActive && (seated
-          ? "Drag to look around. Select Stand up or press Escape to return to your spot. "
+          ? "Drag to look around. Select Stand up or press B or Escape to return to your spot. "
           : inside
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Walk with the left stick or D-pad. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "

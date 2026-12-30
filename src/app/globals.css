@@ -788,6 +788,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     max-width: 65%;
     white-space: normal;
   }
+  .controller-action > span.controller-back { background: #ad302b; }
   .controller-action > span {
     display: grid;
     place-items: center;

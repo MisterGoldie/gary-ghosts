@@ -432,7 +432,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
             offer(true,"Read book",bookBounds);
             offer("couch","Sit on couch",couchBounds,1);
           }
-          if (!target && standing.current) { target = "couch"; label = "Stand up"; }
+          if (!target && standing.current) label = "Stand up";
         }
       }
       gesture.select(target,pressed);
@@ -473,6 +473,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     if (!visible || passage || !model || !navigator.getGamepads) return;
     let frame = 0, nextCheck = 0, controller = false, label = "";
     let previous: boolean | undefined;
+    let backReleased = false;
     function show(next: string) {
       if (next !== label) onControllerPrompt(label = next);
     }
@@ -480,6 +481,15 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     function poll(now: number) {
       frame = requestAnimationFrame(poll);
       const pad = seatMotion.current || model?.bookcase.busy ? undefined : readController(true);
+      // Require a release after a modal closes so the same B press can't stand us up.
+      const stand = standing.current && backReleased && pad?.back;
+      backReleased = pad?.back === false;
+      if (stand) {
+        show("");
+        nearby.current?.(undefined);
+        walkRef.current?.toggleSeat();
+        return;
+      }
       if (pad?.move || pad?.view) invalidate();
       if (pad?.move || pad?.view || pad?.select) controller = true;
       const changed = previous !== pad?.select;
@@ -496,7 +506,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       window.removeEventListener("pointerdown", pointer);
       show("");
     };
-  }, [visible, passage, model, invalidate, onControllerPrompt]);
+  }, [visible, passage, model, invalidate, onControllerPrompt, walkRef]);
 
   useFrame((_, delta) => {
     if (!model) return;
