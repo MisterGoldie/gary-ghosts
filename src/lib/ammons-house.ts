@@ -22,6 +22,7 @@ export type HouseSceneProps = {
   onCoffeeSip: () => void;
   walkRef: MutableRefObject<WalkControls | null>;
   onRoomChange: (room: Room) => void;
+  onControllerPrompt: (label: string) => void;
   onSeatChange: (seated: boolean) => void;
   night: boolean;
   visible: boolean;

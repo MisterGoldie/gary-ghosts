@@ -6,11 +6,10 @@ export function createInteriorGesture<T>(hitTest: (x: number, y: number, touch: 
   let drag: { id: number; startX: number; startY: number; x: number; y: number; moved: boolean; target: T; tolerance: number } | null = null;
   let armed = false;
   return {
-    aim(bounds: DOMRect, pressed: boolean | undefined) {
+    select(target: T | undefined, pressed: boolean | undefined) {
       const fire = armed && pressed;
       armed = pressed === false;
       if (pressed === undefined || drag) return false;
-      const target = hitTest(bounds.left + bounds.width/2, bounds.top + bounds.height/2, false);
       if (fire && target) activate(target);
       return !!target;
     },

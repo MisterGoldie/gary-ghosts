@@ -6,7 +6,7 @@ import { Box3, BufferGeometry, Frustum, Group, Material, MathUtils, Matrix4, Mes
 import { USDLoader } from "three/addons/loaders/USDLoader.js";
 import { weatherShoe } from "@/lib/ammons-weather";
 import { LoadingManager, SRGBColorSpace } from "three";
-import { hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
+import { bookBounds, hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/ammons-book";
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import { usePlayer } from "@/components/exploration/usePlayer";
 import { useWalking } from "@/components/exploration/useWalking";
@@ -114,7 +114,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
 }
 
 export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, avatarOptions, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
-  passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
+  passage, entryShade, onThreshold, onControllerPrompt, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
@@ -124,7 +124,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
-  const aim = useRef<((bounds: DOMRect, pressed: boolean | undefined) => boolean) | null>(null);
+  const nearby = useRef<((pressed?: boolean) => string) | null>(null);
   const walking = useWalking(walker, model?.obstacles, advance, onStep);
   const room = useRef(currentRoom(walker.current));
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -394,7 +394,50 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       release: walking.release,
       stop,
     };
-    aim.current = gesture.aim;
+    nearby.current = pressed => {
+      const p = walker.current;
+      const room = currentRoom(p);
+      type Target = Parameters<typeof gesture.select>[0];
+      let best = Infinity, label = "";
+      let target: Target;
+      function offer(item: Target, text: string, box: Box3, range = 1.55) {
+        const dx = MathUtils.clamp(p.x, box.min.x, box.max.x) - p.x;
+        const dz = MathUtils.clamp(p.z, box.min.z, box.max.z) - p.z;
+        const distance = Math.hypot(dx,dz);
+        if (distance > range) return;
+        const center = box.getCenter(new Vector3()).project(camera);
+        if (center.z > 1 || center.z < -1 || Math.abs(center.x)>1.2) return;
+        const score = distance * .35 + Math.hypot(center.x, center.y * .55);
+        if (score >= best) return;
+        best = score;
+        target = item;
+        label = text;
+      }
+      if (pressed !== undefined) {
+        if (room === "porch" || room === "living") {
+          const shoes = model.group.getObjectByName("Scary Gary porch shoes")?.userData.bounds;
+          if (shoes) offer("shoes", "Inspect shoes", shoes, 1.9);
+        }
+        if (room === "kitchen") {
+          model.refrigerator.updateWorldMatrix(true,false);
+          offer("groceries", "Read note", model.groceryBounds.clone().applyMatrix4(model.refrigerator.matrixWorld));
+        }
+        if (room === "living") {
+          if (night) offer("clock","Check time",clockBounds);
+          offer("painting","View painting",paintingBounds);
+          offer("records","Play records",model.recordBounds);
+          for (const book of model.bookcase.books) offer(book, "Read " + book.story.title, book.bounds);
+          if (standing.current) offer("coffee","Drink coffee",model.coffee.bounds,2);
+          else {
+            offer(true,"Read book",bookBounds);
+            offer("couch","Sit on couch",couchBounds,1);
+          }
+          if (!target && standing.current) { target = "couch"; label = "Stand up"; }
+        }
+      }
+      gesture.select(target,pressed);
+      return label;
+    };
     canvas.addEventListener("pointerdown", startLook);
     canvas.addEventListener("pointermove", gesture.move);
     canvas.addEventListener("pointerup", gesture.end);
@@ -405,7 +448,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     return () => {
       stop();
       walkRef.current = null;
-      aim.current = null;
+      nearby.current = null;
       canvas.removeEventListener("pointerdown", startLook);
       canvas.removeEventListener("pointermove", gesture.move);
       canvas.removeEventListener("pointerup", gesture.end);
@@ -428,36 +471,32 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   // Wake the on-demand renderer when an idle controller starts moving.
   useEffect(() => {
     if (!visible || passage || !model || !navigator.getGamepads) return;
-    const canvas = gl.domElement;
-    const marker = document.createElement("span");
-    marker.setAttribute("aria-hidden", "true");
-    marker.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;color:white;text-shadow:0 1px 3px black;font:bold 15px sans-serif;display:none";
-    marker.textContent = "•";
-    const prompt = document.createElement("span");
-    prompt.style.cssText = "position:absolute;left:14px;top:50%;transform:translateY(-50%);background:#215f34;border:1px solid white;border-radius:50%;width:22px;line-height:20px;text-align:center";
-    prompt.textContent = "A";
-    marker.appendChild(prompt);
-    canvas.parentElement?.appendChild(marker);
-    let frame = 0, until = 0, nextCheck = 0;
+    let frame = 0, nextCheck = 0, controller = false, label = "";
     let previous: boolean | undefined;
+    function show(next: string) {
+      if (next !== label) onControllerPrompt(label = next);
+    }
+    function pointer() { controller = false; show(""); }
     function poll(now: number) {
       frame = requestAnimationFrame(poll);
       const pad = seatMotion.current || model?.bookcase.busy ? undefined : readController(true);
       if (pad?.move || pad?.view) invalidate();
-      if (pad?.move || pad?.view || pad?.select) until = now + 4500;
+      if (pad?.move || pad?.view || pad?.select) controller = true;
       const changed = previous !== pad?.select;
       previous = pad?.select;
-      if (!pad || now > until) marker.style.display = "none";
-      if (!changed && (!pad || now > until || now < nextCheck)) return;
-      nextCheck = now + 140;
-      const hit = aim.current?.(canvas.getBoundingClientRect(), pad?.select);
-      if (!pad || now > until) return;
-      marker.style.display = "block";
-      prompt.hidden = !hit;
+      if (!changed && (!controller || !pad || now < nextCheck)) return;
+      nextCheck = now + 100;
+      const action = nearby.current?.(pad?.select);
+      show(controller && action ? action : "");
     }
+    window.addEventListener("pointerdown", pointer);
     frame = requestAnimationFrame(poll);
-    return () => { cancelAnimationFrame(frame); marker.remove(); };
-  }, [visible, passage, model, invalidate, gl]);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointerdown", pointer);
+      show("");
+    };
+  }, [visible, passage, model, invalidate, onControllerPrompt]);
 
   useFrame((_, delta) => {
     if (!model) return;

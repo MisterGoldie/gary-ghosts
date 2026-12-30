@@ -231,19 +231,18 @@ test("shoe taps get touch padding without capturing drags or going through walls
   assert.equal(hit(220, 240, true), false);
 });
 
-test("Xbox A selects the center target once and ignores held presses across dialogs", () => {
+test("Xbox A selects the nearby target once and ignores held presses across dialogs", () => {
   const { controllerInput } = require("../src/lib/exploration/movement.ts");
   const pad = { mapping:"standard", axes:[0,0,0,0], buttons:[{pressed:true}] };
   const pressed = controllerInput(pad).select;
   assert.equal(pressed,true);
   const selected = [];
   let target = "shoes";
-  const gesture = createInteriorGesture((x,y) => x===550 && y===320 && target, () => {}, item => selected.push(item));
-  const bounds = {left:50,top:20,width:1000,height:600};
-  for (const state of [false,pressed,pressed,undefined,pressed]) gesture.aim(bounds,state);
+  const gesture = createInteriorGesture(() => false, () => {}, item => selected.push(item));
+  for (const state of [false,pressed,pressed,undefined,pressed]) gesture.select(target,state);
   for (target of ["groceries", "book", false]) {
-    gesture.aim(bounds,false);
-    gesture.aim(bounds,pressed);
+    gesture.select(target,false);
+    gesture.select(target,pressed);
   }
   assert.deepEqual(selected,["shoes","groceries","book"]);
 });

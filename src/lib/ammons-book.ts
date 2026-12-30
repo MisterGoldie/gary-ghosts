@@ -43,7 +43,7 @@ export function createBookLift(book: Object3D, cover: Object3D) {
 }
 
 // Enclose all three rotated books, including their spines, without covering the table.
-const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));
+export const bookBounds = new Box3(new Vector3(-1.42, 0.505, 0.57), new Vector3(-0.92, 0.71, 0.97));
 
 export function hitsLivingRoomBook(camera: Camera, room: Object3D, x: number, y: number,
   bounds: { left: number; top: number; width: number; height: number }) {

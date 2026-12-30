@@ -767,6 +767,22 @@ html[data-wallet-transition]::view-transition-new(root) {
     z-index: 1;
   }
   .tour-door:hover { background: #fff8e9; }
+  .tour-viewer[data-inside="true"] .tour-door.controller-action {
+    pointer-events: none;
+    max-width: 65%;
+    white-space: normal;
+  }
+  .controller-action > span {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: #216736;
+    color: white;
+    font: bold 1rem sans-serif;
+  }
   .tour-walk {
     right: 0.95rem;
     bottom: 0.95rem;
@@ -871,7 +887,7 @@ html[data-wallet-transition]::view-transition-new(root) {
   }
 
   .tour-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .tour-walk button:active))
-    :is(.tour-scene-label, .tour-door, .tour-walk, .ammons-case-trigger) {
+    :is(.tour-scene-label, .tour-door, .tour-walk, .ammons-case-trigger):not(.controller-action) {
     opacity: 0;
     pointer-events: none;
   }
