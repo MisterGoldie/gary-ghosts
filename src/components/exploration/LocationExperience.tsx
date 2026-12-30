@@ -623,7 +623,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             {hospital && inside && hospitalPrompt && !riding && (
               <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
                 disabled={!ready} onClick={activateHospitalDoor}>
-                <span className="hospital-open-key" aria-hidden="true">A</span>
+                <span className="hospital-open-key" aria-hidden="true">X</span>
                 {hospitalPrompt}
               </button>
             )}
@@ -668,7 +668,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
               </button>
             )}
             {(!inside || (!hospital && !controllerPrompt && room === "porch")) && (
-              <button type="button" data-pad-default={!inside || undefined} data-porch-exit={inside || undefined} className="tour-door" disabled={!ready} onClick={() => switchView(!inside)}>
+              <button type="button" data-pad-door className="tour-door" disabled={!ready} onClick={() => switchView(!inside)}>
+                <span className="hospital-open-key" aria-hidden="true">X</span>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
                 </svg>
@@ -758,9 +759,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Walk with the left stick or D-pad. Press and hold the left stick (L3) while moving forward to sprint. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
-        {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
+        {sceneActive && "Press X for doors and the elevator. "}
+        {sceneActive && inside && !hospital && "Press A to interact with objects. "}
         {sceneActive && "Use LB and RB to highlight controls, A to select and B to go back. Use the D-pad in menus. In bookshelf books, A turns forward and X turns back. "}
-        {sceneActive && inside && hospital && `Walk up to a door with a lit sign and press A, press E or select Open. Select ${hospitalViews.hall} to return to the elevator. `}
+        {sceneActive && inside && hospital && `Walk up to a door with a lit sign and press X, press E or select Open. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>

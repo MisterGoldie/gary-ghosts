@@ -95,7 +95,7 @@ export function watchTourMenus(section: HTMLElement) {
     if (!pad) { clear(); held = true; return; }
     const down = (i:number) => !!pad.buttons[i]?.pressed;
     const direction = Number(down(5))-Number(down(4));
-    const pressed = !!direction || down(0) || down(1);
+    const pressed = !!direction || down(0) || down(1) || down(2);
     const fire = pressed && !held;
     held = pressed;
     if (choice && (!choice.isConnected || choice.matches(":disabled") || (!pressed && pad.axes.some(axis=>Math.abs(axis)>.3)))) clear();
@@ -105,6 +105,8 @@ export function watchTourMenus(section: HTMLElement) {
         ".ammons-case-trigger:enabled, .tour-rooms button:enabled, .tour-tools :is(button,select):enabled, .tour-chapter-button:enabled, .tour-read-story:enabled"
       )).filter(item=>item.getClientRects().length);
       choice = highlight(choice,cycleChoice(controls,choice,direction));
+    } else if (down(2)) {
+      if (!choice) section.querySelector<HTMLButtonElement>("button[data-pad-door]:enabled")?.click();
     } else if (choice) {
       if (down(1)) clear();
       else if (choice instanceof HTMLSelectElement) {

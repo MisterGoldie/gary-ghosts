@@ -15,6 +15,26 @@ test("elevator waits for A release, cycles available floors and confirms once", 
   assert.equal(buttons(true,false,false),undefined);
 });
 
+test("double A jumps once without activating an object, holding A selects once", () => {
+  const { createJump } = require("../src/lib/exploration/movement.ts");
+  const jump = createJump();
+  jump.poll(false,0);
+  assert.equal(jump.poll(true,10),false);
+  jump.poll(false,60);
+  assert.equal(jump.poll(true,200),false);
+  assert.equal(jump.poll(false,480),false);
+  assert.equal(jump.arc(480),1);
+  assert.equal(jump.arc(760),0);
+  jump.poll(true,800);
+  assert.equal(jump.poll(true,1100),true);
+  assert.equal(jump.poll(true,1200),false);
+  assert.equal(jump.arc(1200),0);
+  jump.poll(false,1300);
+  jump.poll(true,1400);
+  jump.poll(undefined,1450);
+  assert.equal(jump.poll(true,1500),false);
+  assert.equal(jump.arc(1600),0);
+});
 test("Xbox sticks and D-pad work in all four directions", () => {
   const { controllerInput, controllerLook } = require("../src/lib/exploration/movement.ts");
   for (const [x,y,button] of [[-1,0,14],[1,0,15],[0,-1,12],[0,1,13]]) {
@@ -322,8 +342,11 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
         assert.equal(beginRoomEntry(model,p),true);
       });
       gesture.select(room,false);
-      gesture.select(room,controllerInput(pad).select);
-      gesture.select(room,controllerInput(pad).select);
+      gesture.select(room,controllerInput(pad).open);
+      assert.equal(pushes,0);
+      pad.buttons = [{},{},{pressed:true}];
+      gesture.select(room,controllerInput(pad).open);
+      gesture.select(room,controllerInput(pad).open);
       assert.equal(pushes,1);
       assert.equal(beginRoomEntry(model,p),false);
       assert.equal(updateRoomDoors(model,p,model.entry.approach+.4,false),false);

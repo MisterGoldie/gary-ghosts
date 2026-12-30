@@ -1,5 +1,5 @@
 import { useMemo, type RefObject } from "react";
-import { controllerLook, readController, type WalkInput, type WalkKey, type WalkPose } from "@/lib/exploration/movement";
+import { controllerLook, createJump, readController, type WalkInput, type WalkKey, type WalkPose } from "@/lib/exploration/movement";
 
 // Inputs use the same stride and tap length in every building. Each floor
 // supplies its collision routine, including any stairs or level transitions.
@@ -11,6 +11,7 @@ export function useWalking<P extends WalkPose, O>(
   return useMemo(() => {
     const keys: WalkInput = new Set<WalkKey>();
     let stride = .64;
+    const jump = createJump();
 
     function move(seconds: number, stick?: WalkInput["stick"]) {
       keys.stick = stick;
@@ -18,11 +19,12 @@ export function useWalking<P extends WalkPose, O>(
       const p = walker.current;
       const { x, z } = p;
       advance(p, obstacles, keys, seconds);
-      stride += Math.hypot(p.x - x, p.z - z);
+      if (!jump.arc(performance.now())) stride += Math.hypot(p.x - x, p.z - z);
       if (stride >= .76) { onStep(); stride = 0; }
       return true;
     }
     return {
+      jump,
       press(key: WalkKey) {
         if (keys.has(key)) return;
         keys.add(key);
@@ -31,7 +33,7 @@ export function useWalking<P extends WalkPose, O>(
       },
       release(key: WalkKey) { keys.delete(key); },
       stop() { keys.clear(); },
-      reset() { keys.clear(); stride = .64; },
+      reset() { keys.clear(); stride = .64; jump.reset(); },
       update(delta: number, allowController = true, seated = false) {
         const dt = Math.min(delta, .07);
         const input = allowController ? readController() : undefined;

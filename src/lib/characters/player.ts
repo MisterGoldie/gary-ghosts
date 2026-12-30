@@ -278,7 +278,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],
     reset() { motion.initialized = false; },
-    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose, handReach?: HandReach) {
+    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose, handReach?: HandReach, jump = 0) {
       sheet.updateFace(dt, reduced);
       const floor = pose.floor ?? 0;
       const dx = pose.x - last.x, dz = pose.z - last.z;
@@ -315,6 +315,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       sheet.mesh.morphTargetInfluences![1] = reduced ? 0 : Math.sin(clothPhase);
       const onSteps = pose.onSteps ?? false;
       group.position.copy(last);
+      group.position.y += .42 * jump;
       if (onSteps) group.position.y += 0.088;
       group.visible = opacity > 0;
       if (material.transparent !== (opacity < 1)) {
@@ -340,7 +341,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         // Only the advancing foot clears the floor. Ease into both contacts.
         const lift = Math.max(0, s * passing) ** 2 * walking;
         const reach = s * swing * (onSteps ? 0.085 : 0.205);
-        arm.rotation.set(swing * s * 0.29,0,s*.66);
+        arm.rotation.set(swing * s * 0.29,0,s*(.66 + .55*jump));
         arm.scale.y = 1/stretch;
         if (handReach && handReach.side===s && handReach.weight>0) {
           // Solve in the stretched torso's frame, including bob, lean and floor height.
@@ -353,7 +354,8 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
           arm.scale.y = MathUtils.lerp(arm.scale.y,MathUtils.clamp(length/contact,.56,1.12),weight);
         }
         leg.position.set(s*0.092, 0.41 + lift * (onSteps ? 0.095 : 0.065), reach);
-        leg.rotation.set(0, s * 0.38 * (1-walking), 0);
+        leg.position.y += .045 * jump;
+        leg.rotation.set(.24 * jump, s * 0.38 * (1-walking), 0);
         boot.rotation.y = s * (0.48 - 0.36 * walking);
         trouser.rotation.x = -Math.atan2(reach, 0.32);
       }

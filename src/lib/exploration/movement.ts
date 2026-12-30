@@ -40,7 +40,35 @@ export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping
   const view = right;
   const select = !!pressed(0);
   const back = !!pressed(1);
-  if (move || view || select || back) return { move, view, select, back };
+  const open = !!pressed(2);
+  if (move || view || select || back || open) return { move, view, select, back, open };
+}
+
+export function createJump() {
+  let armed = false, first = -Infinity, launch = -Infinity;
+  return {
+    reset() { armed = false; first = launch = -Infinity; },
+    // A single tap activates the nearby object only after the double-tap window.
+    poll(pressed: boolean | undefined, now: number) {
+      if (pressed === undefined) { first = -Infinity; armed = false; return; }
+      const tap = armed && pressed;
+      armed = !pressed;
+      if (now - launch < 560) return false;
+      const single = Number.isFinite(first) && now - first > 280;
+      if (single) first = -Infinity;
+      if (tap) {
+        if (Number.isFinite(first)) {
+          launch = now;
+          first = -Infinity;
+        } else first = now;
+      }
+      return single;
+    },
+    arc(now: number) {
+      const t = Math.min(1, Math.max(0, (now - launch) / 560));
+      return 4 * t * (1 - t);
+    },
+  };
 }
 
 export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
@@ -60,16 +88,16 @@ export function readController(includeIdle = false) {
       if (!input) continue;
       if (!document.hasFocus()) return;
       if (document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {
-        // Only tour menus share movement. Never pass A/B through to the scene.
+        // Only tour menus share movement. Keep face buttons inside menus.
         if (!document.querySelector("[data-tour-menu]") ||
             document.querySelector("dialog[open]:not([data-tour-menu]), [aria-modal=true]:not([data-tour-menu])")) return;
-        return { ...input, move:stickVector(pad.axes[0],pad.axes[1]), menu:true, select:false, back:false };
+        return { ...input, move:stickVector(pad.axes[0],pad.axes[1]), menu:true, select:false, back:false, open:false };
       }
-      if (document.querySelector("[data-pad-choice]")) return { ...input, menu:true, select:false, back:false };
+      if (document.querySelector("[data-pad-choice]")) return { ...input, menu:true, select:false, back:false, open:false };
       return { ...input, menu:false };
     }
     if (includeIdle && idle && document.hasFocus() && !document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {
-      return { move: undefined, view: undefined, select: false, back: false, menu:false };
+      return { move: undefined, view: undefined, select: false, back: false, open:false, menu:false };
     }
   } catch {
     // Embedded browsers may block controller access.

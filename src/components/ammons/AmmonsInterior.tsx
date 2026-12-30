@@ -263,7 +263,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   useEffect(() => {
     if (!model || leaving) return;
     const canvas = gl.domElement;
-    type HouseTarget = boolean | typeof model.bookcase.books[number] | "outside" | "shoes" | "groceries" | "clock" | "painting" | "records" | "coffee" | "couch";
+    type HouseTarget = boolean | typeof model.bookcase.books[number] | "shoes" | "groceries" | "clock" | "painting" | "records" | "coffee" | "couch";
     const gesture = createInteriorGesture<HouseTarget>(
       (x, y, touch) => {
         const room = currentRoom(walker.current);
@@ -288,10 +288,6 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         invalidate();
       },
       target => {
-        if (target === "outside") {
-          canvas.closest(".tour-viewer")?.querySelector<HTMLButtonElement>("[data-porch-exit]")?.click();
-          return;
-        }
         if (target === "clock") {
           onReadNote("3:03 AM");
           return;
@@ -442,7 +438,6 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
             label = standing.current ? "Stand up" : "Sit on couch";
           }
         }
-        if (room === "porch" && !target) target = "outside";
       }
       gesture.select(target,pressed);
       return label;
@@ -502,11 +497,14 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         return;
       }
       if (pad?.move || pad?.view || pad?.select) controller = true;
-      const changed = previous !== pad?.select;
-      previous = pad?.select;
+      const single = walking.jump.poll(standing.current || pad?.open ? undefined : pad?.select, now);
+      if (walking.jump.arc(now)) invalidate();
+      const pressed = standing.current ? pad?.select : single;
+      const changed = previous !== pressed;
+      previous = pressed;
       if (!changed && (!controller || !pad || now < nextCheck)) return;
       nextCheck = now + 100;
-      const action = nearby.current?.(pad?.select);
+      const action = nearby.current?.(pressed);
       show(controller && action ? action : "");
     }
     window.addEventListener("pointerdown", pointer);
@@ -516,7 +514,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       window.removeEventListener("pointerdown", pointer);
       show("");
     };
-  }, [visible, passage, model, invalidate, onControllerPrompt, walkRef]);
+  }, [visible, passage, model, invalidate, onControllerPrompt, walkRef, walking]);
 
   useFrame((_, delta) => {
     if (!model) return;
@@ -564,13 +562,15 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     }
     seatMotion.current = null;
     const now = performance.now();
+    const jump = standing.current ? 0 : walking.jump.arc(now);
+    if (jump) invalidate();
     if (avatar && follow.current && !standing.current) {
       const dt = Math.min(delta, 0.07);
       const grounded = housePose(pose);
       const opacity = follow.current.place(camera, grounded, dt, reducedMotion.current);
-      avatar.update(grounded, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now));
+      avatar.update(grounded, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now), undefined, undefined, jump);
     } else {
-      camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51, pose.z);
+      camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51 + (reducedMotion.current ? 0 : .32*jump), pose.z);
       camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");
     }
     // Aim at this frame's camera after the third-person follow adjustment.

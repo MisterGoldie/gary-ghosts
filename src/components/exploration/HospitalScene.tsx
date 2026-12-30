@@ -249,7 +249,11 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const dt = Math.min(delta, .07);
     const ride = riding.current;
     const pad = ride || model.entry ? undefined : readController(true);
-    selectDoor.current?.(pad?.menu ? undefined : pad?.select);
+    selectDoor.current?.(pad?.menu ? undefined : pad?.open);
+    const now = performance.now();
+    if (ride || model.entry || pad?.open) walking.jump.reset();
+    else walking.jump.poll(pad?.menu ? undefined : pad?.select, now);
+    const jump = walking.jump.arc(now);
     if (ride) {
       ride.time = Math.min(ride.time+dt, ride.shot.duration);
       const current = ride.shot.pose(ride.time);
@@ -284,9 +288,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (player.current && follow.current) {
       const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
-      player.current.update(p,performance.now()/1000,dt,reduced.current,opacity,undefined,model.entry?.reach);
+      player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump);
     } else {
-      camera.position.set(p.x,1.51+(p.floor ?? 0),p.z);
+      camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);
       const reach = model.entry?.reach;
       const weight = reach?.weight ?? 0;
       camera.rotation.set(p.pitch-.56*weight,-p.yaw+(reach?.side ?? 0)*.52*weight,0,"YXZ");
