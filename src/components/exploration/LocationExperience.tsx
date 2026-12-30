@@ -23,6 +23,7 @@ import { createAmbience } from "@/lib/exploration/ambience";
 import { createDoorEffects } from "@/lib/exploration/door-sound";
 import type { GaryStory } from "@/lib/gary-stories";
 import { ShelfBook } from "../ammons/ShelfBook";
+import { watchTourMenus } from "@/lib/exploration/menu-cursor";
 import { handwriting } from "../ammons/book-handwriting";
 import { useHydrated } from "@/lib/useHydrated";
 
@@ -227,6 +228,9 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const chapter = story.sections[active.section];
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
+  useEffect(() => {
+    if (sceneActive && sceneVisible && sectionRef.current) return watchTourMenus(sectionRef.current);
+  }, [sceneActive, sceneVisible]);
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
   const onRoomDoorOpen = useCallback(() => { doorEffectsRef.current?.playRoomDoor(); }, []);

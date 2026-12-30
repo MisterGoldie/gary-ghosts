@@ -231,6 +231,17 @@ test("shoe taps get touch padding without capturing drags or going through walls
   assert.equal(hit(220, 240, true), false);
 });
 
+test("controller menus wait for release, select once with A and dismiss with B", () => {
+  const buttons = require("../src/lib/exploration/menu-cursor.ts").menuButtons();
+  assert.equal(buttons(true,false), undefined);
+  buttons(false,false);
+  assert.equal(buttons(true,false), "select");
+  assert.equal(buttons(true,false), undefined);
+  buttons(false,false);
+  assert.equal(buttons(false,true), "close");
+  assert.equal(buttons(false,true), undefined);
+});
+
 test("Xbox A selects the nearby target once and ignores held presses across dialogs", () => {
   const { controllerInput } = require("../src/lib/exploration/movement.ts");
   const pad = { mapping:"standard", axes:[0,0,0,0], buttons:[{pressed:true}] };
