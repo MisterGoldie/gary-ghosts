@@ -100,7 +100,7 @@ function department(level: Level) {
         wall(side*2,z,2,true);
         closedDoor(builder,side,z);
       }
-      sign(String(number),side*1.77,1.67,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,color);
+      sign(String(number),side*1.77,1.75,z-Math.sign(z)*1.09,.42,.23,-side*Math.PI/2,color);
     }
     for (const x of [-1,1]) box(x,3.16,side*1.6,.025,.48,.025,iron);
     box(0,2.73,side*1.6,2.98,.48,.07,trim);

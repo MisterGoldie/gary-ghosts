@@ -47,11 +47,14 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2;
     ctx.strokeRect(6, 6, canvas.width-12, 108);
-    ctx.font = "bold 65px Georgia, serif";
+    // Georgia's old-style digits dip below the uppercase baseline.
+    ctx.font = /\d/.test(text) ? 'bold 65px "Times New Roman", Times, serif' : "bold 65px Georgia, serif";
     ctx.fillStyle = ink;
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, canvas.width/2, 63, canvas.width - 36);
+    ctx.textBaseline = "alphabetic";
+    const metrics = ctx.measureText(text);
+    const baseline = (canvas.height + metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    ctx.fillText(text, canvas.width/2, baseline, canvas.width - 36);
     const map = new CanvasTexture(canvas);
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 4;

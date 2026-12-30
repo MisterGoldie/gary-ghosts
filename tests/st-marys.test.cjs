@@ -249,12 +249,12 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
       assert.equal(nearbyDoor(model,p),room);
       assert.equal(beginRoomEntry(model,p),true);
       assert.equal(beginRoomEntry(model,p),false);
-      updateRoomDoors(model,p,model.entry.approach+.4,false);
+      assert.equal(updateRoomDoors(model,p,model.entry.approach+.4,false),false);
       assert.equal(room.progress,0);
       assert.ok(room.lever.rotation.x<-.3);
-      updateRoomDoors(model,p,.32,false);
+      assert.equal(updateRoomDoors(model,p,.32,false),true);
       assert.ok(room.hinge.rotation.y*side>0 && room.hinge.rotation.y*side<Math.PI/2);
-      updateRoomDoors(model,p,.5,false);
+      assert.equal(updateRoomDoors(model,p,.5,false),false);
       assert.ok(!blocks(room.barrier,side*2,z));
       assert.equal(nearbyDoor(model,p),undefined);
       function stride(key,frames) {
@@ -281,7 +281,7 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
       stride("w",15);
       assert.equal(roomAt(model,p),undefined);
       assert.equal(beginRoomEntry(model,p),true);
-      updateRoomDoors(model,p,.01,true);
+      assert.equal(updateRoomDoors(model,p,.01,true),true);
       assert.equal(model.entry,null);
       assert.equal(room.lever.rotation.x,0);
       stride("w",32);

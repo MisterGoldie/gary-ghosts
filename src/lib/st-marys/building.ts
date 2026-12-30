@@ -125,9 +125,12 @@ function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, 
   }
 }
 
+/** Returns true only on the frame a manual push starts. */
 export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduced: boolean, random = Math.random) {
   const entry = model.entry;
+  const waitingForPush = entry && !entry.room.opening;
   const t = entry ? advanceEntry(entry,p,dt,reduced) : 0;
+  const pushed = !!waitingForPush && entry.room.opening;
   const level = levelAt(p.floor ?? 0);
   const inside = roomAt(model,p);
   for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
@@ -171,6 +174,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
     if (t<=.55) room.lever.localToWorld(reach.point.set(-room.side*.15,.023,-.11));
     if (t>=1.14) cancelRoomEntry(model);
   }
+  return pushed;
 }
 
 export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkKey>, dt: number) {

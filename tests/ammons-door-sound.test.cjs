@@ -10,6 +10,7 @@ function audioHarness() {
     playbackRate: {}, frequency: {},
     connect(next) { return next; }, disconnect() {},
     start(...args) { played.push([this.buffer, ...args]); },
+    stop() { played.push(["stop"]); },
   });
   const context = {
     currentTime: 0, sampleRate: 8000, destination: {},
@@ -68,12 +69,18 @@ test("hospital loads only the door recordings and retains footsteps", async t =>
   const { context, played } = audioHarness();
   const effects = createDoorEffects(context, { doorOnly: true });
   await effects.ready;
-  assert.deepEqual(files, ["/dooropen.mp3", "/doorclose.mp3"]);
+  assert.deepEqual(files, ["/dooropen.mp3", "/doorclose.mp3", "/dooropen2.mp3", "/elevator.mp3"]);
   effects.playDoorPassage();
+  effects.playRoomDoor();
+  effects.insideElevator(true);
+  effects.insideElevator(true);
   assert.deepEqual(played.map(([buffer]) => buffer.path), files);
   assert.equal(played[1][1], played[0][0].duration + .2);
   effects.step();
-  assert.equal(played.length, 3);
+  effects.insideElevator(false);
+  effects.insideElevator(false);
+  assert.equal(played.length, 6);
+  assert.deepEqual(played[5], ["stop"]);
   effects.dispose();
 });
 

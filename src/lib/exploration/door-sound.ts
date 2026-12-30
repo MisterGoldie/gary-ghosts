@@ -6,7 +6,7 @@ export function createDoorEffects(context: AudioContext, { doorOnly = false } = 
   const controller = new AbortController();
   const playStep = createFootsteps(context);
   const clips = new Map<string, AudioBuffer>();
-  const files = doorOnly ? ["dooropen", "doorclose"] : ["coffeesound", "dooropen", "doorclose", "turnpage"];
+  const files = doorOnly ? ["dooropen", "doorclose", "dooropen2", "elevator"] : ["coffeesound", "dooropen", "doorclose", "turnpage"];
   const ready = Promise.all(files.map(async name => {
     const response = await fetch("/" + name + ".mp3", { signal: controller.signal });
     if (!response.ok) throw new Error("Tour sound could not load: " + name);
@@ -32,6 +32,26 @@ export function createDoorEffects(context: AudioContext, { doorOnly = false } = 
     return start + length;
   }
 
+  let elevator: AudioBufferSourceNode | undefined;
+  function insideElevator(inside: boolean) {
+    if (!inside) {
+      elevator?.stop();
+      elevator = undefined;
+      return;
+    }
+    const buffer = clips.get("elevator");
+    if (disposed || elevator || !buffer) return;
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.setValueAtTime(0.22, context.currentTime);
+    source.connect(gain).connect(context.destination);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start();
+    elevator = source;
+  }
+
   function playDoorPassage() {
     const opened = playClip("dooropen", 0, Infinity, 0.28);
     if (opened !== undefined) playClip("doorclose", 0, 0.48, 0.32, opened + 0.2);
@@ -44,13 +64,16 @@ export function createDoorEffects(context: AudioContext, { doorOnly = false } = 
 
   return {
     ready,
+    insideElevator,
     playDoorPassage,
+    playRoomDoor() { playClip("dooropen2", 0, Infinity, 0.28); },
     step() { if (!disposed) playStep(); },
     sip,
     turnPage() { playClip("turnpage", 0, Infinity, 0.3); },
     dispose() {
       if (disposed) return;
       disposed = true;
+      insideElevator(false);
       controller.abort();
       clips.clear();
     },

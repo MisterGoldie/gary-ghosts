@@ -228,6 +228,8 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const sceneActive = started && !unavailable && canAccess;
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
+  const onRoomDoorOpen = useCallback(() => { doorEffectsRef.current?.playRoomDoor(); }, []);
+  const onCabin = useCallback((inside: boolean) => { doorEffectsRef.current?.insideElevator(inside); }, []);
   const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
   const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
   const onThreshold = useCallback((entered: boolean) => {
@@ -523,10 +525,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             {hospital && connectedWallet ? (
               <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
-                entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onEnter={() => visitHospital("hall")}
+                entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onRoomDoorOpen={onRoomDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
-                level={level} onLevel={setLevel} onElevator={callElevator} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
+                level={level} onLevel={setLevel} onElevator={callElevator} onCabin={onCabin} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}

@@ -36,6 +36,7 @@ type Props = {
   level: Level;
   onLevel: (level: Level) => void;
   onElevator: () => void;
+  onCabin: (inside: boolean) => void;
   onPrompt: (prompt: string) => void;
   onRoomLabel: (label: string) => void;
   onRiding: (riding: boolean) => void;
@@ -43,6 +44,7 @@ type Props = {
   entering: boolean;
   entryShade: MutableRefObject<HTMLDivElement | null>;
   onDoorOpen: () => void;
+  onRoomDoorOpen: () => void;
   onEnter: () => void;
   onStep: () => void;
   onReady: () => void;
@@ -111,7 +113,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 }
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans,
-  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding }: LoadedProps) {
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin }: LoadedProps) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
@@ -119,6 +121,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const eye = useRef(new Vector3());
   const pose = useRef<WalkPose>({ ...hospitalArrivals.hall, floor: 0 });
   const riding = useRef<{ shot: ReturnType<typeof createRide>; time: number } | null>(null);
+  useEffect(() => () => onCabin(false), [onCabin, visible]);
   const nearby = useRef("");
   const label = useRef("");
   const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep);
@@ -239,6 +242,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (ride) {
       ride.time = Math.min(ride.time+dt, ride.shot.duration);
       const current = ride.shot.pose(ride.time);
+      // The sliding doors sit at x=2 on every floor.
+      onCabin(camera.position.x > 2 && ride.time < ride.shot.duration);
       model.show(current);
       if (level!==current) onLevel(current);
       if (player.current) player.current.group.visible = false;
@@ -256,7 +261,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const current = levelAt(p.floor ?? 0);
     model.show(current);
     if (current!==level) onLevel(current);
-    updateRoomDoors(model,p,dt,reduced.current);
+    if (updateRoomDoors(model,p,dt,reduced.current)) onRoomDoorOpen();
     const inside = roomAt(model,p);
     const door = nearbyDoor(model,p);
     const prompt = model.entry ? "" : door ? "Open" : nearElevator(p) && p.x>-.6 ? "Elevator" : "";
