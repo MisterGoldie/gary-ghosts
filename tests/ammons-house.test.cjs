@@ -1634,6 +1634,42 @@ test("the skateboard's rear deck uses the supplied grip-side artwork", async () 
   avatar.dispose();
 });
 
+test("walking and sprinting plant alternating boots without sliding or extra footsteps", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(399);
+  const pose = { x:0, z:0, yaw:Math.PI };
+  const shoes = avatar.layers.find(layer => layer.url?.startsWith("/ghost-shoes/"));
+  const boots = [];
+  avatar.group.traverse(part => { if (part.material === shoes.material) boots.push(part); });
+  assert.equal(boots.length, 2);
+  let time = 0;
+  const tick = speed => {
+    pose.z += speed / 60;
+    time += 1 / 60;
+    return avatar.update(pose, time, 1 / 60, false, 1);
+  };
+  for (const speed of [1.75, 3.15]) {
+    for (let i = 0; i < 60; i++) tick(speed);
+    let previous, contacts = 0;
+    for (let i = 0; i < 120; i++) {
+      if (!tick(speed)) continue;
+      contacts++;
+      const foot = boots.find(boot => boot.parent.position.y < .411);
+      assert.ok(foot && foot !== previous);
+      previous = foot;
+      const landing = foot.getWorldPosition(new THREE.Vector3());
+      for (let j = 0; j < 5; j++, i++) {
+        assert.equal(tick(speed), false);
+        assert.ok(foot.getWorldPosition(new THREE.Vector3()).distanceTo(landing) < .001);
+      }
+    }
+    assert.ok(speed === 1.75 ? contacts >= 5 && contacts <= 6 : contacts >= 7 && contacts <= 8);
+  }
+  for (let i = 0; i < 60; i++) assert.equal(tick(0), false);
+  for (const boot of boots) assert.ok(Math.abs(boot.parent.position.z) < .001);
+  avatar.dispose();
+});
+
 test("pants use the correct pair of leg textures and keep boots attached during a stride", async () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
@@ -1647,17 +1683,18 @@ test("pants use the correct pair of leg textures and keep boots attached during 
     assert.equal(url, "/ghost-pants/" + trait.value.toLowerCase() + ".webp");
     const art = await sharp(path.join(__dirname, "../public", url)).metadata();
     assert.deepEqual([art.width, art.height, art.hasAlpha], [280, 310, true]);
-    const legs = avatar.group.children.filter(part => part.material === material);
+    const legs = avatar.group.children.filter(part => part.children.some(child => child.material === material));
     assert.equal(legs.length, 2);
-    const shoes = avatar.layers.find(layer => layer.url?.startsWith("/ghost-shoes/"));
+    const shoes = avatar.layers.find(layer => layer.material.defines?.BOOT_ART !== undefined || layer.url?.startsWith("/ghost-shoes/"));
     for (const leg of legs) {
       assert.ok(leg.children.some(child => child.material === shoes.material));
-      const uv = leg.geometry.attributes.uv;
+      const uv = leg.children.find(child => child.material === material).geometry.attributes.uv;
       for (let i = 0; i < uv.count; i++) assert.equal(uv.getX(i) < 0.5, leg.position.x < 0);
     }
     avatar.update({ x: 0, z: 0, yaw: 0 }, 0, 0.016, false, 1);
     avatar.update({ x: 0, z: 0.15, yaw: 0 }, 0.1, 0.016, false, 0.5);
-    assert.ok(legs[0].rotation.x * legs[1].rotation.x < 0);
+    const angles = legs.map(leg => leg.children.find(child => child.material === material).rotation.x);
+    assert.ok(angles[0] * angles[1] < 0);
     assert.equal(material.opacity, 0.5);
     avatar.dispose();
   }

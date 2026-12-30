@@ -127,7 +127,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const nearby = useRef("");
   const selectDoor = useRef<((pressed?: boolean) => void) | null>(null);
   const label = useRef("");
-  const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep);
+  const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep, player);
   const reduced = useRef(false);
 
   // Widen the view even where corridor walls limit the follow distance.
@@ -288,7 +288,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (player.current && follow.current) {
       const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
-      player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump);
+      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump);
+      if (landed) onStep();
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);
       const reach = model.entry?.reach;

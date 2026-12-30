@@ -125,11 +125,11 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
   const nearby = useRef<((pressed?: boolean) => string) | null>(null);
-  const walking = useWalking(walker, model?.obstacles, advance, onStep);
   const room = useRef(currentRoom(walker.current));
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
   const reducedMotion = useRef(false);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson && !leaving, avatarId, avatarOptions);
+  const walking = useWalking(walker, model?.obstacles, advance, onStep, player);
 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();
@@ -568,7 +568,8 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       const dt = Math.min(delta, 0.07);
       const grounded = housePose(pose);
       const opacity = follow.current.place(camera, grounded, dt, reducedMotion.current);
-      avatar.update(grounded, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now), undefined, undefined, jump);
+      const landed = avatar.update(grounded, now / 1000, dt, reducedMotion.current, opacity * model.bookcase.avatarOpacity(now), undefined, undefined, jump);
+      if (landed) onStep();
     } else {
       camera.position.set(pose.x, standing.current ? 1.24 : floorHeight(pose) + 1.51 + (reducedMotion.current ? 0 : .32*jump), pose.z);
       camera.rotation.set(viewPitch(pose), -pose.yaw, 0, "YXZ");

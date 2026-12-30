@@ -6,7 +6,7 @@ import { controllerLook, createJump, readController, type WalkInput, type WalkKe
 export function useWalking<P extends WalkPose, O>(
   walker: RefObject<P>, obstacles: O[] | undefined,
   advance: (pose: P, obstacles: O[], keys: Set<WalkKey>, dt: number) => void,
-  onStep: () => void,
+  onStep: () => void, player: RefObject<unknown>,
 ) {
   return useMemo(() => {
     const keys: WalkInput = new Set<WalkKey>();
@@ -19,8 +19,11 @@ export function useWalking<P extends WalkPose, O>(
       const p = walker.current;
       const { x, z } = p;
       advance(p, obstacles, keys, seconds);
-      if (!jump.arc(performance.now())) stride += Math.hypot(p.x - x, p.z - z);
-      if (stride >= .76) { onStep(); stride = 0; }
+      // In third person the animated boot landing supplies the sound.
+      if (!player.current && !jump.arc(performance.now())) {
+        stride += Math.hypot(p.x - x, p.z - z);
+        if (stride >= .76) { onStep(); stride = 0; }
+      }
       return true;
     }
     return {
@@ -41,5 +44,5 @@ export function useWalking<P extends WalkPose, O>(
         return move(dt, seated ? undefined : input?.move) || !!input?.view;
       },
     };
-  }, [walker, obstacles, advance, onStep]);
+  }, [walker, obstacles, advance, onStep, player]);
 }

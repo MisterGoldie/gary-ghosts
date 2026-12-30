@@ -81,7 +81,7 @@ function wristwatch(material: MeshLambertMaterial) {
 
 // Facing and stride belong to the walker, independent of the selected model.
 export function createPlayerMotion() {
-  return { last: new Vector3(), facing: 0, heading: 0, phase: 0, clothTravel: 0, stride: 0, initialized: false };
+  return { last: new Vector3(), facing: 0, heading: 0, phase: 0, clothTravel: 0, stride: 0, run: 0, initialized: false };
 }
 
 export function createPlayerGhost(id?: number, motion = createPlayerMotion(), options: {floorShadow?: boolean} = {}) {
@@ -265,7 +265,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   group.add(shade);
   const { last } = motion;
   const direction = new Vector3(), resting = new Vector3(), rotation = new Quaternion();
-  const contact = look["Arm Color"] ? .49 : .32;
+  const armLength = look["Arm Color"] ? .49 : .32;
   group.rotation.y = motion.facing;
   let previousSpin = 0;
   return {
@@ -284,20 +284,33 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const dx = pose.x - last.x, dz = pose.z - last.z;
       const travel = Math.hypot(dx, dz);
       const reset = !motion.initialized || travel > 0.55;
+      const onSteps = pose.onSteps ?? false;
+      const speed = dt > 0 ? travel / dt : 0;
+      const runTarget = onSteps ? 0 : MathUtils.smoothstep(speed, 1.85, 3.15);
+      const previousContact = .6 + .1 * motion.run;
+      motion.run = reset ? 0 : MathUtils.damp(motion.run, runTarget, 10, dt);
+      const stepLength = .6 + .22 * motion.run;
+      // Each half cycle ends with a new foot taking the weight. Running
+      // shortens the planted part of the cycle and adds a brief flight.
+      const contact = .6 + .1 * motion.run;
+      const support = 1 - contact;
+      let footfall = false;
       if (reset) {
         motion.facing = motion.heading = pi - pose.yaw;
         motion.stride = motion.phase = 0;
         motion.initialized = true;
       } else if (travel > 0.0001) {
         motion.heading = Math.atan2(dx, dz);
-        // One footfall every 60 cm, independent of frame rate or direction.
-        motion.phase += travel * pi / 0.6;
+        const before = motion.phase / pi;
+        const after = before + travel / stepLength;
+        footfall = Math.floor(after - contact) > Math.floor(before - previousContact);
+        motion.phase = (after % 2) * pi;
         // Keep the drape continuous when the feet reset to their idle stance.
         motion.clothTravel = (motion.clothTravel + travel * pi / 0.6 * 0.45) % (2 * pi);
         motion.stride = MathUtils.damp(motion.stride, 1, 13, dt);
       } else {
         motion.stride = MathUtils.damp(motion.stride, 0, 12, dt);
-        if (motion.stride < 0.001) motion.stride = motion.phase = 0;
+        if (motion.stride < 0.001) motion.stride = 0;
       }
       last.set(pose.x, floor, pose.z);
       if (handReach) motion.heading = handReach.facing;
@@ -307,13 +320,13 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const facingStep = reset ? 0 : Math.atan2(
         Math.sin(motion.facing - previousFacing), Math.cos(motion.facing - previousFacing));
       group.rotation.y = motion.facing;
-      const walking = reduced || gallery ? 0 : motion.stride;
+      const walking = reduced || gallery ? 0 : motion.stride * (1 - jump);
+      const running = motion.run * walking;
       const swing = Math.sin(motion.phase) * walking;
       const passing = Math.cos(motion.phase);
       const clothPhase = reduced ? 0 : time * 0.85 + motion.clothTravel;
       sheet.mesh.morphTargetInfluences![0] = reduced ? 0 : Math.cos(clothPhase);
       sheet.mesh.morphTargetInfluences![1] = reduced ? 0 : Math.sin(clothPhase);
-      const onSteps = pose.onSteps ?? false;
       group.position.copy(last);
       group.position.y += .42 * jump;
       if (onSteps) group.position.y += 0.088;
@@ -334,14 +347,26 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       shade.visible = floorShadow && !onSteps;
       shade.material.opacity = 0.38 * opacity;
       body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) * (1-walking)
-        + 0.012 * passing * passing * walking);
-      body.rotation.z = passing * walking * 0.012;
-      body.rotation.x = handReach ? .047*handReach.weight : 0;
+        + passing * passing * (.017 * walking - .033 * running) + .016 * running);
+      if (!gallery) {
+        body.position.x = -.009 * passing * walking;
+        body.rotation.y = swing * (.045 + .025 * motion.run);
+      }
+      body.rotation.z = passing * walking * .008;
+      body.rotation.x = handReach ? .047*handReach.weight : .012 * walking + .044 * running;
       for (const { arm, leg, trouser, boot, s } of limbs) {
-        // Only the advancing foot clears the floor. Ease into both contacts.
-        const lift = Math.max(0, s * passing) ** 2 * walking;
-        const reach = s * swing * (onSteps ? 0.085 : 0.205);
-        arm.rotation.set(swing * s * 0.29,0,s*(.66 + .55*jump));
+        // Local phase runs from -1 to 1, with the foot passing under the
+        // hip at zero. Move back exactly as fast as the root during stance.
+        const phase = (motion.phase / pi + (s > 0 ? 1 : 0)) % 2 - 1;
+        const recovery = MathUtils.clamp(phase / contact, -1, 1);
+        // Match the position and backward velocity of the planted boot
+        // at both ends of the swing, so it lands without skating forward.
+        const offset = Math.abs(phase) >= contact
+          ? Math.sign(phase) - phase
+          : recovery * (support + .5 * (1 - recovery * recovery));
+        const reach = offset * stepLength * walking * (onSteps ? .35 : 1);
+        const lift = Math.cos(.5 * pi * recovery) ** 2 * walking;
+        arm.rotation.set(swing * s * (.26 + .18 * motion.run),0,s*(.66 + .55*jump));
         arm.scale.y = 1/stretch;
         if (handReach && handReach.side===s && handReach.weight>0) {
           // Solve in the stretched torso's frame, including bob, lean and floor height.
@@ -351,12 +376,17 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
           resting.set(0,-1,0).applyQuaternion(arm.quaternion);
           rotation.setFromUnitVectors(resting,direction.normalize()).multiply(arm.quaternion);
           arm.quaternion.slerp(rotation,weight);
-          arm.scale.y = MathUtils.lerp(arm.scale.y,MathUtils.clamp(length/contact,.56,1.12),weight);
+          arm.scale.y = MathUtils.lerp(arm.scale.y,MathUtils.clamp(length/armLength,.56,1.12),weight);
         }
-        leg.position.set(s*0.092, 0.41 + lift * (onSteps ? 0.095 : 0.065), reach);
+        leg.position.set(s*0.092, 0.41 + lift * (onSteps ? .105 : .075 + .06 * motion.run), reach);
         leg.position.y += .045 * jump;
         leg.rotation.set(.24 * jump, s * 0.38 * (1-walking), 0);
         boot.rotation.y = s * (0.48 - 0.36 * walking);
+        // The boot mesh is authored relative to the hip. Rotate around
+        // the ankle so the heel lifts first without detaching the cuff.
+        const pitch = lift * (.06 - .22 * recovery);
+        boot.rotation.x = pitch;
+        boot.position.z = (.19 + boot.position.y) * Math.sin(pitch);
         trouser.rotation.x = -Math.atan2(reach, 0.32);
       }
       let torsoTurn = facingStep;
@@ -395,6 +425,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       items.update(time, reduced, motion.stride, motion.phase, torsoTurn, dt);
       headwear.update(motion.stride, motion.phase, torsoTurn, dt, reduced);
       updatePet?.(time, dt, motion.stride, reduced, reset);
+      return footfall && jump === 0 && !gallery;
     },
     dispose() {
       paint?.dispose();
