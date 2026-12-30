@@ -15,6 +15,7 @@ import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
 import { ExteriorOrbit } from "./ExteriorOrbit";
 import { DoorwayShot } from "./DoorwayShot";
+import { FifthFloor } from "./FifthFloor";
 import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
@@ -37,6 +38,7 @@ type Props = {
   onLevel: (level: Level) => void;
   onElevator: () => void;
   onCabin: (inside: boolean) => void;
+  onRecordsNoise: () => void;
   onPrompt: (prompt: string) => void;
   onRoomLabel: (label: string) => void;
   onRiding: (riding: boolean) => void;
@@ -113,7 +115,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 }
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans,
-  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin }: LoadedProps) {
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise }: LoadedProps) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
@@ -292,6 +294,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#969684",night ? .85 : 1.65]} />
     <directionalLight position={[3,6,2]} intensity={night ? .45 : 1.1} />
     <group position-y={elevation(level)}>
+    {level===5 && <FifthFloor active={visible && !!model} reduced={reduced} noise={onRecordsNoise}/>}
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}
     <pointLight position={[-6,2.9,1]} color="#afdeff" intensity={12} distance={7} />
     <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />

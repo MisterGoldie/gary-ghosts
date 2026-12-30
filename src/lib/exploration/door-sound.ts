@@ -65,6 +65,25 @@ export function createDoorEffects(context: AudioContext, { doorOnly = false } = 
   return {
     ready,
     insideElevator,
+    recordsNoise() {
+      if (disposed || !doorOnly) return;
+      // Short bursts of static with a hollow double knock underneath.
+      const rate = context.sampleRate;
+      const buffer = context.createBuffer(1, Math.floor(rate*.85), rate);
+      const samples = buffer.getChannelData(0);
+      const gap = .19 + Math.random()*.24;
+      const pitch = 680 + Math.random()*240;
+      let hiss = 0;
+      for (let i=0; i<samples.length; i++) {
+        const t = i/rate;
+        const age = t<gap ? t : t-gap;
+        hiss = .86*hiss + .14*(Math.random()*2-1);
+        samples[i] = (Math.sin(pitch*age)*.65 + hiss)*Math.exp(-age*17)
+          + hiss*.32*Math.sin(Math.PI*i/samples.length);
+      }
+      clips.set("records",buffer);
+      playClip("records",0,Infinity,.16);
+    },
     playDoorPassage,
     playRoomDoor() { playClip("dooropen2", 0, Infinity, 0.28); },
     step() { if (!disposed) playStep(); },

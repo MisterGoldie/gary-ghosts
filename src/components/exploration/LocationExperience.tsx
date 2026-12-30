@@ -229,6 +229,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
   const onRoomDoorOpen = useCallback(() => { doorEffectsRef.current?.playRoomDoor(); }, []);
+  const onRecordsNoise = useCallback(() => { doorEffectsRef.current?.recordsNoise(); }, []);
   const onCabin = useCallback((inside: boolean) => { doorEffectsRef.current?.insideElevator(inside); }, []);
   const onStep = useCallback(() => { doorEffectsRef.current?.step(); }, []);
   const onCoffeeSip = useCallback(() => { doorEffectsRef.current?.sip(); }, []);
@@ -528,7 +529,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
                 entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onRoomDoorOpen={onRoomDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
-                level={level} onLevel={setLevel} onElevator={callElevator} onCabin={onCabin} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
+                level={level} onLevel={setLevel} onElevator={callElevator} onCabin={onCabin} onRecordsNoise={onRecordsNoise} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
