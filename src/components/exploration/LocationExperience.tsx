@@ -622,7 +622,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : roomLabel || hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
             {hospital && inside && hospitalPrompt && !riding && (
               <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
-                disabled={!ready} onClick={activateHospitalDoor}>{hospitalPrompt}</button>
+                disabled={!ready} onClick={activateHospitalDoor}>
+                {hospitalPrompt === "Open" && <span className="hospital-open-key" aria-hidden="true">A</span>}
+                {hospitalPrompt}
+              </button>
             )}
             {!hospital && inside && controllerPrompt && (
               <span className="tour-door controller-action" role="status">
@@ -756,7 +759,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
         {sceneActive && inside && "Press B to close. In bookshelf books, press A for the next page or X for the previous page. "}
-        {sceneActive && inside && hospital && `Walk up to a door with a lit sign, then tap the door, select Open or press E. Select ${hospitalViews.hall} to return to the elevator. `}
+        {sceneActive && inside && hospital && `Walk up to a door with a lit sign and press A, press E or select Open. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>

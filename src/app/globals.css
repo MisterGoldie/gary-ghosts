@@ -776,7 +776,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     white-space: normal;
   }
   .controller-action > span.controller-back { background: #ad302b; }
-  .controller-action > span {
+  .controller-action > span, .hospital-open-key {
     display: grid;
     place-items: center;
     flex: none;
@@ -891,7 +891,7 @@ html[data-wallet-transition]::view-transition-new(root) {
   }
 
   .tour-viewer[data-controls-visible="false"]:not(:has(button:focus-visible, .tour-walk button:active))
-    :is(.tour-scene-label, .tour-door, .tour-walk, .ammons-case-trigger):not(.controller-action) {
+    :is(.tour-scene-label, .tour-door, .tour-walk, .ammons-case-trigger):not(.controller-action):not(:has(.hospital-open-key)) {
     opacity: 0;
     pointer-events: none;
   }

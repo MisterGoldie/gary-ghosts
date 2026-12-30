@@ -285,7 +285,18 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
       assert.ok(p.x*side<2);
       assert.equal(room.progress,0);
       assert.equal(nearbyDoor(model,p),room);
-      assert.equal(beginRoomEntry(model,p),true);
+      const { createInteriorGesture } = require("../src/lib/exploration/gesture.ts");
+      const { controllerInput } = require("../src/lib/exploration/movement.ts");
+      const pad = {mapping:"standard", axes:[0,0,0,0], buttons:[{pressed:true}]};
+      let pushes = 0;
+      const gesture = createInteriorGesture(() => null, () => {}, () => {
+        pushes++;
+        assert.equal(beginRoomEntry(model,p),true);
+      });
+      gesture.select(room,false);
+      gesture.select(room,controllerInput(pad).select);
+      gesture.select(room,controllerInput(pad).select);
+      assert.equal(pushes,1);
       assert.equal(beginRoomEntry(model,p),false);
       assert.equal(updateRoomDoors(model,p,model.entry.approach+.4,false),false);
       assert.equal(room.progress,0);

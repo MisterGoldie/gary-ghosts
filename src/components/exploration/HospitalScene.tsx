@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
-import { look, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
+import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
 import type { HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
@@ -125,6 +125,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const riding = useRef<{ shot: ReturnType<typeof createRide>; time: number } | null>(null);
   useEffect(() => () => onCabin(false), [onCabin, visible]);
   const nearby = useRef("");
+  const selectDoor = useRef<((pressed?: boolean) => void) | null>(null);
   const label = useRef("");
   const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep);
   const reduced = useRef(false);
@@ -195,6 +196,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const openDoor = () => {
       if (!riding.current && beginRoomEntry(model,pose.current,player.current?.preferredHand)) stop();
     };
+    selectDoor.current = pressed => {
+      const target = nearbyDoor(model, pose.current);
+      gesture.select(target ?? null, pressed);
+    };
     walkRef.current = {
       stop,
       press(key) { if (!riding.current && !model.entry) walking.press(key); },
@@ -227,6 +232,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     onReady();
     return () => {
       walkRef.current = null;
+      selectDoor.current = null;
       stop();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", gesture.move);
@@ -241,6 +247,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (!model || !visible) return;
     const dt = Math.min(delta, .07);
     const ride = riding.current;
+    const pad = ride || model.entry ? undefined : readController(true);
+    selectDoor.current?.(pad?.menu ? undefined : pad?.select);
     if (ride) {
       ride.time = Math.min(ride.time+dt, ride.shot.duration);
       const current = ride.shot.pose(ride.time);
