@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "appkit": {
+      "commit": "919ed9b0e14ec11732a7d4b5dccae06bbae083d8",
+      "computedHash": "d71ce574f93e149326e9b09ce089a7448661c0e5e10e8965b841fda587debc9b",
+      "skillPath": "skills/appkit/SKILL.md",
+      "source": "reown-com/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
