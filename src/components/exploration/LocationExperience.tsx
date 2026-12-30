@@ -229,7 +229,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const sceneVisible = visible && pageVisible && canAccess;
   const sceneActive = started && !unavailable && canAccess;
   useEffect(() => {
-    if (sceneActive && sceneVisible && sectionRef.current) return watchTourMenus(sectionRef.current);
+    if (sceneVisible && sectionRef.current) return watchTourMenus(sectionRef.current);
   }, [sceneActive, sceneVisible]);
   useEffect(() => () => { doorEffectsRef.current?.dispose(); doorEffectsRef.current = null; }, []);
   const onDoorOpen = useCallback(() => { doorEffectsRef.current?.playDoorPassage(); }, []);
@@ -574,12 +574,12 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
               {unavailable ? (
                 <>
                   <p className="max-w-sm text-center text-sm" role="status">The 3D view couldn’t open. The full story is still available below.</p>
-                  {canAccess && <button type="button" className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Try 3D again</button>}
+                  {canAccess && <button type="button" data-pad-default className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Try 3D again</button>}
                 </>
               ) : canAccess ? (
                 <>
                   <p className="font-display text-3xl sm:text-4xl">Some stories stay with a place.</p>
-                  <button type="button" className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Explore in 3D</button>
+                  <button type="button" data-pad-default className="tour-enter" onClick={startScene}><LocationIcon hospital={hospital} />Explore in 3D</button>
                 </>
               ) : !connectedWallet ? (
                 <p className="max-w-sm text-center text-sm" role="status">Connect your wallet to check access. {requirement}</p>
@@ -623,7 +623,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             {hospital && inside && hospitalPrompt && !riding && (
               <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
                 disabled={!ready} onClick={activateHospitalDoor}>
-                {hospitalPrompt === "Open" && <span className="hospital-open-key" aria-hidden="true">A</span>}
+                <span className="hospital-open-key" aria-hidden="true">A</span>
                 {hospitalPrompt}
               </button>
             )}
@@ -668,7 +668,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
               </button>
             )}
             {(!inside || (!hospital && !controllerPrompt && room === "porch")) && (
-              <button type="button" className="tour-door" disabled={!ready} onClick={() => switchView(!inside)}>
+              <button type="button" data-pad-default={!inside || undefined} data-porch-exit={inside || undefined} className="tour-door" disabled={!ready} onClick={() => switchView(!inside)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                   <path d="M4 21V3h12v18H4Zm4-9h2m6-8 4 1v14l-4 1" />
                 </svg>
@@ -694,6 +694,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             <h3 id="elevator-title">Elevator</h3>
             <button type="button" aria-label="Close elevator" onClick={() => elevator.current?.close()}>×</button>
           </header>
+          <small className="pad-hint">D-pad to choose · A to ride · B to close</small>
           {levels.map(number => (
             <button key={number} type="button" disabled={number===level} aria-current={number===level ? "location" : undefined}
               onClick={() => { elevator.current?.close(); hospitalWalk.current?.ride(number); }}>
@@ -758,7 +759,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             "Walk with the left stick or D-pad. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
-        {sceneActive && inside && "Press B to close. In bookshelf books, press A for the next page or X for the previous page. "}
+        {sceneActive && "Use LB and RB to highlight controls, A to select and B to go back. Use the D-pad in menus. In bookshelf books, A turns forward and X turns back. "}
         {sceneActive && inside && hospital && `Walk up to a door with a lit sign and press A, press E or select Open. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.

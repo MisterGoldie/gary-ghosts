@@ -263,7 +263,8 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   useEffect(() => {
     if (!model || leaving) return;
     const canvas = gl.domElement;
-    const gesture = createInteriorGesture(
+    type HouseTarget = boolean | typeof model.bookcase.books[number] | "outside" | "shoes" | "groceries" | "clock" | "painting" | "records" | "coffee" | "couch";
+    const gesture = createInteriorGesture<HouseTarget>(
       (x, y, touch) => {
         const room = currentRoom(walker.current);
         const bounds = canvas.getBoundingClientRect();
@@ -287,6 +288,10 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         invalidate();
       },
       target => {
+        if (target === "outside") {
+          canvas.closest(".tour-viewer")?.querySelector<HTMLButtonElement>("[data-porch-exit]")?.click();
+          return;
+        }
         if (target === "clock") {
           onReadNote("3:03 AM");
           return;
@@ -432,8 +437,12 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
             offer(true,"Open book",bookBounds);
             offer("couch","Sit on couch",couchBounds,1);
           }
-          if (!target && standing.current) label = "Stand up";
+          if (!target) {
+            target = "couch";
+            label = standing.current ? "Stand up" : "Sit on couch";
+          }
         }
+        if (room === "porch" && !target) target = "outside";
       }
       gesture.select(target,pressed);
       return label;

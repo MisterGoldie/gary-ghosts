@@ -62,8 +62,9 @@ export function readController(includeIdle = false) {
         // Only tour menus share movement. Never pass A/B through to the scene.
         if (!document.querySelector("[data-tour-menu]") ||
             document.querySelector("dialog[open]:not([data-tour-menu]), [aria-modal=true]:not([data-tour-menu])")) return;
-        return { ...input, menu:true, select:false, back:false };
+        return { ...input, move:stickVector(pad.axes[0],pad.axes[1]), menu:true, select:false, back:false };
       }
+      if (document.querySelector("[data-pad-choice]")) return { ...input, menu:true, select:false, back:false };
       return { ...input, menu:false };
     }
     if (includeIdle && idle && document.hasFocus() && !document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {

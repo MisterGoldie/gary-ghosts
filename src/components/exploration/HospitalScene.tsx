@@ -197,8 +197,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       if (!riding.current && beginRoomEntry(model,pose.current,player.current?.preferredHand)) stop();
     };
     selectDoor.current = pressed => {
-      const target = nearbyDoor(model, pose.current);
-      gesture.select(target ?? null, pressed);
+      const p = pose.current;
+      const target = nearbyDoor(model,p) ?? (nearElevator(p) && p.x>-.6 ? "elevator" : null);
+      gesture.select(target, pressed);
     };
     walkRef.current = {
       stop,

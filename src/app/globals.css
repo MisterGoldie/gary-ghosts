@@ -640,6 +640,11 @@ html[data-wallet-transition]::view-transition-new(root) {
   }
 
   .pad-hint { display: none; }
+  [data-pad-choice] {
+    outline: 3px solid #79ffa6 !important;
+    outline-offset: -3px;
+    opacity: 1 !important;
+  }
   [data-gamepad] .pad-hint { display: inline; font: bold 16px sans-serif; }
   .ammons-book-note .pad-hint { order: 1; margin-top: .75rem; }
   .ammons-book-note {

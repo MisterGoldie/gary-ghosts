@@ -2,6 +2,19 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Box3, PerspectiveCamera, Texture, Vector3 } = require("three");
 require("./load-typescript.cjs");
+test("elevator waits for A release, cycles available floors and confirms once", () => {
+  const { cycleChoice, menuButtons } = require("../src/lib/exploration/menu-buttons.ts");
+  const buttons = menuButtons();
+  const floors = [1,2,4,5];
+  assert.equal(buttons(true,false,false),undefined);
+  buttons(false,false,false);
+  assert.equal(cycleChoice(floors,2,1),4);
+  assert.equal(cycleChoice(floors,1,-1),5);
+  assert.equal(cycleChoice(floors,5,1),1);
+  assert.equal(buttons(true,false,false),"next");
+  assert.equal(buttons(true,false,false),undefined);
+});
+
 test("Xbox sticks and D-pad work in all four directions", () => {
   const { controllerInput, controllerLook } = require("../src/lib/exploration/movement.ts");
   for (const [x,y,button] of [[-1,0,14],[1,0,15],[0,-1,12],[0,1,13]]) {
