@@ -29,15 +29,19 @@ export function stickVector(x: number, y: number) {
   return { right:x*scale, forward:-y*scale };
 }
 
-export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping" | "id">) {
+export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping" | "id">, menu = false) {
   if (pad.mapping !== "standard" && !/xbox|xinput/i.test(pad.id)) return;
   const pressed = (index: number) => Number(!!pad.buttons[index]?.pressed);
-  const move = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12))
-    ?? stickVector(pad.axes[0],pad.axes[1]);
-  const view = stickVector(pad.axes[2],pad.axes[3]);
+  const arrows = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12));
+  const left = stickVector(pad.axes[0],pad.axes[1]);
+  const right = stickVector(pad.axes[2],pad.axes[3]);
+  const pointing = menu && !!pressed(4);
+  const move = menu ? left : arrows ?? left;
+  const view = pointing ? undefined : right;
+  const cursor = menu ? arrows ?? (pointing ? right : undefined) : undefined;
   const select = !!pressed(0);
   const back = !!pressed(1);
-  if (move || view || select || back) return { move, view, select, back };
+  if (move || view || select || back || cursor) return { move, view, select, back, cursor };
 }
 
 export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
@@ -52,14 +56,22 @@ export function readController(includeIdle = false) {
     let idle = false;
     for (const pad of navigator.getGamepads()) {
       if (!pad?.connected) continue;
-      const input = controllerInput(pad);
+      let input = controllerInput(pad);
       idle = true;
       if (!input) continue;
-      if (!document.hasFocus() || document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) return;
-      return input;
+      if (!document.hasFocus()) return;
+      if (document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {
+        // Only tour menus share movement. Never pass A/B through to the scene.
+        if (!document.querySelector("[data-tour-menu]") ||
+            document.querySelector("dialog[open]:not([data-tour-menu]), [aria-modal=true]:not([data-tour-menu])")) return;
+        input = controllerInput(pad,true);
+        if (!input) return;
+        return { ...input, menu:true, select:false, back:false };
+      }
+      return { ...input, menu:false };
     }
     if (includeIdle && idle && document.hasFocus() && !document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {
-      return { move: undefined, view: undefined, select: false, back: false };
+      return { move: undefined, view: undefined, select: false, back: false, menu:false };
     }
   } catch {
     // Embedded browsers may block controller access.

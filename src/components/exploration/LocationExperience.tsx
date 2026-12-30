@@ -754,6 +754,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             "Walk with the left stick or D-pad. Look with the right stick. You can also use the on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && !hospital && "Press A when an interaction appears. "}
+        {sceneActive && inside && "In menus, move the cursor with the D-pad or LB + right stick. Press A to select or B to close. "}
         {sceneActive && inside && hospital && `Walk up to a door with a lit sign, then tap the door, select Open or press E. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.

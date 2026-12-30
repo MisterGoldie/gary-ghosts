@@ -1,4 +1,4 @@
-import { stickVector } from "./movement";
+import { controllerInput } from "./movement";
 
 // Wait for release after opening a dialog so one press can't fire twice.
 export function menuButtons() {
@@ -14,9 +14,8 @@ function menuPad() {
   try {
     for (const pad of navigator.getGamepads()) {
       if (!pad?.connected || (pad.mapping !== "standard" && !/Xbox|XInput/i.test(pad.id))) continue;
-      const stick = stickVector(pad.axes[0], pad.axes[1]) ?? stickVector(pad.axes[2], pad.axes[3]);
-      const a = !!pad.buttons[0]?.pressed, b = !!pad.buttons[1]?.pressed;
-      if (stick || a || b) return { stick, a, b };
+      const input = controllerInput(pad,true);
+      if (input) return { stick:input.cursor, a:input.select, b:input.back };
     }
   } catch {
     // Pointer and keyboard controls still work if gamepad access is denied.
@@ -24,6 +23,7 @@ function menuPad() {
 }
 
 function trackMenu(menu: HTMLElement) {
+  menu.dataset.tourMenu = "true";
   const cursor = document.createElement("span");
   cursor.className = "tour-menu-cursor";
   cursor.setAttribute("aria-hidden", "true");
@@ -64,6 +64,7 @@ function trackMenu(menu: HTMLElement) {
   window.addEventListener("pointerdown", hide);
   return () => {
     cancelAnimationFrame(frame);
+    delete menu.dataset.tourMenu;
     window.removeEventListener("pointerdown", hide);
     hide();
   };

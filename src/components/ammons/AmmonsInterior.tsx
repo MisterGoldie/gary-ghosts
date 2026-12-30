@@ -480,7 +480,9 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     function pointer() { controller = false; show(""); }
     function poll(now: number) {
       frame = requestAnimationFrame(poll);
-      const pad = seatMotion.current || model?.bookcase.busy ? undefined : readController(true);
+      const input = seatMotion.current || model?.bookcase.busy ? undefined : readController(true);
+      if (input?.move || input?.view) invalidate();
+      const pad = input?.menu ? undefined : input;
       // Require a release after a modal closes so the same B press can't stand us up.
       const stand = standing.current && backReleased && pad?.back;
       backReleased = pad?.back === false;
@@ -490,7 +492,6 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
         walkRef.current?.toggleSeat();
         return;
       }
-      if (pad?.move || pad?.view) invalidate();
       if (pad?.move || pad?.view || pad?.select) controller = true;
       const changed = previous !== pad?.select;
       previous = pad?.select;
