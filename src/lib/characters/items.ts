@@ -1,5 +1,5 @@
 import {
-  CatmullRomCurve3, DoubleSide, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshLambertMaterial, MeshPhongMaterial,
+  CatmullRomCurve3, CircleGeometry, DoubleSide, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshLambertMaterial, MeshPhongMaterial,
   PlaneGeometry, SphereGeometry, TubeGeometry, Vector2, Vector3, type Object3D,
 } from "three";
 
@@ -277,11 +277,19 @@ export function addRandomItems(look: Record<string, string>, sheet: Mesh,
     item.position.z = name === "Nose" ? 0.009 : 0.003;
     sheet.add(item);
   }
-  if (look.Wristwatch) {
-    const watch = new Mesh(new PlaneGeometry(0.068, 0.053), art("Wristwatch"));
-    watch.position.set(0, -0.272, 0.028);
-    watch.rotation.z = -left.rotation.z;
-    left.add(watch);
+  const watch = left.getObjectByName("Wristwatch");
+  if (watch) {
+    // Sample only the dial from the 75 x 58 drawing, excluding the painted strap.
+    const face = new CircleGeometry(0.0185, 40);
+    const uv = face.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (33 + 35*(uv.getX(i)-0.5))/75, 1-(27 - 36*(uv.getY(i)-0.5))/58);
+    }
+    const dial = new Mesh(face, art("Wristwatch"));
+    dial.name = "Watch dial";
+    dial.position.z = 0.0263;
+    dial.rotation.z = -left.rotation.z;
+    watch.add(dial);
   }
   if (look["Playing Card"]) {
     const card = new Mesh(new PlaneGeometry(0.17, 0.19), art("Playing Card"));

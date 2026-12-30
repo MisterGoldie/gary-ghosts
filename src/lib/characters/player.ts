@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, PlaneGeometry,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, PlaneGeometry,
   DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
   Quaternion, TorusGeometry, Vector3,
 } from "three";
@@ -59,6 +59,24 @@ function sculpt(material: MeshLambertMaterial, build: (part: ReturnType<typeof t
   }
   build(tools());
   return parts.length ? new Mesh(mergeGeometries(parts), material) : new Group();
+}
+
+function wristwatch(material: MeshLambertMaterial) {
+  const watch = sculpt(material, ({ add }) => {
+    // Wrap the elliptical forearm and leave narrow ink gaps between links.
+    add(new CylinderGeometry(0.019, 0.018, 0.024, 32), ink, [0,0,0], [1,1,0.94]);
+    for (let i = 0; i < 16; i++) {
+      const a = i * pi / 8;
+      add(new BoxGeometry(0.007, 0.021, 0.004), i % 2 ? "#716b64" : "#888078",
+        [0.019*Math.sin(a), 0, 0.018*Math.cos(a)], [1,1,1], [0,a,0]);
+    }
+    // The case overlaps the front links so there is no gap in profile.
+    add(new CylinderGeometry(0.021, 0.021, 0.009, 40), ink, [0,0,0.02], [1,1,1], [pi/2,0,0]);
+    add(new CylinderGeometry(0.0195, 0.0195, 0.002, 40), "#998974", [0,0,0.025], [1,1,1], [pi/2,0,0]);
+  });
+  watch.name = "Wristwatch";
+  watch.position.y = -0.263;
+  return watch;
 }
 
 // Facing and stride belong to the walker, independent of the selected model.
@@ -165,11 +183,8 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     const pose = look["Arm Color"] ? undefined :
       handPose(s, gesture, stretch, angle, palmY, material);
     yield;
-    const arm = sculpt(material, ({ add, ball, ring }) => {
+    const arm = sculpt(material, ({ add, ball }) => {
       ball(hand, [0, -0.243, 0], [0.017, 0.085, 0.016]);
-      if (look.Wristwatch && s === -1) {
-        ring(ink, [0, -0.272, 0], 0.024, 0.01);
-      }
       // Only the Boxing orientation uses Arm Color in the final 750.
       if (look["Arm Color"]) return sculptBoxingGlove(s, palmY, add);
       if (pose) add(pose.geometry, hand, [0,0,0], [1,1,1]);
@@ -180,13 +195,13 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       const inks = ["#e78424", "#e78424", "#dc3854", "#3289bc", "#9a438b", "#efb632"].map(c => new Color(c));
       for (let i = 0; i < position.count; i++) {
         const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-        if (look.Wristwatch && s === -1 && Math.abs(y + 0.272) < 0.011) continue;
         const key = Math.round(900 * (x + y * 0.7 + z * 0.24));
         const c = inks[Math.abs(key) % inks.length];
         color.setXYZ(i, c.r, c.g, c.b);
       }
     }
     arm.add(sheet.sleeve(s));
+    if (look.Wristwatch && s === -1) arm.add(wristwatch(material));
     arm.scale.y = 1 / stretch;
     arm.position.set(s * 0.174, 0.741, 0);
     arm.rotation.z = angle;

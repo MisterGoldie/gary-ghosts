@@ -25,17 +25,28 @@ test("V2 boxing gloves replace both hands and keep the wristwatch on the moving 
     t.after(() => ghost.dispose());
     const arms = ghost.group.getObjectsByProperty("name", "Boxing glove");
     assert.equal(arms.length, [1, 14, 153, 292].includes(id) ? 2 : 0);
+    const watch = ghost.group.getObjectByName("Wristwatch");
+    if ([14, 153, 292, 399].includes(id)) {
+      assert.equal(watch.parent, arms[0] ?? ghost.group.getObjectByName("Left hand"));
+      assert.equal(watch.getObjectByName("Watch dial").geometry.type, "CircleGeometry");
+      watch.geometry.computeBoundingBox();
+      const bounds = watch.geometry.boundingBox;
+      assert.ok(bounds.min.z < -0.016 && bounds.max.z > 0.016);
+      assert.ok(bounds.min.y + watch.position.y > -0.29);
+      assert.ok(bounds.max.y + watch.position.y < -0.215);
+    } else assert.equal(watch, undefined);
     if (!arms.length) continue;
     const pose = atRoom("living");
     ghost.update(pose, 0, 0.016, false, 1);
-    ghost.update({ ...pose, z: pose.z + 0.2 }, 0.1, 0.016, false, 0.5);
+    for (let frame = 1; frame <= 10; frame++) {
+      ghost.update({ ...pose, z: pose.z + frame * 0.03 }, frame * 0.016, 0.016, false, 0.5);
+    }
     for (const arm of arms) {
       arm.geometry.computeBoundingBox();
       assert.ok(arm.geometry.boundingBox.min.y < -0.5);
       assert.ok(Math.abs(arm.rotation.x) > 0.1);
       assert.equal(arm.material.opacity, 0.5);
     }
-    if (id !== 1) assert.ok(arms[0].children.some(child => child.geometry?.type === "PlaneGeometry"));
   }
 });
 
