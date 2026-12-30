@@ -1564,6 +1564,23 @@ test("the skateboard's rear deck uses the supplied grip-side artwork", async () 
   assert.ok(artwork.geometry.attributes.position.array.every(Number.isFinite));
   const image = await sharp(path.join(__dirname, "../public/ghost-backs/skateboard-back.webp")).metadata();
   assert.deepEqual([image.format, image.width, image.height, image.hasAlpha], ["webp", 2048, 2048, true]);
+  // A transparent texel here exposes the fallback wood beyond the painted rim.
+  for (const face of [artwork, deck]) {
+    const layer = avatar.layers.find(l => l.material === face.material);
+    const { data, info } = await sharp(path.join(__dirname, "../public", layer.url))
+      .extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+    const { position, uv } = face.geometry.attributes;
+    const ends = new Set();
+    for (let i = 0; i < position.count; i++) {
+      const y = position.getY(i);
+      if (Math.abs(y) < 575 || uv.getX(i) === 0) continue; // unpainted side wall
+      const x = Math.floor(uv.getX(i)*info.width);
+      const row = Math.floor((1-uv.getY(i))*info.height);
+      assert.ok(data[row*info.width+x] > 200, face.name + " has uncovered wood at " + y);
+      if (Math.abs(y) === 718) ends.add(Math.sign(y));
+    }
+    assert.equal(ends.size, 2);
+  }
   avatar.dispose();
 });
 

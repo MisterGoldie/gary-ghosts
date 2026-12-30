@@ -426,6 +426,32 @@ function skateboard(front: MeshPhongMaterial, back: MeshPhongMaterial) {
   const edge = new Color(wood);
   const columns = [-1,-0.94,-0.93,-0.5,0,0.5,0.93,0.94,1];
   const frontUV: UV = (x,y) => [(783 + 0.76*x - 0.65*y)/1500, (728 - 0.65*x - 0.76*y)/1400];
+  // Source rows in deck coordinates, one per cross-section past the trucks.
+  // The drawings already include the worn rim. Stop inside its ink line so
+  // transparent pixels beyond it cannot expose a second rim on the mesh.
+  // [row, left, right, grip row, grip left, grip right]
+  const tail = [
+    [560,-116,111,560,-115,112], [600,-113,103,600,-112,104],
+    [625,-109,91,625,-108,93], [645,-100,82,645,-99,82],
+    [662,-86,67,662,-84,67], [676,-65,50,676,-65,50],
+    [685,-46,34,685,-46,34], [690,-24,16,690,-24,16],
+    [692,-3,-3,692,-3,-3],
+  ];
+  const nose = [
+    [560,-112,116,560,-112,118], [600,-107,115,600,-106,116],
+    [625,-99,111,625,-99,113], [645,-87,104,645,-88,107],
+    [662,-75,96,662,-77,98], [676,-60,82,676,-63,87],
+    [689,-38,60,692,-39,63], [695,-12,32,698,-10,32],
+    [697,10,10,700,10,10],
+  ];
+  function deckPoint(row: number, fraction: number, rear: boolean) {
+    const [y, width] = outline[row];
+    const section = Math.abs(row - (rows.length - 1)) - (rows.length - nose.length);
+    if (section < 0) return [width*fraction, y];
+    const sample = (y < 0 ? tail : nose)[section];
+    const i = rear ? 3 : 0;
+    return [MathUtils.lerp(sample[i+1],sample[i+2],(1+fraction)/2), Math.sign(y)*sample[i]];
+  }
   function face(rear: boolean) {
     const vertices: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = [];
     const stride = columns.length;
@@ -437,7 +463,8 @@ function skateboard(front: MeshPhongMaterial, back: MeshPhongMaterial) {
           const rim = Math.abs(fraction) >= 0.94 || Math.abs(y) >= 710;
           colors.push(...(rim ? edge : grip).toArray());
           // The rear camera reverses X on the 2048px reference.
-          const dx = 0.76*x - 0.65*y, dy = 0.65*x + 0.76*y;
+          const [sx,sy] = deckPoint(row,fraction,true);
+          const dx = 0.76*sx - 0.65*sy, dy = 0.65*sx + 0.76*sy;
           uv.push((1041 - dx*1.02)/2048, 1-(1054 - dy*1.02)/2048);
         }
         if (!row || !col) return;
@@ -474,7 +501,10 @@ function skateboard(front: MeshPhongMaterial, back: MeshPhongMaterial) {
   wall.computeVertexNormals();
   const deck = builder();
   deck.add(wall, wood);
-  deck.add(face(false), wood, frontUV);
+  deck.add(face(false), wood, (_x,_y,z,index) => {
+    const [x,y] = deckPoint(Math.floor(index/columns.length),columns[index%columns.length],false);
+    return frontUV(x,y,z);
+  });
   const underside = deck.mesh(front);
   underside.name = "Skateboard underside";
   group.add(underside);
