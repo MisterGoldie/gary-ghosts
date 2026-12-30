@@ -2,6 +2,29 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Box3, PerspectiveCamera, Texture, Vector3 } = require("three");
 require("./load-typescript.cjs");
+test("left stick moves both tours proportionally without changing the view", () => {
+  const { stickVector } = require("../src/lib/exploration/movement.ts");
+  const { advance, atRoom } = require("../src/lib/ammons-interior.ts");
+  for (const move of [advance, advanceHospital]) {
+    const p = {...atRoom("living"), x:0, z:0, floor:0, yaw:0};
+    const obstacles = move === advance ? [] : [[]];
+    const keys = new Set();
+    keys.stick = stickVector(.1,.1);
+    move(p,obstacles,keys,.1);
+    assert.equal(p.z,0);
+    keys.stick = stickVector(0,-.6);
+    move(p,obstacles,keys,.1);
+    assert.ok(Math.abs(p.z+.0875)<1e-6);
+    keys.stick = stickVector(1,-1);
+    move(p,obstacles,keys,.1);
+    assert.ok(p.x>0 && Math.abs(Math.hypot(p.x,p.z+.0875)-.175)<1e-6);
+    assert.equal(p.yaw,0);
+    const rest = {...p};
+    keys.stick = undefined;
+    move(p,obstacles,keys,.1);
+    assert.deepEqual(p,rest);
+  }
+});
 const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry.ts");
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");

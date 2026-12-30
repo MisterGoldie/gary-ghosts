@@ -22,9 +22,32 @@ export function look(pose: WalkPose, dx: number, dy: number, height: number) {
   pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch - dy * speed));
 }
 
-export function advance<P extends WalkPose, O extends Bounds>(pose: P, obstacles: O[], held: Set<WalkKey>, seconds: number, canEnter: Passage<P,O> = clearPath) {
-  const forward = Number(held.has("w") || held.has("ArrowUp")) - Number(held.has("s") || held.has("ArrowDown"));
-  const right = Number(held.has("d")) - Number(held.has("a"));
+export function stickVector(x: number, y: number) {
+  const radius = Math.hypot(x,y);
+  if (!Number.isFinite(radius) || radius <= .2) return;
+  const scale = Math.min(1,(radius-.2)/.8)/radius;
+  return { right:x*scale, forward:-y*scale };
+}
+
+export function leftStick() {
+  if (!navigator.getGamepads) return;
+  try {
+    for (const pad of navigator.getGamepads()) {
+      if (!pad?.connected || pad.mapping !== "standard") continue;
+      const stick = stickVector(pad.axes[0],pad.axes[1]);
+      if (!stick) continue;
+      if (!document.hasFocus() || document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) return;
+      return stick;
+    }
+  } catch {
+    // Embedded browsers may block controller access.
+  }
+}
+
+export type WalkInput = Set<WalkKey> & { stick?: ReturnType<typeof stickVector> };
+export function advance<P extends WalkPose, O extends Bounds>(pose: P, obstacles: O[], held: WalkInput, seconds: number, canEnter: Passage<P,O> = clearPath) {
+  const forward = (held.stick?.forward ?? 0) + Number(held.has("w") || held.has("ArrowUp")) - Number(held.has("s") || held.has("ArrowDown"));
+  const right = (held.stick?.right ?? 0) + Number(held.has("d")) - Number(held.has("a"));
   const turn = Number(held.has("ArrowRight")) - Number(held.has("ArrowLeft"));
   pose.yaw += turn * seconds * 1.65;
   const distance = seconds * 1.75 / Math.max(1, Math.hypot(forward, right));

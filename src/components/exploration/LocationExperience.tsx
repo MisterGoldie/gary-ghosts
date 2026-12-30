@@ -740,7 +740,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? "Drag to look around. Select Stand up or press Escape to return to your spot. "
           : inside
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
-            "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
+            "Walk with the left stick, on-screen arrows, WASD or arrow keys. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
         {sceneActive && inside && hospital && `Walk up to a door with a lit sign, then tap the door, select Open or press E. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
