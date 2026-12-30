@@ -9,7 +9,7 @@ import type { ViewControls } from "@/lib/exploration/view";
 import type { HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
-import { advanceHospital, buildHospital, createRide, nearbyDoor, nearElevator, openRoom, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
+import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
@@ -174,30 +174,29 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
       if (t<=0 || height<=0 || height>3.1) return null;
       const z = origin.z+t*direction.z;
       if (side===1 && nearElevator(p) && Math.abs(z-elevatorZ)<(touch?1.72:1.48)) return "elevator";
-      return model.floors[levelAt(p.floor ?? 0)-1].rooms.find(room =>
-        room.side===side && !room.opening && Math.abs(room.z-p.z)<3.5 &&
-        Math.abs(z-room.z)<(touch?1.15:.95)) ?? null;
+      const door = nearbyDoor(model,p);
+      return door && door.side===side && Math.abs(z-door.z)<(touch?1.15:.95) ? door : null;
     }, (dx,dy) => look(pose.current, dx, dy, canvas.clientHeight), target => {
       if (target==="elevator") onElevator();
-      else if (target) openRoom(target);
+      else if (target) openDoor();
     });
     function down(event: PointerEvent) {
-      if (riding.current || !gesture.start(event)) return;
+      if (riding.current || model?.entry || !gesture.start(event)) return;
       canvas.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
     function stop() { walking.stop(); gesture.cancel(); }
+    const openDoor = () => {
+      if (!riding.current && beginRoomEntry(model,pose.current,player.current?.preferredHand)) stop();
+    };
     walkRef.current = {
       stop,
-      press(key) { if (!riding.current) walking.press(key); },
+      press(key) { if (!riding.current && !model.entry) walking.press(key); },
       release: walking.release,
-      openDoor() {
-        const door = nearbyDoor(model,pose.current);
-        if (door && !riding.current) openRoom(door);
-      },
+      openDoor,
       ride(to) {
         const from = levelAt(pose.current.floor ?? 0);
-        if (riding.current || !nearElevator(pose.current) || from===to) return;
+        if (riding.current || model.entry || !nearElevator(pose.current) || from===to) return;
         stop();
         const shot = createRide(model, camera, from, to);
         riding.current = { shot, time: reduced.current ? shot.duration : 0 };
@@ -206,6 +205,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
       visit(room) {
         if (riding.current) return;
         stop();
+        cancelRoomEntry(model);
         pose.current = { ...hospitalArrivals[room], floor: elevation(levelAt(pose.current.floor ?? 0)) };
         walking.reset();
         player.current?.reset();
@@ -251,25 +251,28 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visibl
       onRiding(false);
     }
     const p = pose.current;
-    walking.update(dt);
+    if (!model.entry) walking.update(dt);
     const current = levelAt(p.floor ?? 0);
     model.show(current);
     if (current!==level) onLevel(current);
     updateRoomDoors(model,p,dt,reduced.current);
     const inside = roomAt(model,p);
     const door = nearbyDoor(model,p);
-    const prompt = door ? "Open "+door.number : nearElevator(p) && p.x>-.6 ? "Elevator" : "";
+    const prompt = model.entry ? "" : door ? "Open" : nearElevator(p) && p.x>-.6 ? "Elevator" : "";
     if (prompt!==nearby.current) { nearby.current = prompt; onPrompt(prompt); }
     const title = inside ? inside.number+" · "+inside.name : "";
     if (title!==label.current) { label.current = title; onRoomLabel(title); }
     const room = inside ? "hall" : hospitalRoom(p);
     if (room !== view) onRoomChange(room);
     if (player.current && follow.current) {
-      const opacity = follow.current.place(camera,p,dt,reduced.current);
-      player.current.update(p,performance.now()/1000,dt,reduced.current,opacity);
+      const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} : p;
+      const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
+      player.current.update(p,performance.now()/1000,dt,reduced.current,opacity,undefined,model.entry?.reach);
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0),p.z);
-      camera.rotation.set(p.pitch,-p.yaw,0,"YXZ");
+      const reach = model.entry?.reach;
+      const weight = reach?.weight ?? 0;
+      camera.rotation.set(p.pitch-.56*weight,-p.yaw+(reach?.side ?? 0)*.52*weight,0,"YXZ");
     }
     if (current===5) {
       eye.current.copy(camera.position).y -= elevation(5);

@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, PlaneGeometry,
   DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
-  TorusGeometry, Vector3,
+  Quaternion, TorusGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createEquipment, createPants } from "./equipment";
@@ -19,6 +19,7 @@ import type { WalkPose } from "../exploration/movement";
 import type { GalleryPose } from "./gallery-poses";
 
 type Point = [number, number, number];
+export type HandReach = { side: number; facing: number; point: Vector3; weight: number };
 const pi = Math.PI, ink = "#211929", red = "#d02b32";
 const { ghosts, traits } = rarity;
 const colors: Record<string, string> = {
@@ -228,15 +229,21 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   shade.visible = floorShadow;
   group.add(shade);
   const { last } = motion;
+  const direction = new Vector3(), resting = new Vector3(), rotation = new Quaternion();
+  const contact = look["Arm Color"] ? .49 : .32;
   group.rotation.y = motion.facing;
   let previousSpin = 0;
   return {
     group,
+    // Keep the leash, bucket, cards and balloon out of the reach. A painter
+    // can use the brush hand without driving the broad palette into the door.
+    preferredHand: painterTool(id,-1) ? 1 :
+      (junior || updatePet || look.Balloon || look["Playing Card"] || painterTool(id,1)) ? -1 : undefined,
     sheet,
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],
     reset() { motion.initialized = false; },
-    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose) {
+    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose, handReach?: HandReach) {
       sheet.updateFace(dt, reduced);
       const floor = pose.floor ?? 0;
       const dx = pose.x - last.x, dz = pose.z - last.z;
@@ -258,6 +265,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         if (motion.stride < 0.001) motion.stride = motion.phase = 0;
       }
       last.set(pose.x, floor, pose.z);
+      if (handReach) motion.heading = handReach.facing;
       const previousFacing = motion.facing;
       const turning = motion.heading - motion.facing;
       motion.facing += Math.atan2(Math.sin(turning), Math.cos(turning)) * (reduced ? 1 : 1 - Math.exp(-14 * dt));
@@ -292,11 +300,23 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) * (1-walking)
         + 0.012 * passing * passing * walking);
       body.rotation.z = passing * walking * 0.012;
+      body.rotation.x = handReach ? .047*handReach.weight : 0;
       for (const { arm, leg, trouser, boot, s } of limbs) {
         // Only the advancing foot clears the floor. Ease into both contacts.
         const lift = Math.max(0, s * passing) ** 2 * walking;
         const reach = s * swing * (onSteps ? 0.085 : 0.205);
-        arm.rotation.x = swing * s * 0.29;
+        arm.rotation.set(swing * s * 0.29,0,s*.66);
+        arm.scale.y = 1/stretch;
+        if (handReach && handReach.side===s && handReach.weight>0) {
+          // Solve in the stretched torso's frame, including bob, lean and floor height.
+          const {point,weight} = handReach;
+          body.worldToLocal(direction.copy(point)).sub(arm.position);
+          const length = direction.length();
+          resting.set(0,-1,0).applyQuaternion(arm.quaternion);
+          rotation.setFromUnitVectors(resting,direction.normalize()).multiply(arm.quaternion);
+          arm.quaternion.slerp(rotation,weight);
+          arm.scale.y = MathUtils.lerp(arm.scale.y,MathUtils.clamp(length/contact,.56,1.12),weight);
+        }
         leg.position.set(s*0.092, 0.41 + lift * (onSteps ? 0.095 : 0.065), reach);
         leg.rotation.set(0, s * 0.38 * (1-walking), 0);
         boot.rotation.y = s * (0.48 - 0.36 * walking);

@@ -738,7 +738,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           ? (thirdPerson ? "Drag to orbit your ghost. " : "Drag to look around. ") +
             "Hold the arrows to walk, use WASD or the arrow keys, or choose a room. Press V to switch views. "
           : "Drag to turn. Pinch or use + / − to zoom. Arrow keys turn the building when the view is focused. ")}
-        {sceneActive && inside && hospital && `Tap a door with a lit sign or press E nearby to open it. Select ${hospitalViews.hall} to return to the elevator. `}
+        {sceneActive && inside && hospital && `Walk up to a door with a lit sign, then tap the door, select Open or press E. Select ${hospitalViews.hall} to return to the elevator. `}
         {sceneActive && "Tap or move over the scene to bring back hidden controls. "}
         The exterior draws on the photograph. The floor plan and furnishings are imagined.
       </p>

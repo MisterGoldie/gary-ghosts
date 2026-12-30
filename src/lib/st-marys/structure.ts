@@ -105,15 +105,19 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     placeDrawer(drawer,0);
     return drawer;
   }
-  const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf, drawer }) => {
+  const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf, handle, drawer }) => {
     const panel = assemble(leaf, night, weather);
     const hinge = panel.group;
     hinge.position.set(side*2,0,z-.83);
+    const lever = assemble(handle, night, weather);
+    lever.group.position.set(0,1,1.47);
+    hinge.add(lever.group);
+    cleanup.push(lever.dispose);
     group.add(hinge);
     cleanup.push(panel.dispose);
     const barrier = { left: side*2-.06, right: side*2+.06, back:z-.83, front:z+.83 };
     obstacles.push(barrier);
-    return { number, name, side, z, hinge, barrier, progress:0, opening:false,
+    return { number, name, side, z, hinge, lever:lever.group, barrier, progress:0, opening:false,
       wait:0, creep:0, hold:0, drawer:drawer && addDrawer(drawer) };
   });
   return { group, doors, rooms, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
@@ -135,8 +139,9 @@ export function placeDrawer(drawer: Drawer, distance: number) {
   barrier.front = z+(dz ? Math.max(0,dz*reach) : width/2);
 }
 
-export type SideDoor = Omit<RoomPlan,"leaf" | "drawer"> & {
+export type SideDoor = Omit<RoomPlan,"leaf" | "handle" | "drawer"> & {
   hinge: Group;
+  lever: Group;
   barrier: Bounds;
   progress: number;
   opening: boolean;

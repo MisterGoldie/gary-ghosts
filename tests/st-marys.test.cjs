@@ -6,7 +6,7 @@ const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
 const { floorPlan } = require("../src/lib/st-marys/plan.ts");
-const { advanceHospital, buildHospital, createRide, nearElevator, nearbyDoor, openRoom, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
+const { advanceHospital, beginRoomEntry, buildHospital, createRide, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
 const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
@@ -241,10 +241,18 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
     for (const room of floor.rooms) {
       const {z,side} = room;
       const p = { x:0, z, floor:elevation(level), yaw:side*Math.PI/2, pitch:0 };
-      assert.equal(nearbyDoor(model,p),room);
+      assert.equal(beginRoomEntry(model,p),false);
       assert.ok(blocks(room.barrier,side*2,z));
-      openRoom(room);
-      updateRoomDoors(model,p,.3,false);
+      stride("w",28);
+      assert.ok(p.x*side<2);
+      assert.equal(room.progress,0);
+      assert.equal(nearbyDoor(model,p),room);
+      assert.equal(beginRoomEntry(model,p),true);
+      assert.equal(beginRoomEntry(model,p),false);
+      updateRoomDoors(model,p,model.entry.approach+.4,false);
+      assert.equal(room.progress,0);
+      assert.ok(room.lever.rotation.x<-.3);
+      updateRoomDoors(model,p,.32,false);
       assert.ok(room.hinge.rotation.y*side>0 && room.hinge.rotation.y*side<Math.PI/2);
       updateRoomDoors(model,p,.5,false);
       assert.ok(!blocks(room.barrier,side*2,z));
@@ -256,23 +264,29 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
           updateRoomDoors(model,p,.05,false);
         }
       }
-      stride("w",50);
+      stride("w",32);
       assert.ok(p.x*side>4);
       assert.equal(roomAt(model,p),room);
       follow.place(camera,p,.05,true);
       assert.ok(camera.position.toArray().every(Number.isFinite));
       updateRoomDoors(model,p,30,false);
       assert.equal(room.progress,1);
-      stride("s",50);
-      assert.ok(Math.abs(p.x)<.1);
+      stride("s",32);
+      assert.ok(Math.abs(p.x)<2);
       assert.equal(roomAt(model,p),undefined);
       p.z=0;
       updateRoomDoors(model,p,1,false);
       assert.equal(room.progress,0);
       p.z=z;
-      stride("w",50);
+      stride("w",15);
+      assert.equal(roomAt(model,p),undefined);
+      assert.equal(beginRoomEntry(model,p),true);
+      updateRoomDoors(model,p,.01,true);
+      assert.equal(model.entry,null);
+      assert.equal(room.lever.rotation.x,0);
+      stride("w",32);
       assert.equal(roomAt(model,p),room);
-      stride("s",50);
+      stride("s",32);
       p.z=0;
       updateRoomDoors(model,p,.01,true);
       assert.equal(room.progress,0);
@@ -286,7 +300,63 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
   assert.deepEqual(visited,[109,202,301,409,501,509]);
 });
 
-test("only selected room doors creep open, yield to the walker, and stay quiet with reduced motion", t => {
+test("the reaching hand contacts the moving lever before release on either side of the hall", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  const camera = new PerspectiveCamera(55,.6,.05,100);
+  const follow = createFollowCamera(model.group);
+  for (const [level,id] of [[1,415],[2,125],[3,7],[4,675],[5,undefined],[5,626]]) {
+    const room = model.floors[level-1].rooms.find(r=>r.progress===0);
+    const avatar = createPlayerGhost(id);
+    t.after(()=>avatar.dispose());
+    const p = {x:room.side*1.2,z:room.z-.48,yaw:0,pitch:0,floor:elevation(level)};
+    avatar.update(p,0,0,false,1);
+    assert.ok(beginRoomEntry(model,p,avatar.preferredHand));
+    const entry = model.entry;
+    const arm = avatar.group.getObjectByName(entry.reach.side===1 ? "Right hand" : "Left hand") ??
+      avatar.group.children[0].children.find(child=>child.name==="Boxing glove" && child.position.x*entry.reach.side>0);
+    assert.ok(arm);
+    const rest = arm.scale.y;
+    let contacts = 0;
+    for (let frame=1;frame<180 && model.entry;frame++) {
+      const dt = 1/60;
+      updateRoomDoors(model,p,dt,false);
+      const opacity = follow.place(camera,{...p,yaw:p.yaw+entry.cameraOffset},dt,false);
+      avatar.update(p,frame*dt,dt,false,opacity,undefined,model.entry?.reach);
+      const time = entry.time-entry.approach;
+      if (time<.28 || time>.52) continue;
+      assert.equal(opacity,1);
+      const grip = room.lever.localToWorld(new Vector3(-room.side*.15,.023,-.11));
+      const palm = arm.localToWorld(new Vector3(0,id===125 ? -.49 : -.32,0));
+      assert.ok(palm.distanceTo(grip)<.01,`Room ${room.number}, hand gap ${palm.distanceTo(grip)}`);
+      // Check the actual fingers or glove surface against the moving brass bar.
+      if (!contacts) {
+        const toLever = room.lever.matrixWorld.clone().invert().multiply(arm.matrixWorld);
+        const vertices = arm.geometry.attributes.position;
+        const vertex = new Vector3();
+        let touching = false;
+        for (let i=0;i<vertices.count;i++) {
+          vertex.fromBufferAttribute(vertices,i).applyMatrix4(toLever);
+          if (Math.abs(vertex.x+room.side*.15)<=.03 && Math.abs(vertex.y)<=.03 && Math.abs(vertex.z+.07)<=.11) {
+            touching = true;
+            break;
+          }
+        }
+        assert.ok(touching,`Room ${room.number}, mesh missed the lever`);
+      }
+      camera.updateMatrixWorld();
+      const screen = grip.project(camera);
+      assert.ok(Math.abs(screen.x)<1 && Math.abs(screen.y)<1 && screen.z<1);
+      contacts++;
+    }
+    assert.ok(contacts>=12);
+    assert.equal(model.entry,null);
+    assert.equal(arm.scale.y,rest);
+    assert.equal(room.progress,1);
+  }
+});
+
+test("haunted doors only crack open until manually pushed and stay quiet with reduced motion", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());
   for (const level of levels) for (const room of model.floors[level-1].rooms) {
@@ -306,7 +376,10 @@ test("only selected room doors creep open, yield to the walker, and stay quiet w
     assert.ok(room.progress>0 && room.progress<1);
     assert.ok(blocks(room.barrier,room.side*2,p.z));
     p.x=room.side*1.35;
-    tick(.7);
+    tick(4);
+    assert.ok(room.progress<=.16 && blocks(room.barrier,room.side*2,p.z));
+    assert.ok(beginRoomEntry(model,p));
+    tick(2);
     assert.equal(room.progress,1);
     p.x=room.side*3;
     tick(30);
@@ -334,7 +407,6 @@ test("drawers move with their collision bounds, wait for clearance and stay open
     const tick = (seconds,reduced=false) => {
       for (let i=0;i<seconds*20;i++) updateRoomDoors(model,p,.05,reduced,()=>.5);
     };
-    openRoom(room);
     tick(30,true);
     tick(9);
     assert.equal(drawer.progress,0);

@@ -8,7 +8,7 @@ export type DrawerPlan = {
   x: number; z: number; dx: number; dz: number; width: number; tray: Plan;
 };
 export type RoomPlan = {
-  number: number; name: string; side: number; z: number; leaf: Plan;
+  number: number; name: string; side: number; z: number; leaf: Plan; handle: Plan;
   drawer?: DrawerPlan;
 };
 export type Plan = { name: string; boxes: Box[]; signs: Sign[]; ceilingHeight?: number; doors?: { x: number; z: number; leaf: Plan }[]; rooms?: RoomPlan[] };

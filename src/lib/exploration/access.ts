@@ -1,11 +1,14 @@
 export const ownershipStatement = "Sign in to verify Gary Ghost ownership for 3D tours and downloads of your V2 models.";
 
 // Set to null when the hospital opens to holders.
-const hospitalPreviewWallet: string | null = "0xcbBcf40247425932d728585dA2678567e7F8E42f";
+const hospitalPreviewWallets: readonly string[] | null = [
+  "0xcbBcf40247425932d728585dA2678567e7F8E42f",
+  "0xD51AA828589D2acc888E773520A74B4F60480FB5",
+];
 
 export function hospitalMode(address: string | undefined) {
-  if (hospitalPreviewWallet === null) return "holders";
-  return isSessionForWallet(hospitalPreviewWallet, address) ? "preview" : "locked";
+  if (hospitalPreviewWallets === null) return "holders";
+  return hospitalPreviewWallets.some(wallet => isSessionForWallet(wallet, address)) ? "preview" : "locked";
 }
 
 export function holderAccess(balances: readonly (bigint | undefined)[]) {

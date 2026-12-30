@@ -3,6 +3,17 @@ import { advance, blocks, type Bounds, type WalkKey, type WalkPose } from "../ex
 import { elevation, elevatorZ, levelAt, levels, stairs, storey, type Level } from "./layout";
 import { floorPlan, type InteriorPlans } from "./plan";
 import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
+import type { HandReach } from "../characters/player";
+
+type RoomEntry = {
+  room: SideDoor;
+  start: WalkPose;
+  stance: {x:number; z:number};
+  time: number;
+  approach: number;
+  reach: HandReach;
+  cameraOffset: number;
+};
 
 export function buildHospital(plans: InteriorPlans) {
   const group = new Group();
@@ -15,7 +26,7 @@ export function buildHospital(plans: InteriorPlans) {
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
-  return { group, floors, obstacles,
+  return { group, floors, obstacles, entry: null as RoomEntry | null,
     show(level: Level) {
       // Neighbouring landings are visible through the stairwells.
       floors.forEach((floor,i) => { floor.group.visible = Math.abs(i+1-level)<=1; });
@@ -34,18 +45,56 @@ export function roomAt(model: Building, p: WalkPose) {
 }
 
 export function nearbyDoor(model: Building, p: WalkPose) {
+  if (model.entry || p.onSteps) return;
   const rooms = model.floors[levelAt(p.floor ?? 0)-1].rooms;
   return rooms.find(room => {
     const toward = p.x*room.side;
-    return !room.opening && toward<2 && Math.abs(p.z-room.z)<2.2 &&
-      (toward>.35 || (toward>=-.75 && Math.sin(p.yaw)*room.side>.45));
+    return !room.opening && room.progress<=.16 && toward>=.9 && toward<2 && Math.abs(p.z-room.z)<.86;
   });
 }
 
-export function openRoom(room: SideDoor) {
-  room.opening = true;
-  room.creep = 0;
-  room.hold = 0;
+export function beginRoomEntry(model: Building, p: WalkPose, preferredHand?: number) {
+  const room = nearbyDoor(model,p);
+  if (!room) return false;
+  const hand = preferredHand ?? -room.side;
+  const stance = { x:room.side*1.52, z:room.z+.53+hand*room.side*.25 };
+  const distance = Math.hypot(p.x-stance.x,p.z-stance.z);
+  room.creep = room.hold = 0;
+  model.entry = {
+    room, start:{...p}, stance, time:0, approach:Math.max(.42,distance/1.45),
+    reach:{side:hand, facing:room.side*Math.PI/2, point:new Vector3(), weight:0},
+    cameraOffset:0,
+  };
+  return true;
+}
+
+export function cancelRoomEntry(model: Building) {
+  if (model.entry) model.entry.room.lever.rotation.x = 0;
+  model.entry = null;
+}
+
+// Keep the approach, latch, moving hand target and collision panel on one clock.
+function advanceEntry(entry: RoomEntry, p: WalkPose, dt: number, reduced: boolean) {
+  const {room, start, stance, approach, reach} = entry;
+  const {side, z} = room;
+  const {smootherstep:ease, lerp} = MathUtils;
+  entry.time += dt;
+  const t = reduced ? 2 : entry.time-approach;
+  const align = ease(t,-approach,0);
+  const push = ease(t,.45,.62);
+  const release = ease(t,.55,.94);
+  const turn = side*Math.PI/2-start.yaw;
+  p.yaw = start.yaw + Math.atan2(Math.sin(turn),Math.cos(turn))*align;
+  p.pitch = lerp(start.pitch,-.14,align);
+  p.x = lerp(start.x,stance.x,align) + side*.09*push;
+  p.z = lerp(start.z,stance.z,align);
+  p.z = lerp(p.z,z,ease(t,.65,1.14));
+  // Look over the active shoulder so the sheet doesn't hide the latch.
+  entry.cameraOffset = reach.side*.62*align*(1-ease(t,.55,1.14));
+  reach.weight = ease(t,-.08,.27)*(1-release);
+  room.lever.rotation.x = -.55*ease(t,.27,.45)*(1-ease(t,.55,.8));
+  if (t>=.45) room.opening = true;
+  return t;
 }
 
 function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, reduced: boolean, random: () => number) {
@@ -77,6 +126,8 @@ function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, 
 }
 
 export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduced: boolean, random = Math.random) {
+  const entry = model.entry;
+  const t = entry ? advanceEntry(entry,p,dt,reduced) : 0;
   const level = levelAt(p.floor ?? 0);
   const inside = roomAt(model,p);
   for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
@@ -85,7 +136,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
     const here = level===i+1;
     if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random);
     // Count down in the corridor only. The chapel and service doors stay quiet.
-    if (here && !reduced && !room.opening && room.progress===0 && Math.abs(p.x)<2 && distance<8 &&
+    if (here && !reduced && entry?.room!==room && !room.opening && room.progress===0 && Math.abs(p.x)<2 && distance<8 &&
         (room.number===202 || room.number===409 || room.number===501)) {
       room.wait ||= 6+random()*16;
       room.wait -= dt;
@@ -93,16 +144,19 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
         room.creep = 2.1+random()*2.4;
         room.hold = room.creep+7+random()*9;
         room.wait = 45+random()*60;
-        room.opening = true;
       }
     }
-    room.hold = here ? Math.max(0,room.hold-dt) : 0;
-    // Allow a continuous walk through the door, including on touch devices.
-    if (here && distance<.61 && p.x*side>1.22 && p.x*side<2) openRoom(room);
-    if (!here || (distance>3.7 && !room.hold)) room.opening = false;
-    const target = room.opening ? 1 : 0;
-    if (room.progress===target) continue;
-    room.progress = reduced ? target : MathUtils.clamp(room.progress+(room.opening?1:-1)*dt/(room.creep || .68),0,1);
+    room.hold = here && !reduced ? Math.max(0,room.hold-dt) : 0;
+    if (!here || distance>3.7) room.opening = false;
+    // A haunting can crack a door a few degrees, never clear the passage.
+    const target = room.opening ? 1 : room.hold ? .16 : 0;
+    if (entry?.room===room && room.opening) {
+      room.progress = MathUtils.clamp((t-.45)/.69,0,1);
+    } else {
+      if (room.progress===target) continue;
+      const speed = room.hold ? .16/room.creep : 1/.68;
+      room.progress = reduced ? target : room.progress+MathUtils.clamp(target-room.progress,-dt*speed,dt*speed);
+    }
     const angle = MathUtils.smootherstep(room.progress,0,1)*Math.PI/2;
     hinge.rotation.y = side*angle;
     // Keep the swinging panel solid as it folds against the inside jamb.
@@ -110,6 +164,12 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
     barrier.left = Math.min(side*2,tip)-.06;
     barrier.right = Math.max(side*2,tip)+.06;
     barrier.front = z-.83+1.66*Math.cos(angle)+.06;
+  }
+  if (entry) {
+    const {room,reach} = entry;
+    // Once the fingers let go, let the door swing away from the hand.
+    if (t<=.55) room.lever.localToWorld(reach.point.set(-room.side*.15,.023,-.11));
+    if (t>=1.14) cancelRoomEntry(model);
   }
 }
 

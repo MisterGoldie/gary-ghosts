@@ -11,13 +11,14 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   const {box,sign} = builder;
   const steel = "#5c6563", oak = "#784b31", dark = "#242722", cream = "#dfd8bb";
   const door = plan(name);
+  const handle = plan("Brass lever");
   door.box(0,1.2,.83,.09,2.38,1.65,oak);
   door.sign(String(number),-side*.052,1.21,.83,.42,.21,-side*Math.PI/2,accent);
   for (const s of [-1,1]) {
     door.box(s*.05,1.73,.83,.035,.66,.66,dark);
     door.box(s*.073,1.73,.83,.02,.56,.56,"#43504b");
     door.box(s*.085,1,1.47,.11,.15,.07,"#c8a367");
-    door.box(s*.15,1,1.4,.06,.06,.22,"#c8a367");
+    handle.box(s*.15,0,-.07,.06,.06,.22,"#c8a367","metal");
     door.box(s*.05,.21,.83,.02,.31,1.56,steel);
     box(side*2,1.23,z+s*.92,.29,2.46,.16,oak,"solid");
   }
@@ -173,5 +174,5 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
       part(7.56,1.49,dz,.046,.095,.046,"#ffd075","light");
     }
   }
-  return {number,name,side,z,leaf:door.finish(),drawer};
+  return {number,name,side,z,leaf:door.finish(),handle:handle.finish(),drawer};
 }

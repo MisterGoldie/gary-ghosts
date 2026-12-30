@@ -338,8 +338,12 @@ test("the session endpoint rechecks ownership server-side and revokes access whe
   assert.equal(ownershipChecks, 3);
 });
 
-test("only the verified preview wallet can load the hospital, regardless of holdings", async () => {
-  const preview = "0xcbBcf40247425932d728585dA2678567e7F8E42f";
+const previewWallets = [
+  "0xcbBcf40247425932d728585dA2678567e7F8E42f",
+  "0xD51AA828589D2acc888E773520A74B4F60480FB5",
+];
+
+previewWallets.forEach(preview => test(`hospital preview requires a verified session for ${preview}`, async () => {
   const signed = preview.toLowerCase();
   const hospitalOnly = { canAccessHouse: false, canAccessHospital: true };
   assert.equal(access.hospitalMode(undefined), "locked");
@@ -393,12 +397,14 @@ test("only the verified preview wallet can load the hospital, regardless of hold
   const restored = await sessionRoute(auth).GET(request(preview));
   assert.deepEqual(await restored.json(), { authenticated: true, address: signed, ...hospitalOnly });
   assert.equal((await route.GET(request(address))).status, 401);
+  const otherPreview = previewWallets.find(wallet => wallet !== preview);
+  assert.equal((await route.GET(request(otherPreview))).status, 401);
   const response = await route.GET(request(preview));
   assert.equal(response.status, 200);
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.deepEqual(await response.json(), { street: "street", floor: "floor" });
   assert.equal(built, 2);
-});
+}));
 
 test("the hospital checks both balances at one block when public holder access resumes", async () => {
   const publicAccess = { ...access, hospitalMode: () => "holders", locationAccess: (_, balances) => access.holderAccess(balances) };
