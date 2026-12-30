@@ -99,7 +99,11 @@ function joinPatch(mesh: Mesh, sides: number, direction: number, width: number, 
     const depth = Math.abs(Math.cos(angle));
     const blend = (1-MathUtils.smoothstep(depth,0.38,0.72))
       * MathUtils.smoothstep(row,top-15,top) * (1-MathUtils.smoothstep(row,bottom,bottom+15));
-    const x = center(row) - direction*span*depth;
+    // Start at the original centerline and advance continuously around
+    // the tail. A fixed offset here folded the UVs back over the center.
+    const x = fullWrap
+      ? MathUtils.lerp(center(row), uv.getX(i-i%(sides+1)+sides/2)*width, depth)
+      : center(row) - direction*span*depth;
     // Do not fold the sampled edge back over the stitches on the wide tail.
     const wrap = fullWrap ? MathUtils.smoothstep(row,top-25,top)
       * (1-MathUtils.smoothstep(row,bottom,bottom+25)) : blend;
@@ -392,7 +396,7 @@ export function createHeadwear(look: Record<string, string>) {
       [73,185,461,114],[108,142,486,135],[153,113,471,151],[197,92,455,160],
       [225,82,450,163],[260,69,440,157]];
     const crownRows = Array.from({length:(crown.length-1)*3+1}, (_,j) => contour(crown,j));
-    add(rounded(surface(crownRows.length,64,(j,t) => {
+    const fabric = add(rounded(surface(crownRows.length,64,(j,t) => {
       const [row,left,right,depth] = crownRows[j];
       const a = (t-0.5)*2*pi;
       const x = Math.sin(a), z = Math.cos(a);
@@ -400,11 +404,12 @@ export function createHeadwear(look: Record<string, string>) {
       const px = (left+right)/2 + (right-left)*x/2;
       const y = 1.305 - row*0.00081 - blend*(0.028*x+0.026*x*x);
       return [(px-246)*0.00094,y,depth*z*0.00092,
-        (px-7*x**7)/700,Math.min(row,209+36*x+37*x*x)/642];
-    }),64,"#ae2924"),hat).name = "Santa Hat Crown";
+        (px-7*x**7)/700,Math.min(row,191+31*x+35*x*x)/642];
+    }),64,"#ae2924"),hat);
+    fabric.name = "Santa Hat Crown";
     const origin: Point = [246,1.305,0];
     const tail = volume(hat,700,642,origin,0.00094,[
-      [103,461,461,0],[125,409,518,65],[155,395,547,87],[186,410,565,94],
+      [76,417,417,0],[101,396,481,61],[125,389,513,78],[155,395,541,91],[186,410,561,94],
       [223,437,576,82],[249,455,577,66],[278,486,577,51],[327,506,578,40],
       [383,529,581,30],[411,536,584,27],[447,563,600,21],[482,587,610,13],[493,601,601,0]]);
     tail.name = "Santa Hat Tail";
@@ -418,6 +423,21 @@ export function createHeadwear(look: Record<string, string>) {
       part.geometry.translate(0,-origin[1],0);
       part.geometry.scale(1,0.00081/0.00094,1);
       part.geometry.translate(0,origin[1],0);
+    }
+    // Give the two independently moving sections one continuous lighting
+    // surface through the shoulder so the ink shader doesn't outline the join.
+    const n = new Vector3(), shoulder = new Vector3();
+    for (const part of [fabric, tail]) {
+      const { position, normal } = part.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+        const weight = MathUtils.smoothstep(x,0.11,0.175) * MathUtils.smoothstep(y,1.13,1.185)
+          * (1-MathUtils.smoothstep(y,1.218,1.26)) * (1-MathUtils.smoothstep(x,0.212,0.26));
+        if (!weight) continue;
+        shoulder.set((x-0.085)*0.64, (y-1.13)*0.93, z).normalize();
+        n.fromBufferAttribute(normal,i).lerp(shoulder,weight).normalize();
+        normal.setXYZ(i,n.x,n.y,n.z);
+      }
     }
     const pivot = new Vector3(0.2, 1.177, 0);
     santaHatFlop = new Group();
