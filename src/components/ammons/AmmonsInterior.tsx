@@ -124,6 +124,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const exit = useRef<ReturnType<typeof createPorchExit> | null>(null);
   const exitDoorOpened = useRef(false);
   const elapsed = useRef(0);
+  const aim = useRef<((bounds: DOMRect, pressed: boolean | undefined) => boolean) | null>(null);
   const walking = useWalking(walker, model?.obstacles, advance, onStep);
   const room = useRef(currentRoom(walker.current));
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
@@ -393,6 +394,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       release: walking.release,
       stop,
     };
+    aim.current = gesture.aim;
     canvas.addEventListener("pointerdown", startLook);
     canvas.addEventListener("pointermove", gesture.move);
     canvas.addEventListener("pointerup", gesture.end);
@@ -403,6 +405,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     return () => {
       stop();
       walkRef.current = null;
+      aim.current = null;
       canvas.removeEventListener("pointerdown", startLook);
       canvas.removeEventListener("pointermove", gesture.move);
       canvas.removeEventListener("pointerup", gesture.end);
@@ -424,12 +427,37 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
 
   // Wake the on-demand renderer when an idle controller starts moving.
   useEffect(() => {
-    if (!visible || leaving || !navigator.getGamepads) return;
-    const timer = window.setInterval(() => {
-      if (!seatMotion.current && !model?.bookcase.busy && readController()) invalidate();
-    }, 60);
-    return () => window.clearInterval(timer);
-  }, [visible, leaving, model, invalidate]);
+    if (!visible || passage || !model || !navigator.getGamepads) return;
+    const canvas = gl.domElement;
+    const marker = document.createElement("span");
+    marker.setAttribute("aria-hidden", "true");
+    marker.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;color:white;text-shadow:0 1px 3px black;font:bold 15px sans-serif;display:none";
+    marker.textContent = "•";
+    const prompt = document.createElement("span");
+    prompt.style.cssText = "position:absolute;left:14px;top:50%;transform:translateY(-50%);background:#215f34;border:1px solid white;border-radius:50%;width:22px;line-height:20px;text-align:center";
+    prompt.textContent = "A";
+    marker.appendChild(prompt);
+    canvas.parentElement?.appendChild(marker);
+    let frame = 0, until = 0, nextCheck = 0;
+    let previous: boolean | undefined;
+    function poll(now: number) {
+      frame = requestAnimationFrame(poll);
+      const pad = seatMotion.current || model?.bookcase.busy ? undefined : readController(true);
+      if (pad?.move || pad?.view) invalidate();
+      if (pad?.move || pad?.view || pad?.select) until = now + 4500;
+      const changed = previous !== pad?.select;
+      previous = pad?.select;
+      if (!pad || now > until) marker.style.display = "none";
+      if (!changed && (!pad || now > until || now < nextCheck)) return;
+      nextCheck = now + 140;
+      const hit = aim.current?.(canvas.getBoundingClientRect(), pad?.select);
+      if (!pad || now > until) return;
+      marker.style.display = "block";
+      prompt.hidden = !hit;
+    }
+    frame = requestAnimationFrame(poll);
+    return () => { cancelAnimationFrame(frame); marker.remove(); };
+  }, [visible, passage, model, invalidate, gl]);
 
   useFrame((_, delta) => {
     if (!model) return;

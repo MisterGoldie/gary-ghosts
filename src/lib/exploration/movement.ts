@@ -35,7 +35,8 @@ export function controllerInput(pad: Pick<Gamepad, "axes" | "buttons" | "mapping
   const move = stickVector(pressed(15)-pressed(14), pressed(13)-pressed(12))
     ?? stickVector(pad.axes[0],pad.axes[1]);
   const view = stickVector(pad.axes[2],pad.axes[3]);
-  if (move || view) return { move, view };
+  const select = !!pressed(0);
+  if (move || view || select) return { move, view, select };
 }
 
 export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVector>, dt: number) {
@@ -44,15 +45,20 @@ export function controllerLook(pose: WalkPose, view: ReturnType<typeof stickVect
   pose.pitch = Math.max(-1.25, Math.min(1.25, pose.pitch + view.forward * dt * 1.6));
 }
 
-export function readController() {
+export function readController(includeIdle = false) {
   if (!navigator.getGamepads) return;
   try {
+    let idle = false;
     for (const pad of navigator.getGamepads()) {
       if (!pad?.connected) continue;
       const input = controllerInput(pad);
+      idle = true;
       if (!input) continue;
       if (!document.hasFocus() || document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) return;
       return input;
+    }
+    if (includeIdle && idle && document.hasFocus() && !document.querySelector("dialog[open], .ammons-book-note, [aria-modal=true]")) {
+      return { move: undefined, view: undefined, select: false };
     }
   } catch {
     // Embedded browsers may block controller access.
