@@ -13,6 +13,7 @@ export type HouseSceneProps = {
   inside: boolean;
   thirdPerson: boolean;
   avatarId?: number;
+  avatarOptions?: readonly { tokenId: number }[];
   passage: "enter" | "exit" | null;
   entryShade: MutableRefObject<HTMLDivElement | null>;
   onThreshold: (inside: boolean) => void;

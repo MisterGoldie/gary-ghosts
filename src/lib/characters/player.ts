@@ -66,19 +66,32 @@ export function createPlayerMotion() {
   return { last: new Vector3(), facing: 0, heading: 0, phase: 0, clothTravel: 0, stride: 0, initialized: false };
 }
 
-export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { floorShadow = true } = {}) {
+export function createPlayerGhost(id?: number, motion = createPlayerMotion(), options: {floorShadow?: boolean} = {}) {
+  const build = buildPlayerGhost(id,motion,options);
+  let part = build.next();
+  while (!part.done) part = build.next();
+  return part.value;
+}
+
+// Tours can yield between expensive parts or abandon a superseded selection.
+// The gallery and GLB exporter still consume the same build synchronously.
+export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { floorShadow = true } = {}) {
   const token = ghosts.find(item => item.id === id);
   const look: Record<string, string> = {};
   for (const key of token?.traits ?? []) look[traits[key].category] = traits[key].value;
   // Special editions omit facial traits. Match their finished artwork.
   const eyes = id === 484 ? "Wavy" : id === 288 ? "Boo" : token ? look.Eyes : "Basic";
   const sheet = createSheet(look["Sheet Color"], id, eyes, id === 288 ? "Smiley" : look.Mouth);
+  // Start downloading the artwork while the remaining geometry is built.
+  yield [sheet.url, sheet.eyeUrl, sheet.mouthUrl];
   const hand = handColor(look, id);
   const shoe = look["Shoe Color"] ?? (id === 675 ? "Army" : "Bred");
   const boot = colors[shoe] ?? red;
   const pants = createPants(look["Pants Color"], colors[look["Pants Color"]] ?? (id === 484 ? colors.Green : "#454587"));
   const headwear = createHeadwear(look);
+  yield [pants.url, ...headwear.layers.map(layer => layer.url)];
   const gear = createEquipment(shoe, boot, look["Back Item"] ?? (id === 288 ? "Backpack" : undefined));
+  yield gear.layers.map(layer => layer.url);
   const group = new Group();
   group.name = id ? "Gary Ghost #" + id : "Gary Ghost";
   const material = new MeshLambertMaterial({ vertexColors: true });
@@ -139,7 +152,11 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   gear.group.scale.y = 1 / stretch;
   gear.group.position.y = 0.68 * (1 - 1 / stretch);
   group.add(body);
-  const limbs = [-1, 1].map(s => {
+  const limbs: {
+    arm: ReturnType<typeof sculpt>; leg: Group; trouser: ReturnType<typeof pants.leg>;
+    boot: ReturnType<typeof gear.boot>; s: number; grip?: Vector3; paint?: ReturnType<typeof attachBrushPaint>;
+  }[] = [];
+  for (const s of [-1,1]) {
     const tool = painterTool(id, s);
     const palmY = -0.314;
     const angle = s * 0.66;
@@ -147,6 +164,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       (junior && s === 1) || tool === "Paintbrush" ? "brush" : hasPetGhost(id) ? "leash" : "open";
     const pose = look["Arm Color"] ? undefined :
       handPose(s, gesture, stretch, angle, palmY, material);
+    yield;
     const arm = sculpt(material, ({ add, ball, ring }) => {
       ball(hand, [0, -0.243, 0], [0.017, 0.085, 0.016]);
       if (look.Wristwatch && s === -1) {
@@ -191,6 +209,7 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     trouser.geometry.translate(0, 0.19, 0);
     trouser.position.y = -0.19;
     leg.add(trouser);
+    yield;
     const boot = gear.boot(s);
     const bootScale = 0.855;
     boot.scale.setScalar(bootScale);
@@ -202,8 +221,9 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     leg.rotation.y = s * 0.38;
     body.add(arm);
     group.add(leg);
-    return { arm, leg, trouser, boot, s, grip: pose?.grip, paint };
-  });
+    limbs.push({ arm, leg, trouser, boot, s, grip: pose?.grip, paint });
+    yield;
+  }
   junior?.follow(limbs[1].arm);
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
   const accessories = [sheet.threads.material, ...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),

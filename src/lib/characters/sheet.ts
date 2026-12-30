@@ -187,9 +187,7 @@ function hemThreads(cloth: BufferGeometry) {
     thread(39, [-2, 14], [5, 27], [3, 34]),
     thread(53, [1, 9], [-6, 18], [-9, 32]),
   ].filter((strand): strand is TubeGeometry => !!strand));
-  const threads = new Mesh(geometry, new MeshBasicMaterial({ color: "#080607" }));
-  threads.name = "Loose hem threads";
-  return threads;
+  return geometry;
 }
 
 function sleeve(side: number) {
@@ -273,6 +271,19 @@ const creeperMouth = `
   vec2 source = (fingerPx + pull) / vec2(448.0,592.0);
   vec4 mouth = faceLayer(mouthArt,vec2(source.x,1.0-source.y));
 `;
+
+// All colors use the same cut. Keep CPU templates only, never shared GPU
+// buffers, materials or morph weights that an outgoing avatar can dispose.
+const patterns = new Map<boolean,{cloth:BufferGeometry; threads:BufferGeometry}>();
+function sheetGeometry(junior: boolean) {
+  let pattern = patterns.get(junior);
+  if (!pattern) {
+    const cloth = cloak(junior);
+    pattern = {cloth,threads:hemThreads(cloth)};
+    patterns.set(junior,pattern);
+  }
+  return {cloth:pattern.cloth.clone(),threads:pattern.threads.clone()};
+}
 
 export function createSheet(name?: string, id?: number, eyes?: string, mouth?: string) {
   const eyeArt = { value: null as Texture | null };
@@ -466,9 +477,11 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     `);
     applyInkOutline(shader, "wobble", 0.85);
   };
-  const mesh = new Mesh(cloak(id === 675), material);
+  const pattern = sheetGeometry(id===675);
+  const mesh = new Mesh(pattern.cloth, material);
   mesh.name = finish ?? "Charcoal";
-  const threads = hemThreads(mesh.geometry);
+  const threads = new Mesh(pattern.threads, new MeshBasicMaterial({ color: "#080607" }));
+  threads.name = "Loose hem threads";
   threads.morphTargetInfluences = mesh.morphTargetInfluences;
   mesh.add(threads);
   return {

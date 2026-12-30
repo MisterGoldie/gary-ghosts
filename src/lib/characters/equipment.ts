@@ -149,7 +149,28 @@ export function createPants(name: string | undefined, color: string) {
   return { material, url, leg };
 }
 
+// Standard work boots use the same mesh on both feet. The asymmetric
+// editions require separate UVs per side. Bound the templates on mobile.
+const bootShapes = new Map<string,{upper:BufferGeometry; sole?:BufferGeometry}>();
 function boot(side: number, name: string, color: string, material: MeshPhongMaterial,
+  leather: ReturnType<typeof bootLeather>, tread?: MeshPhongMaterial) {
+  const key = name+":"+color+(leather && name!=="Light Ups" ? "" : ":"+side);
+  const cached = bootShapes.get(key);
+  if (cached) {
+    bootShapes.delete(key);
+    bootShapes.set(key,cached);
+    const shoe = new Mesh(cached.upper.clone(),material);
+    if (tread && cached.sole) shoe.add(new Mesh(cached.sole.clone(),tread));
+    return shoe;
+  }
+  const shoe = buildBoot(side,name,color,material,leather,tread);
+  const sole = shoe.children[0];
+  bootShapes.set(key,{upper:shoe.geometry.clone(),sole:sole instanceof Mesh ? sole.geometry.clone() : undefined});
+  if (bootShapes.size>4) bootShapes.delete(bootShapes.keys().next().value!);
+  return shoe;
+}
+
+function buildBoot(side: number, name: string, color: string, material: MeshPhongMaterial,
   leather: ReturnType<typeof bootLeather>, tread?: MeshPhongMaterial) {
   const { add, ball, box, loft, mesh } = builder();
   const lights = name === "Light Ups";

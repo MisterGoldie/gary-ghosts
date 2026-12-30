@@ -101,7 +101,7 @@ function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch:
 
 // Fit a closed necklace over both shoulders. Build in unstretched units
 // so the links retain their proportions on the tall cloak.
-function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
+function chainShape(stretch: number) {
   const points = [
     [0, 0.56, 0.201], [0.117, 0.602, 0.175], [0.185, 0.69, 0.118],
     [0.212, 0.756, 0.076], [0.222, 0.793, 0.043], [0.222, 0.799, 0],
@@ -144,10 +144,17 @@ function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
     }
     links.push(shape);
   }
+  return {stretch,path,geometry:mergeGeometries(links)};
+}
+
+let chainTemplate: ReturnType<typeof chainShape> | undefined;
+function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
+  if (chainTemplate?.stretch!==stretch) chainTemplate = chainShape(stretch);
+  const {path,geometry} = chainTemplate;
   const material = new MeshPhongMaterial({
     color: "#bb9131", specular: "#efdaa4", shininess: 24, emissive: "#86651e",
   });
-  const chain = new Mesh(mergeGeometries(links), material);
+  const chain = new Mesh(geometry.clone(), material);
   chain.name = "Gold Chain";
   // Leave clearance for the moving folds under the lower links.
   chain.scale.set(1, 1 / stretch, 1);

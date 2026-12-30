@@ -112,7 +112,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
   return null;
 }
 
-export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
+export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, avatarOptions, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
   passage, entryShade, onThreshold, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
@@ -127,7 +127,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const room = useRef(currentRoom(walker.current));
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
   const reducedMotion = useRef(false);
-  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson && !leaving, avatarId);
+  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson && !leaving, avatarId, avatarOptions);
 
   useLayoutEffect(() => {
     const interior = createAmmonsInteriorModel();

@@ -30,6 +30,7 @@ type Props = {
   night: boolean;
   thirdPerson: boolean;
   avatarId?: number;
+  avatarOptions?: readonly { tokenId: number }[];
   controlsRef: MutableRefObject<ViewControls | null>;
   walkRef: MutableRefObject<HospitalControls | null>;
   level: Level;
@@ -109,11 +110,11 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
   </>;
 }
 
-function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, visible, onRoomChange, onStep, plans,
+function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans,
   level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding }: LoadedProps) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
-  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId);
+  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
   const spirit = useRef<ReturnType<typeof createHospitalGhost> | null>(null);
   const eye = useRef(new Vector3());
   const pose = useRef<WalkPose>({ ...hospitalArrivals.hall, floor: 0 });
