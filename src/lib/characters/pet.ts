@@ -82,16 +82,39 @@ function addPetSpots(material: Material) {
                 petHash(seed + vec2(73.19, 29.13))
               );
               vec2 delta = neighbor + jitter - local;
-              float radius = mix(0.07, 0.2, petHash(seed + vec2(11.9, 91.7)));
-              float spot = 1.0 - smoothstep(radius - 0.035, radius + 0.035, length(delta));
+              float radius = mix(0.16, 0.36, petHash(seed + vec2(11.9, 91.7)));
+              float spot = 1.0 - smoothstep(radius - 0.09, radius + 0.09, length(delta));
               spots = max(spots, spot * present);
             }
           }
           return spots;
         }
+        // Tapered pencil strokes and occasional retraces, anchored to the cloth.
+        float petSketch(vec2 uv) {
+          vec2 grid = uv * vec2(10.0, 5.0);
+          vec2 cell = floor(grid);
+          float choice = petHash(cell + 7.0);
+          float tilt = petHash(cell + 17.0) * 2.0 - 1.0;
+          float size = petHash(cell + 43.0);
+          vec2 p = fract(grid) - 0.5 - vec2(tilt, size - 0.5) * 0.12;
+          float along = p.y / (0.13 + 0.19 * size);
+          float taper = max(0.0, 1.0 - along * along);
+          float d = p.x + tilt * p.y * 0.48 + 0.016 * sin(4.0 * along + choice * 8.0);
+          float aa = clamp(0.5 * fwidth(d), 0.008, 0.14);
+          float width = 0.026 * taper;
+          float stroke = smoothstep(-aa, aa, d + width) - smoothstep(-aa, aa, d - width);
+          float echo = d - 0.083 + p.y * 0.11;
+          float pair = smoothstep(-aa, aa, echo + width * 0.65)
+                     - smoothstep(-aa, aa, echo - width * 0.65);
+          return step(0.6, choice) * max(stroke, pair * step(0.84, choice));
+        }
       `, "fragment common");
     shader.fragmentShader = replaceChunk(shader.fragmentShader, "#include <color_fragment>", `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), petSpots(vPetUv));
+        float face = (1.0 - smoothstep(0.11, 0.16, abs(vPetUv.x - 0.5)))
+                   * smoothstep(0.39, 0.44, vPetUv.y);
+        float marks = max(petSpots(vPetUv), petSketch(vPetUv) * 0.92);
+        marks *= (1.0 - face) * (1.0 - smoothstep(0.84, 0.96, vPetUv.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), marks);
       `, "fragment color");
   };
   material.needsUpdate = true;
