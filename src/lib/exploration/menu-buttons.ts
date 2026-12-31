@@ -26,7 +26,10 @@ export function cycleChoice<T>(items: T[], current: T | undefined, direction: nu
 }
 
 function trackMenu(menu: HTMLElement) {
-  menu.dataset.tourMenu = "true";
+  const guide = menu.classList.contains("tour-guide");
+  // Leave movement disabled while reading the controls.
+  if (!guide) menu.dataset.tourMenu = "true";
+  let nextScroll = 0;
   const buttons = menuButtons();
   let choice: HTMLButtonElement | undefined;
   let lastDirection = 0;
@@ -48,6 +51,16 @@ function trackMenu(menu: HTMLElement) {
       x ||= !!pad.buttons[2]?.pressed;
     }
     const action = buttons(a,b,x);
+    if (guide) {
+      if (action === "close") menu.querySelector<HTMLButtonElement>("button")?.click();
+      const now = performance.now();
+      if (direction && (direction !== lastDirection || now >= nextScroll)) {
+        menu.scrollTop += direction * 72;
+        nextScroll = now + 170;
+      }
+      lastDirection = direction;
+      return;
+    }
     if (connected && !menu.querySelector("[data-page]") && (!choice || direction !== lastDirection || choice.disabled)) {
       const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled:not([aria-label^="Close"])'));
       const next = cycleChoice(items,choice,direction);
@@ -95,12 +108,15 @@ export function watchTourMenus(section: HTMLElement) {
     if (!pad) { clear(); held = true; return; }
     const down = (i:number) => !!pad.buttons[i]?.pressed;
     const direction = Number(down(5))-Number(down(4));
-    const pressed = !!direction || down(0) || down(1) || down(2);
+    const pressed = !!direction || down(0) || down(1) || down(2) || down(3);
     const fire = pressed && !held;
     held = pressed;
     if (choice && (!choice.isConnected || choice.matches(":disabled") || (!pressed && pad.axes.some(axis=>Math.abs(axis)>.3)))) clear();
     if (!fire) return;
-    if (direction) {
+    if (down(3)) {
+      clear();
+      section.querySelector<HTMLButtonElement>(".tour-guide-trigger")?.click();
+    } else if (direction) {
       const controls = Array.from(section.querySelectorAll<HTMLElement>(
         ".ammons-case-trigger:enabled, .tour-rooms button:enabled, .tour-tools :is(button,select):enabled, .tour-chapter-button:enabled, .tour-read-story:enabled"
       )).filter(item=>item.getClientRects().length);

@@ -223,6 +223,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     setVolume(volume);
   }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
+  const controlsGuide = useRef<HTMLDialogElement>(null);
   const ambienceRef = useRef<ReturnType<typeof createAmbience> | null>(null);
   const doorEffectsRef = useRef<ReturnType<typeof createDoorEffects> | null>(null);
   const audioRequestRef = useRef(0);
@@ -624,6 +625,15 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         {sceneActive && !passage && (
           <>
             {!ready && <p className="tour-loading" role="status">{inside ? "Stepping inside…" : hospital ? "Opening Tyler Street…" : "Opening Carolina Street…"}</p>}
+            {ready && !riding && !noteText && (
+              <button className="tour-guide-trigger" type="button" aria-label="Xbox controls" aria-haspopup="dialog"
+                title="Xbox controls (Y)" onClick={() => controlsGuide.current?.showModal()}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                  <path d="M7 6h10c3 0 4 4 5 11 0 3-2 3-4 1l-2-2H8l-2 2c-2 2-4 2-4-1C3 10 4 6 7 6Z M6 11h4m-2-2v4m7-1h.2m2-2h.2"/>
+                </svg>
+                <span aria-hidden="true">Y</span>
+              </button>
+            )}
             <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : roomLabel || hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
             {hospital && inside && hospitalPrompt && !riding && (hospitalHint ? (
               <span className="tour-door controller-action" role="status">{hospitalPrompt}</span>
@@ -689,6 +699,35 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         )}
       </div>
 
+      {sceneActive && (
+        <dialog ref={controlsGuide} className="tour-guide" aria-labelledby="tour-guide-title"
+          onKeyDown={event=>event.stopPropagation()} onClose={event=>{event.currentTarget.scrollTop=0;}}>
+          <header>
+            <h3 id="tour-guide-title">Xbox controls</h3>
+            <button type="button" aria-label="Close controls" onClick={()=>controlsGuide.current?.close()}>×</button>
+          </header>
+          <p>{hospital ? "St. Mary’s Mercy Hospital" : "The Ammons house"}</p>
+          <dl>
+            <dt>Left stick</dt><dd>Walk in any direction</dd>
+            <dt>Hold LS</dt><dd>Sprint while moving forward</dd>
+            <dt>Right stick</dt><dd>Look around</dd>
+            <dt>Double-tap A</dt><dd>Jump</dd>
+            {hospital ? <>
+              <dt>X</dt><dd>Enter hospital, open doors or drawer, pick up notes, call elevator</dd>
+              <dt>A</dt><dd>Take key or confirm elevator floor</dd>
+            </> : <>
+              <dt>X</dt><dd>Enter or leave the house</dd>
+              <dt>A</dt><dd>Use nearby items, sit down or drink coffee</dd>
+              <dt>A / X</dt><dd>Next / previous book page</dd>
+            </>}
+            <dt>D-pad</dt><dd>Walk, choose menu options or scroll this guide</dd>
+            <dt>LB / RB</dt><dd>Cycle through tour controls</dd>
+            <dt>A</dt><dd>Confirm selection</dd>
+            <dt>B</dt><dd>Back or close{!hospital && ", stand up from couch"}</dd>
+            <dt>Y</dt><dd>Open controls</dd>
+          </dl>
+        </dialog>
+      )}
       {sceneActive && hospital && inside && (
         <div className="tour-rooms" role="group" aria-label="Hospital locations">
           {(Object.keys(hospitalViews) as HospitalView[]).map(destination => (
