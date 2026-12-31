@@ -23,6 +23,7 @@ export type HouseSceneProps = {
   walkRef: MutableRefObject<WalkControls | null>;
   onRoomChange: (room: Room) => void;
   onControllerPrompt: (label: string) => void;
+  onNearCouch: (near: boolean) => void;
   onSeatChange: (seated: boolean) => void;
   night: boolean;
   visible: boolean;

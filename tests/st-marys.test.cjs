@@ -294,7 +294,9 @@ test("each floor has distinct rooms, clear arrivals and a working elevator", t =
       follow.place(camera,p,1/60,true);
       assert.ok(camera.position.y>p.floor && camera.position.y<p.floor+3.4);
     }
-    assert.ok(nearElevator(hospitalArrivals.hall));
+    assert.ok(!nearElevator(hospitalArrivals.hall));
+    assert.ok(nearElevator({...hospitalArrivals.hall,x:1.2,z:8}));
+    assert.ok(!nearElevator({...hospitalArrivals.hall,x:-.4,z:8}));
     assert.ok(!nearElevator(hospitalArrivals.ward));
     for (const to of levels) {
       if (level===to) continue;

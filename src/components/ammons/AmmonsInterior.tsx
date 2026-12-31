@@ -24,6 +24,11 @@ const bookMessage = "boo";
 const clockBounds = new Box3().setFromCenterAndSize(new Vector3(0.74, 1.82, 2.81), new Vector3(0.72, 0.72, 0.18));
 const paintingBounds = new Box3().setFromCenterAndSize(new Vector3(0.38, 2, -0.78), new Vector3(0.85, 0.85, 0.02));
 const couchBounds = new Box3(new Vector3(-3.36, 0.1, 0.07), new Vector3(-2.3, 1.14, 2.27));
+const couchRange = .8;
+function nearCouch(p: Walker) {
+  return Math.hypot(p.x-MathUtils.clamp(p.x,couchBounds.min.x,couchBounds.max.x),
+    p.z-MathUtils.clamp(p.z,couchBounds.min.z,couchBounds.max.z)) <= couchRange;
+}
 
 function disposeModel(root: Object3D) {
   const geometries = new Set<BufferGeometry>();
@@ -114,7 +119,7 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
 }
 
 export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, avatarOptions, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
-  passage, entryShade, onThreshold, onControllerPrompt, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
+  passage, entryShade, onThreshold, onControllerPrompt, onNearCouch, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
   const { camera, scene, gl, invalidate, size } = useThree();
   const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
@@ -126,6 +131,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const elapsed = useRef(0);
   const nearby = useRef<((pressed?: boolean) => string) | null>(null);
   const room = useRef(currentRoom(walker.current));
+  const couchInReach = useRef<boolean | undefined>(undefined);
   const ghost = useRef<ReturnType<typeof createHouseGhost> | null>(null);
   const reducedMotion = useRef(false);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson && !leaving, avatarId, avatarOptions);
@@ -354,6 +360,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     }
     walkRef.current = {
       toggleSeat() {
+        if (!standing.current && !nearCouch(walker.current)) return;
         if (seatMotion.current || model.bookcase.busy || currentRoom(walker.current) !== "living") return;
         stop();
         const from = walker.current;
@@ -401,7 +408,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       type Target = Parameters<typeof gesture.select>[0];
       let best = Infinity, label = "";
       let target: Target;
-      function offer(item: Target, text: string, box: Box3, range = 1.55) {
+      function offer(item: Target, text: string, box: Box3, range = .95) {
         const dx = MathUtils.clamp(p.x, box.min.x, box.max.x) - p.x;
         const dz = MathUtils.clamp(p.z, box.min.z, box.max.z) - p.z;
         const distance = Math.hypot(dx,dz);
@@ -417,7 +424,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
       if (pressed !== undefined) {
         if (room === "porch" || room === "living") {
           const shoes = model.group.getObjectByName("Scary Gary porch shoes")?.userData.bounds;
-          if (shoes) offer("shoes", "Inspect shoes", shoes, 1.9);
+          if (shoes) offer("shoes", "Inspect shoes", shoes, 1);
         }
         if (room === "kitchen") {
           model.refrigerator.updateWorldMatrix(true,false);
@@ -431,12 +438,9 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
           if (standing.current) offer("coffee","Drink coffee",model.coffee.bounds,2);
           else {
             offer(true,"Open book",bookBounds);
-            offer("couch","Sit on couch",couchBounds,1);
+            offer("couch","Sit on couch",couchBounds,couchRange);
           }
-          if (!target) {
-            target = "couch";
-            label = standing.current ? "Stand up" : "Sit on couch";
-          }
+          if (!target && standing.current) label = "Stand up";
         }
       }
       gesture.select(target,pressed);
@@ -536,6 +540,8 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
     const pose = walker.current;
     if (walking.update(delta, visible && !seatMotion.current && !model.bookcase.busy, !!standing.current)) invalidate();
     const next = currentRoom(pose);
+    const close = next === "living" && nearCouch(pose);
+    if (couchInReach.current !== close) onNearCouch(couchInReach.current = close);
     if (room.current !== next) {
       model.bookLift.reset();
       model.bookcase.reset();

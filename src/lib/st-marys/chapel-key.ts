@@ -48,7 +48,7 @@ export function createChapelKey(root: Group, drawer: Drawer) {
   function prompt(p: WalkPose) {
     if (status !== "drawer" || levelAt(p.floor ?? 0)!==4 || p.onSteps) return;
     const aisle = (p.z-drawer.z)*drawer.dz;
-    if (aisle < 0 || aisle > 1.72 || Math.abs(p.x-drawer.x) > .9) return;
+    if (aisle < 0 || aisle > 1.28 || Math.abs(p.x-drawer.x) > .62) return;
     if (drawer.progress === 1) return "Take key";
     // Check the full sweep so the player can step out of the way if needed.
     const remaining = (drawer.travel || .56) * (1-MathUtils.smootherstep(drawer.progress,0,1));

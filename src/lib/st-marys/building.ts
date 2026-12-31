@@ -60,7 +60,7 @@ export function nearbyDoor(model: Building, p: WalkPose) {
   const rooms = model.floors[levelAt(p.floor ?? 0)-1].rooms;
   return rooms.find(room => {
     const toward = p.x*room.side;
-    return !room.opening && room.progress<=.16 && toward>=.9 && toward<2 && Math.abs(p.z-room.z)<.86;
+    return !room.opening && room.progress<=.16 && toward>=1.2 && toward<2 && Math.abs(p.z-room.z)<.68;
   });
 }
 
@@ -70,7 +70,7 @@ export function hospitalAction(model: Building, p: WalkPose) {
   const door = nearbyDoor(model,p);
   if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";
-  if (nearElevator(p) && p.x>-.6) return "Elevator";
+  if (nearElevator(p)) return "Elevator";
   return model.key.prompt(p) ?? "";
 }
 
@@ -230,7 +230,7 @@ export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkK
 }
 
 export function nearElevator(p: WalkPose) {
-  return Math.abs(p.x)<1.8 && Math.abs(p.z-elevatorZ)<2.8;
+  return p.x>=.85 && p.x<1.8 && Math.abs(p.z-elevatorZ)<1.1;
 }
 
 export function createRide(model: Building, camera: Camera, from: Level, to: Level) {

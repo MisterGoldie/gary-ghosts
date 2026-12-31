@@ -225,7 +225,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       const p = pose.current;
       const target = model.note.nearby(p) ? "note" :
         model.key.prompt(p)==="Open drawer" ? "drawer" :
-        nearbyDoor(model,p) ?? (nearElevator(p) && p.x>-.6 ? "elevator" : null);
+        nearbyDoor(model,p) ?? (nearElevator(p) ? "elevator" : null);
       gesture.select(target, pressed);
     };
     walkRef.current = {

@@ -59,6 +59,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const hospitalWalk = useRef<HospitalControls | null>(null);
   const [level, setLevel] = useState<Level>(1);
   const [controllerPrompt, setControllerPrompt] = useState("");
+  const [nearCouch, setNearCouch] = useState(false);
   const [hospitalPrompt, setHospitalPrompt] = useState("");
   const [roomLabel, setRoomLabel] = useState("");
   const [riding, setRiding] = useState(false);
@@ -542,7 +543,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
-              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onControllerPrompt={setControllerPrompt} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />}
+              inside={inside} walkRef={walkRef} onRoomChange={setRoom} onControllerPrompt={setControllerPrompt} onNearCouch={setNearCouch} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />}
           </SceneBoundary>
         )}
 
@@ -641,7 +642,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
                 {seated && <><span className="controller-back">B</span>Stand up</>}
               </span>
             )}
-            {!hospital && inside && !controllerPrompt && room === "living" && (
+            {!hospital && inside && !controllerPrompt && room === "living" && (nearCouch || seated) && (
               <button type="button" className="tour-door" disabled={!ready} onClick={() => walkRef.current?.toggleSeat()}>
                 {seated ? "Stand up" : "Sit on couch"}
               </button>

@@ -21,7 +21,7 @@ export function createAdmissionsNote(lobby: Group) {
   let elapsed = -1;
   function nearby(p: WalkPose) {
     return elapsed < 0 && (p.floor ?? 0)===0 && p.x < home.x &&
-      Math.hypot(p.x-home.x,p.z-home.z)<1.25;
+      Math.hypot(p.x-home.x,p.z-home.z)<.9;
   }
   return {
     mesh, nearby,
