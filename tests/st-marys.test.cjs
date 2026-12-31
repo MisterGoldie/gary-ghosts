@@ -495,7 +495,7 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
     advanceHospital(locked,model.obstacles,new Set(["w"]),2);
     assert.ok(locked.x > -2);
   }
-  assert.deepEqual(visited,[109,202,301,409,501,509]);
+  assert.deepEqual(visited,[109,202,301,409,501,509,502]);
 });
 
 test("the reaching hand contacts the moving lever before release on either side of the hall", t => {

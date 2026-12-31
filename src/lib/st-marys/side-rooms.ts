@@ -4,7 +4,7 @@ import { furnishChapel } from "./chapel";
 // The end bays have unused space beyond the existing ward and records walls.
 export const sideRooms: Record<number,string> = {
   109: "Security office", 202: "Film reading", 301: "Sterilization",
-  409: "Staff lounge", 501: "Private room", 509: "Chapel",
+  409: "Staff lounge", 501: "Private room", 502: "Morgue", 509: "Chapel",
 };
 
 export function addSideRoom(builder: ReturnType<typeof plan>, number: number, side: number, z: number, accent: string): RoomPlan {
@@ -174,6 +174,56 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
     counter(7.92,1.6,1.03);
     part(7.91,1.17,1.62,.18,.39,.18,"#98704b","round");
     bench(6,-1.65,.82,oak);
+  } else if (number===502) {
+    const enamel = "#abbab4", chrome = "#89989c", rubber = "#292f32";
+    // Refrigerated bays with recessed seals, lever latches and paper tags.
+    part(5.55,1.36,-2.43,5.94,2.72,.86,rubber,"solid");
+    for (let i=0;i<6;i++) {
+      const x=3.61+(i%3)*1.94, y=i<3 ? .76 : 2;
+      part(x,y,-1.97,1.88,1.18,.08,chrome,"metal");
+      part(x,y,-1.92,1.75,1.06,.045,dark);
+      part(x,y,-1.875,1.68,1,.07,enamel,"metal");
+      for (const s of [-1,1]) part(x-.77,y+s*.32,-1.81,.18,.1,.08,steel,"metal");
+      part(x+.63,y,-1.8,.13,.3,.09,steel,"metal");
+      part(x+.52,y,-1.73,.32,.06,.07,chrome,"metal");
+      part(x,y+.23,-1.83,.4,.16,.03,rubber);
+      if (i!==4) {
+        part(x,y+.23,-1.81,.355,.12,.014,cream);
+        for (const s of [-1,1]) part(x-.035,y+.23+s*.025,-1.8,.19+s*.06,.01,.005,steel);
+      }
+    }
+    // Raised steel table with a draining surface and a folded linen sheet.
+    part(6.22,.91,0,2.42,.15,.96,chrome,"solid");
+    part(6.22,.99,0,2.29,.025,.84,steel,"metal");
+    for (const s of [-1,1]) {
+      part(6.22,1,s*.45,2.42,.08,.06,enamel,"metal");
+      part(6.22+s*.83,.45,0,.19,.84,.68,steel);
+      part(6.22+s*.83,.06,0,.45,.12,.81,rubber);
+    }
+    for (let i=0;i<12;i++) part(5.21+i*.135,1.01,0,.04,.022,.74,chrome,"metal");
+    for (let i=0;i<3;i++) part(7.02+i*.012,1.03+i*.055,0,.54,.055,.72,cream);
+    part(6.28,2.85,0,.065,.8,.065,steel,"round");
+    part(6.28,2.46,0,.82,.17,.82,steel,"round");
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      part(6.28+.24*Math.cos(a),2.36,.24*Math.sin(a),.13,.035,.13,"#d3f8ff","light");
+    }
+    // Deep sink, taps and a trolley parked beside the door.
+    part(6.95,.48,2.34,2.74,.94,.92,steel,"solid");
+    part(6.95,.98,2.34,2.82,.08,.97,enamel);
+    part(6.95,1.025,2.3,1.14,.018,.59,rubber);
+    part(6.95,1.23,2.72,.06,.43,.06,chrome,"round");
+    part(6.95,1.43,2.5,.06,.06,.47,chrome,"metal");
+    for (const s of [-1,1]) part(6.95+s*.24,1.08,2.68,.09,.14,.09,s<0?"#84342e":"#31566d","round");
+    for (const y of [.24,.86]) part(3.88,y,2.09,1.19,.065,.65,chrome,y>.5?"solid":"metal");
+    for (const s of [-1,1]) for (const t of [-1,1]) {
+      part(3.88+s*.54,.53,2.09+t*.27,.04,.84,.04,steel,"round");
+      part(3.88+s*.54,.09,2.09+t*.27,.15,.15,.15,rubber,"round");
+    }
+    for (let i=0;i<3;i++) {
+      part(3.58+i*.2,1.015,2.08,.13,.245,.13,"#714529","round");
+      part(3.58+i*.2,1.16,2.08,.1,.05,.1,cream,"round");
+    }
   }
   return {number,name,side,z,leaf:door.finish(),handle:handle.finish(),drawer};
 }
