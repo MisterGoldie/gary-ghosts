@@ -4,7 +4,7 @@ import { directory, type Level } from "./layout";
 export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Exclude<Level,5>, accent: string) {
   const steel = "#687473", white = "#e2ddc4", wood = "#80583b", black = "#252e2d";
   const rooms = directory[level];
-  sign(rooms.ward.toUpperCase(),-8.87,2,0,2.3,.44,Math.PI/2,interiorSignGreen);
+  sign(rooms.ward.toUpperCase(),level===3 ? -12.37 : -8.87,2,0,2.3,.44,Math.PI/2,interiorSignGreen);
   sign(rooms.records.toUpperCase(),8.87,2,0,2.3,.44,-Math.PI/2,interiorSignGreen);
   function desk(x: number,z: number,width: number) {
     box(x,.45,z,width,.9,.86,wood,"solid");
@@ -75,18 +75,84 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
       }
     }
   } else if (level===3) {
-    // Surgical theatre with overhead lamps and paired scrub sinks.
-    box(-6.43,.48,0,.77,.96,1.07,steel,"solid");
-    box(-6.43,1,0,1.21,.13,2.9,white);
-    for (const z of [-1,0,1]) box(-6.43,1.14,z,1.14,.19,.96,accent);
+    // Hydraulic operating table, segmented pads and articulated lamp heads.
+    const chrome = "#a7b6b3", teal = "#387072", lamp = "#efffee";
+    box(-7.2,.11,0,.95,.22,1.6,black);
+    box(-7.2,.51,0,.52,.8,.52,chrome,"round");
+    box(-7.2,.96,0,1.12,.13,2.72,steel,"solid");
+    for (const z of [-.91,0,.91]) box(-7.2,1.1,z,1,.16,.88,teal);
+    box(-7.2,1.25,-1,.76,.14,.41,white);
+    box(-7.2,3.16,0,.2,.45,.2,steel,"round");
     for (const s of [-1,1]) {
-      const z=s*.97;
-      box(-6.43,3,z,.07,.81,.07,steel,"round");
-      box(-6.43,2.59,z,.97,.19,.97,steel,"round");
-      box(-6.43,2.48,z,.86,.054,.86,"#fcf6cb","light");
-      box(-8,.6,s*3,.95,1.2,.7,steel,"solid");
-      box(-7.51,.92,s*3,.038,.43,.54,black);
-      for (let i=0;i<3;i++) box(-7.48,.81+i*.085,s*3,.024,.018,.31,"#82b994","light");
+      const z=s*.84;
+      box(-7.2+s*.57,1.05,0,.047,.06,2.52,chrome,"metal");
+      box(-7.2,3,z/2,.12,.11,.92,white);
+      box(-7.2,2.8,z,.09,.46,.09,steel,"round");
+      box(-7.2,2.58,z,1.05,.18,1.05,white,"round");
+      box(-7.2,2.48,z,.96,.04,.96,black,"round");
+      box(-7.2,2.4,z,.068,.16,.068,chrome,"round");
+      for (let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        box(-7.2+.33*Math.cos(a),2.45,z+.33*Math.sin(a),.185,.034,.185,lamp,"round");
+      }
+      box(-10.55,3.32,s*2.7,1.97,.16,.63,steel);
+      box(-10.55,3.22,s*2.7,1.84,.045,.51,"#cceded","light");
+    }
+    // Anaesthesia machine, paired gas bottles and illuminated ECG trace.
+    box(-8.62,.52,-3.35,1.05,1.04,.78,steel,"solid");
+    box(-8.62,1.08,-3.35,1.16,.08,.91,chrome);
+    box(-8.62,1.5,-3.34,.98,.76,.48,white);
+    box(-8.62,1.54,-3.09,.83,.48,.04,black);
+    const wave = [0,0,1,0,0,-1,5,-3,0,0,1,1,0,0];
+    wave.forEach((v,i) => box(-8.98+i*.055,1.53+v*.035,-3.064,.054,.026,.012,"#6cffad","light"));
+    for (let i=0;i<3;i++) {
+      box(-8.62,.23+i*.32,-2.94,.94,.285,.055,teal);
+      box(-8.62,.29+i*.32,-2.89,.32,.035,.06,chrome);
+      box(-8.9+i*.13,1.2,-3.08,.063,.06,.06,i===0?"#e86c43":steel);
+    }
+    box(-9.55,.1,-3.36,.73,.2,.56,black,"solid");
+    for (const x of [-9.72,-9.39]) {
+      box(x,.75,-3.36,.29,1.14,.29,teal,"round");
+      box(x,1.34,-3.36,.29,.14,.29,white,"round");
+      box(x,1.49,-3.36,.094,.18,.094,chrome,"round");
+      box(x,1.59,-3.36,.16,.035,.16,"#a34331","round");
+    }
+    // Instrument trolley and mobile recovery stretcher with casters.
+    function cart(x:number,z:number,length:number,width:number,height:number) {
+      box(x,height,z,length,.09,width,chrome,"solid");
+      box(x,.29,z,length,.055,width,steel);
+      for (const a of [-1,1]) for (const b of [-1,1]) {
+        const u=x+a*(length/2-.08), v=z+b*(width/2-.08);
+        box(u,height/2+.075,v,.055,height-.15,.055,chrome,"round");
+        box(u,.095,v,.15,.19,.15,black,"round");
+      }
+    }
+    cart(-9.92,.14,.78,1.42,.94);
+    box(-9.92,1,.14,.69,.034,1.31,teal);
+    for (let i=0;i<5;i++) {
+      const z=-.32+i*.17;
+      box(-9.97,1.034,z,.39,.023,.02,chrome,"metal");
+      box(-9.75,1.034,z,.16,.029,.055,white);
+    }
+    cart(-8.76,3.67,2.68,.91,.81);
+    box(-8.76,.95,3.67,2.6,.19,.87,white);
+    box(-9.72,1.11,3.67,.47,.14,.71,"#c0ccbc");
+    box(-8.24,1.08,3.67,1.33,.07,.9,teal);
+    for (const s of [-1,1]) {
+      box(-8.76,1.19,3.67+s*.46,1.65,.05,.05,steel);
+      for (const x of [-9.5,-8.02]) box(x,1,3.67+s*.46,.04,.42,.04,chrome,"round");
+    }
+    // IV bag and a wall of supply drawers under the operating room sign.
+    box(-10.6,.06,3.6,.5,.12,.5,steel,"solid");
+    box(-10.6,1.14,3.6,.043,2.21,.043,chrome,"round");
+    box(-10.6,2.21,3.6,.54,.045,.045,chrome);
+    box(-10.41,1.99,3.6,.18,.4,.09,"#ccded4");
+    box(-10.41,1.62,3.6,.016,.37,.016,white,"round");
+    box(-11.91,.51,0,.74,1.02,7.85,steel,"solid");
+    box(-11.91,1.05,0,.85,.075,7.96,white);
+    for(let i=-3;i<=3;i++) for(let j=0;j<3;j++) {
+      box(-11.52,.22+j*.31,i*1.1,.056,.28,1.04,accent);
+      box(-11.47,.27+j*.31,i*1.1,.063,.036,.35,chrome);
     }
     counter(8.27);
     for (const z of [-2,0,2]) {

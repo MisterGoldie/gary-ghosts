@@ -380,6 +380,18 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
   assert.equal(hospitalAction(model,p),"Open");
 });
 
+test("third-floor operating room has a clear loop around the table and access to the west cabinets", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  const p = {x:0,z:0,yaw:0,pitch:0,floor:elevation(3)};
+  for (const [x,z] of [[-5,0],[-5,-2],[-10.95,-2],[-10.95,2.4],[-5,2.4],[-5,0],[0,0]]) {
+    walk(p,model.obstacles[2],p.z-z,x-p.x);
+    assert.ok(Math.hypot(p.x-x,p.z-z)<.001);
+  }
+  walk(p,model.obstacles[2],0,-10);
+  assert.ok(p.x < -6 && p.x > -6.65);
+});
+
 test("the expanded chapel has a clear center aisle, side aisle and exit", t => {
   const model = buildHospital(interiorPlans);
   t.after(()=>model.dispose());

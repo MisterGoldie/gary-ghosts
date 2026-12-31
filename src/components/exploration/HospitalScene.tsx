@@ -336,6 +336,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       <pointLight key={room.number} position={[room.side*5.6,2.94,room.z]} color={room.number===chapel?"#ffc881":"#e4f3dc"} intensity={11} distance={5} />
     )}
     {level===5 && <pointLight position={[-10.18,2.22,8.6]} color="#ffbc72" intensity={6} distance={5} />}
+    {level===3 && <pointLight position={[-7.2,2.34,0]} color="#d6fff8" intensity={8} distance={6} />}
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;

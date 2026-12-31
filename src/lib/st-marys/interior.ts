@@ -24,7 +24,7 @@ export function hospitalInteriorPlan(): InteriorPlans {
   const shell = plan("Hospital shell");
   const { box, finish } = shell;
   const wall = wallFor(shell);
-  function windowBay(x: number, z: number, side: number, alongZ = false) {
+  function windowBay({box}: ReturnType<typeof plan>, x: number, z: number, side: number, alongZ = false) {
     const pane = (u: number, y: number, w: number, h: number, depth: number, color: string, lit = false) =>
       box(x+(alongZ ? depth*side : u), y, z+(alongZ ? u : depth*side),
         alongZ ? .06 : w, h, alongZ ? w : .06, color, lit ? "light" : "detail");
@@ -42,11 +42,11 @@ export function hospitalInteriorPlan(): InteriorPlans {
   }
   box(0,3.48,0,18.2,.16,24.2,"#a69e89");
   for (const side of [-1,1]) {
-    wall(side*9,0,10,true);
+    if (side===1) wall(9,0,10,true);
     for (const end of [-1,1]) {
       wall(side*5.5,end*5,7);
       wall(side*2,end*4.15,5.7,true);
-      windowBay(side*9,end*2.65,-side,true);
+      if (side===1) windowBay(shell,9,end*2.65,-1,true);
       box(side*2,1.26,end*1.29,.29,2.52,.14,trim);
       closedDoor(shell,side,end*4);
     }
@@ -61,7 +61,25 @@ export function hospitalInteriorPlan(): InteriorPlans {
     box(0,3.31,z,.64,.18,2.09,iron);
     for (const x of [-.16,.16]) box(x,3.2,z,.18,.05,1.92,z===-6 ? "#556258" : "#effde0","light");
   }
-  return { shell: finish(), levels: levels.map(department) };
+  return { shell: finish(), levels: levels.map(level => {
+    const wing = plan("West wall");
+    const edge = level===3 ? 12.5 : 9;
+    const west = wallFor(wing);
+    west(-edge,0,10,true);
+    for (const end of [-1,1]) {
+      windowBay(wing,-edge,end*2.65,1,true);
+      if (level===3) west(-10.75,end*5,3.5);
+    }
+    if (level===3) {
+      wing.box(-10.75,-.07,0,3.5,.12,10,trim);
+      wing.box(-10.8,3.48,0,3.4,.16,10,"#a69e89");
+      for (let i=-25;i<-18;i++) for (let j=-10;j<10;j++)
+        wing.box(i*.5+.25,-.01,j*.5+.25,.496,.02,.496,(i+j)%2 ? "#b3ac92" : "#c3bda8");
+    }
+    const floor = department(level);
+    floor.boxes.push(...wing.finish().boxes);
+    return floor;
+  }) };
 }
 
 function closedDoor({box}: ReturnType<typeof plan>, side: number, z: number) {
