@@ -5,7 +5,7 @@ import { controllerLook, createJump, readController, type WalkInput, type WalkKe
 // supplies its collision routine, including any stairs or level transitions.
 export function useWalking<P extends WalkPose, O>(
   walker: RefObject<P>, obstacles: O[] | undefined,
-  advance: (pose: P, obstacles: O[], keys: Set<WalkKey>, dt: number) => void,
+  advance: (pose: P, obstacles: O[], keys: Set<WalkKey>, dt: number, avatar: boolean) => void,
   onStep: () => void, player: RefObject<unknown>,
 ) {
   return useMemo(() => {
@@ -18,7 +18,7 @@ export function useWalking<P extends WalkPose, O>(
       if ((!keys.size && !stick) || !obstacles) return false;
       const p = walker.current;
       const { x, z } = p;
-      advance(p, obstacles, keys, seconds);
+      advance(p, obstacles, keys, seconds, !!player.current);
       // In third person the animated boot landing supplies the sound.
       if (!player.current && !jump.arc(performance.now())) {
         stride += Math.hypot(p.x - x, p.z - z);

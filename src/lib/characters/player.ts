@@ -15,7 +15,7 @@ import { attachBrushPaint, painterTool, sculptPainterTool } from "./painter";
 import { createJunior } from "./junior";
 import { createSheet } from "./sheet";
 import rarity from "@/data/v2-rarity.json";
-import type { WalkPose } from "../exploration/movement";
+import type { Bounds, WalkPose } from "../exploration/movement";
 import type { GalleryPose } from "./gallery-poses";
 
 type Point = [number, number, number];
@@ -282,7 +282,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],
     reset() { motion.initialized = false; },
-    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose, handReach?: HandReach, jump = 0) {
+    update(pose: WalkPose, time: number, dt: number, reduced: boolean, opacity: number, gallery?: GalleryPose, handReach?: HandReach, jump = 0, walls?: readonly Bounds[]) {
       sheet.updateFace(dt, reduced);
       const floor = pose.floor ?? 0;
       const dx = pose.x - last.x, dz = pose.z - last.z;
@@ -370,7 +370,22 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
           : recovery * (support + .5 * (1 - recovery * recovery));
         const reach = offset * stepLength * walking * (onSteps ? .35 : 1);
         const lift = Math.cos(.5 * pi * recovery) ** 2 * walking;
-        arm.rotation.set(swing * s * (.26 + .18 * motion.run),0,s*(.66 + .55*jump));
+        // Measure each shoulder separately so the free arm keeps swinging.
+        let freedom = 1;
+        if (walls) {
+          const yaw = motion.facing + body.rotation.y;
+          const x = pose.x + s*.18*Math.cos(yaw);
+          const z = pose.z - s*.18*Math.sin(yaw);
+          let nearest = .64**2;
+          for (const wall of walls) {
+            const dx = Math.max(wall.left-x,0,x-wall.right);
+            const dz = Math.max(wall.back-z,0,z-wall.front);
+            nearest = Math.min(nearest,dx*dx+dz*dz);
+          }
+          freedom = MathUtils.smoothstep(Math.sqrt(nearest),.23,.64);
+        }
+        arm.rotation.set(swing * s * (.26 + .18 * motion.run)*freedom,0,
+          s*MathUtils.lerp(.15,.66 + .55*jump,freedom));
         arm.scale.y = 1/stretch;
         if (handReach && handReach.side===s && handReach.weight>0) {
           // Solve in the stretched torso's frame, including bob, lean and floor height.

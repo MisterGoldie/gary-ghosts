@@ -410,6 +410,33 @@ test("Admissions note lifts from the staff side, reaches the free hand and can b
   assert.ok(note.update(.01,true,camera,null,false));
 });
 
+test("third person clears the operating table and tucks hands during turns and jumps", t => {
+  const model = buildHospital(interiorPlans);
+  const ghost = createPlayerGhost(626);
+  t.after(() => { ghost.dispose(); model.dispose(); });
+  const p = {x:-5,z:0,floor:elevation(3),pitch:0,yaw:0};
+  advanceHospital(p,model.obstacles,new Set(["a"]),2,true);
+  const edge = -7.2 + 1.12/2;
+  assert.ok(p.x-edge >= .41 && p.x-edge < .5);
+  const point = new (require("three").Vector3)();
+  for (let i=0;i<16;i++) {
+    p.yaw = i*Math.PI/8;
+    ghost.reset();
+    ghost.update(p,0,.016,false,1,undefined,undefined,i%2,model.obstacles[2]);
+    ghost.group.updateMatrixWorld(true);
+    for (const {arm} of [ghost.carryHand,ghost.otherHand]) {
+      const vertices = arm.geometry.attributes.position;
+      for (let j=0;j<vertices.count;j++) {
+        point.fromBufferAttribute(vertices,j).applyMatrix4(arm.matrixWorld);
+        assert.ok(point.x > edge);
+      }
+    }
+  }
+  p.x = edge+.25;
+  advanceHospital(p,model.obstacles,new Set(["d"]),.2,true);
+  assert.ok(p.x-edge > .41);
+});
+
 test("third-floor cylinders have no overlapping outer walls", () => {
   const cylinders = interiorPlans.levels[2].boxes.filter(piece => piece[7] === "round");
   assert.ok(cylinders.length > 1);

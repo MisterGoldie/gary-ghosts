@@ -319,7 +319,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (player.current && follow.current) {
       const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
-      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump);
+      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump,model.obstacles[current-1]);
       if (landed) onStep();
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);

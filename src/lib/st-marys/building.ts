@@ -213,9 +213,18 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
   return pushed;
 }
 
-export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkKey>, dt: number) {
+export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkKey>, dt: number, avatar = false) {
   advance(p,floors[levelAt(p.floor ?? 0)-1],keys,dt,(pose,walls,x,z) => {
-    if (walls.some(wall => blocks(wall,x,z))) return false;
+    for (const wall of walls) {
+      if (blocks(wall,x,z)) return false;
+      if (!avatar || !blocks(wall,x,z,.41)) continue;
+      // Allow sliding or backing out after a view switch or a moving drawer.
+      const dx = Math.max(wall.left-x,0,x-wall.right);
+      const dz = Math.max(wall.back-z,0,z-wall.front);
+      const oldX = Math.max(wall.left-pose.x,0,pose.x-wall.right);
+      const oldZ = Math.max(wall.back-pose.z,0,pose.z-wall.front);
+      if (dx*dx+dz*dz < Math.min(.41**2,oldX*oldX+oldZ*oldZ)-1e-10) return false;
+    }
     // Negative x climbs out of the hall. Positive x descends. Both paths
     // meet on the same half-height landing, even when walking backwards.
     const run = MathUtils.clamp((Math.abs(z)-stairs.start)/stairs.run,0,1);
