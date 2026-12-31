@@ -29,14 +29,7 @@ export function buildHospital(plans: InteriorPlans) {
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
-  const chapelDoor = floors[4].rooms.find(room=>room.number===chapel)!.hinge;
-  const locked = chapelDoor.getObjectByName("Locked");
-  const open = chapelDoor.getObjectByName("Open");
-  if (open) open.visible = false;
-  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!, () => {
-    if (locked) locked.visible = false;
-    if (open) open.visible = true;
-  });
+  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
   return { group, floors, obstacles, key, entry: null as RoomEntry | null,
     show(level: Level) {
       // Neighbouring landings are visible through the stairwells.

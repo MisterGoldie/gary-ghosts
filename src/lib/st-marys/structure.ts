@@ -60,7 +60,6 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 4;
     const plate = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map }));
-    plate.name = text;
     plate.position.set(x, y, z);
     plate.rotation.y = yaw;
     group.add(plate);

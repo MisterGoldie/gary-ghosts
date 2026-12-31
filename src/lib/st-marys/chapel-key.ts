@@ -31,7 +31,7 @@ function brassKey() {
   return { mesh:key, brass };
 }
 
-export function createChapelKey(root: Group, drawer: Drawer, onPickup: () => void) {
+export function createChapelKey(root: Group, drawer: Drawer) {
   const { mesh, brass } = brassKey();
   drawer.group.add(mesh);
   mesh.position.set(-.19,.689,-.158);
@@ -66,7 +66,6 @@ export function createChapelKey(root: Group, drawer: Drawer, onPickup: () => voi
       from.copy(mesh.position);
       startRotation.copy(mesh.quaternion);
       status = "carried";
-      onPickup();
     }
   }
 

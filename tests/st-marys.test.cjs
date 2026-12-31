@@ -384,7 +384,7 @@ test("the expanded chapel has a clear center aisle, side aisle and exit", t => {
   const model = buildHospital(interiorPlans);
   t.after(()=>model.dispose());
   const door = interiorPlans.levels[4].rooms.find(room=>room.number===509).leaf;
-  assert.deepEqual(door.signs.map(s=>s[0]),["509","Locked","Open"]);
+  assert.deepEqual(door.signs.map(s=>s[0]),["509"]);
   const p = {x:-1.25,z:8,floor:elevation(5),yaw:-Math.PI/2,pitch:0};
   collectChapelKey(model,true);
   assert.ok(beginRoomEntry(model,p));
