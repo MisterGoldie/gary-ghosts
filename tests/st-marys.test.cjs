@@ -410,6 +410,17 @@ test("Admissions note lifts from the staff side, reaches the free hand and can b
   assert.ok(note.update(.01,true,camera,null,false));
 });
 
+test("third-floor cylinders have no overlapping outer walls", () => {
+  const cylinders = interiorPlans.levels[2].boxes.filter(piece => piece[7] === "round");
+  assert.ok(cylinders.length > 1);
+  cylinders.forEach(([x,y,z,w,h,d], i) => {
+    for (const [cx,cy,cz,cw,ch,cd] of cylinders.slice(i+1)) {
+      if (x !== cx || z !== cz || w !== cw || d !== cd) continue;
+      assert.ok(Math.abs(y-cy) >= (h+ch)/2 - 1e-6, `Overlapping cylinders at ${x}, ${z}`);
+    }
+  });
+});
+
 test("third-floor operating room has a clear loop around the table and access to the west cabinets", t => {
   const model = buildHospital(interiorPlans);
   t.after(()=>model.dispose());

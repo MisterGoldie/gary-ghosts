@@ -112,7 +112,8 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     }
     box(-9.55,.1,-3.36,.73,.2,.56,black,"solid");
     for (const x of [-9.72,-9.39]) {
-      box(x,.75,-3.36,.29,1.14,.29,teal,"round");
+      // End the tank wall at the white band's lower edge (1.27).
+      box(x,.725,-3.36,.29,1.09,.29,teal,"round");
       box(x,1.34,-3.36,.29,.14,.29,white,"round");
       box(x,1.49,-3.36,.094,.18,.094,chrome,"round");
       box(x,1.59,-3.36,.16,.035,.16,"#a34331","round");
