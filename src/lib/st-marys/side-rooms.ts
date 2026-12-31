@@ -1,4 +1,5 @@
-import { interiorSignGreen, plan, type RoomPlan } from "./plan";
+import { chapel, interiorSignGreen, plan, type RoomPlan } from "./plan";
+import { furnishChapel } from "./chapel";
 
 // The end bays have unused space beyond the existing ward and records walls.
 export const sideRooms: Record<number,string> = {
@@ -14,7 +15,10 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   const handle = plan("Brass lever");
   door.box(0,1.2,.83,.09,2.38,1.65,oak);
   door.sign(String(number),-side*.052,1.21,.83,.42,.21,-side*Math.PI/2,interiorSignGreen);
-  if (number===509) {
+  if (number===chapel) {
+    for (const label of ["Locked","Open"]) {
+      door.sign(label,-side*.052,.93,.83,.66,.19,-side*Math.PI/2,interiorSignGreen);
+    }
     door.box(-side*.055,.84,1.47,.026,.16,.1,"#bd9045","metal");
     door.box(-side*.071,.85,1.47,.01,.034,.034,dark);
     door.box(-side*.071,.82,1.47,.01,.05,.018,dark);
@@ -33,6 +37,11 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   sign(number+"  ·  "+name.toUpperCase(),side*1.765,2.79,z,1.9,.36,-side*Math.PI/2,interiorSignGreen);
   box(side*1.81,2.56,z,.14,.052,1.49,"#ffe4a0","light");
 
+  if (number===chapel) {
+    furnishChapel(builder,z);
+    return {number,name,side,z,leaf:door.finish(),handle:handle.finish()};
+  }
+
   // Local coordinates run from the hallway to the window, mirrored across the hall.
   function part(x: number,y: number,dz: number,w: number,h: number,d: number,
     color: string,kind: Parameters<typeof box>[7]="detail") {
@@ -44,7 +53,7 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   part(5.6,3.31,0,1.86,.16,.59,steel);
   part(5.6,3.21,0,1.64,.06,.43,"#ede6c6","light");
   part(8.85,1.99,0,.12,2.2,2.7,oak);
-  part(8.77,1.99,0,.065,2,2.52,number===509?"#daab68":"#829da2","light");
+  part(8.77,1.99,0,.065,2,2.52,"#829da2","light");
   for (const dz of [-.63,0,.63]) part(8.72,2,dz,.063,2.03,.048,dark);
   for (const y of [1.62,2.31]) part(8.72,y,0,.063,.052,2.53,dark);
   part(8.72,.93,0,.37,.11,2.83,cream);
@@ -168,16 +177,6 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
     counter(7.92,1.6,1.03);
     part(7.91,1.17,1.62,.18,.39,.18,"#98704b","round");
     bench(6,-1.65,.82,oak);
-  } else {
-    for (const x of [4.35,5.84]) for (const s of [-1,1]) bench(x,s*1.66,1.89,oak);
-    part(7.73,.52,0,.89,1.04,2.18,oak,"solid");
-    part(7.73,1.07,0,.99,.07,2.39,cream);
-    part(7.84,1.93,0,.11,1.65,.12,dark);
-    part(7.84,2.22,0,.11,.12,.8,dark);
-    for (const dz of [-.96,-.71,.71,.96]) {
-      part(7.56,1.27,dz,.092,.33,.092,cream,"round");
-      part(7.56,1.49,dz,.046,.095,.046,"#ffd075","light");
-    }
   }
   return {number,name,side,z,leaf:door.finish(),handle:handle.finish(),drawer};
 }

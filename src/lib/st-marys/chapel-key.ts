@@ -7,7 +7,6 @@ import { blocks, type WalkPose } from "../exploration/movement";
 import { levelAt } from "./layout";
 import type { Drawer } from "./structure";
 
-export const chapel = 509;
 export const staffLounge = 409;
 
 // The origin is the bow of the key, where it rests between the fingers.
@@ -32,7 +31,7 @@ function brassKey() {
   return { mesh:key, brass };
 }
 
-export function createChapelKey(root: Group, drawer: Drawer) {
+export function createChapelKey(root: Group, drawer: Drawer, onPickup: () => void) {
   const { mesh, brass } = brassKey();
   drawer.group.add(mesh);
   mesh.position.set(-.19,.689,-.158);
@@ -67,6 +66,7 @@ export function createChapelKey(root: Group, drawer: Drawer) {
       from.copy(mesh.position);
       startRotation.copy(mesh.quaternion);
       status = "carried";
+      onPickup();
     }
   }
 

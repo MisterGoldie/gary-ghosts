@@ -6,7 +6,7 @@ import { Box3, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } f
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
-import type { HospitalPlans } from "@/lib/st-marys/plan";
+import { chapel, type HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
@@ -206,7 +206,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
         model.key.interact(p);
         return;
       }
-      const hand = hospitalAction(model,p)==="Unlock" ? player.current?.carryHand.side : player.current?.preferredHand;
+      const unlocking = model.key.status==="carried" && nearbyDoor(model,p)?.number===chapel;
+      const hand = unlocking ? player.current?.carryHand.side : player.current?.preferredHand;
       if (beginRoomEntry(model,p,hand)) stop();
     };
     selectDoor.current = pressed => {
@@ -332,8 +333,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />
     <pointLight position={[3.4,2.35,elevatorZ]} color="#ffdf9d" intensity={5} distance={4} />
     {model?.floors[level-1].rooms.map(room =>
-      <pointLight key={room.number} position={[room.side*5.6,2.94,room.z]} color={room.number===509?"#ffc881":"#e4f3dc"} intensity={11} distance={5} />
+      <pointLight key={room.number} position={[room.side*5.6,2.94,room.z]} color={room.number===chapel?"#ffc881":"#e4f3dc"} intensity={11} distance={5} />
     )}
+    {level===5 && <pointLight position={[-10.18,2.22,8.6]} color="#ffbc72" intensity={6} distance={5} />}
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;

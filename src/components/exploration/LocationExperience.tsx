@@ -68,7 +68,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     hospitalWalk.current?.stop();
     elevator.current?.showModal();
   }, []);
-  const hospitalHint = hospitalPrompt === "Locked · Key needed" || hospitalPrompt === "Step back";
+  const hospitalHint = hospitalPrompt === "Locked" || hospitalPrompt === "Step back";
   function activateHospitalAction() {
     if (hospitalPrompt==="Elevator") callElevator();
     else {

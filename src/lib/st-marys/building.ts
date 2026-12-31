@@ -1,10 +1,10 @@
 import { Group, MathUtils, Vector3, type Camera } from "three";
 import { advance, blocks, type Bounds, type WalkKey, type WalkPose } from "../exploration/movement";
 import { elevation, elevatorZ, levelAt, levels, stairs, storey, type Level } from "./layout";
-import { floorPlan, type InteriorPlans } from "./plan";
+import { chapel, chapelWidth, floorPlan, type InteriorPlans } from "./plan";
 import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
 import type { HandReach } from "../characters/player";
-import { chapel, createChapelKey, staffLounge } from "./chapel-key";
+import { createChapelKey, staffLounge } from "./chapel-key";
 
 const unlockDuration = .85;
 type RoomEntry = {
@@ -29,7 +29,14 @@ export function buildHospital(plans: InteriorPlans) {
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
-  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
+  const chapelDoor = floors[4].rooms.find(room=>room.number===chapel)!.hinge;
+  const locked = chapelDoor.getObjectByName("Locked");
+  const open = chapelDoor.getObjectByName("Open");
+  if (open) open.visible = false;
+  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!, () => {
+    if (locked) locked.visible = false;
+    if (open) open.visible = true;
+  });
   return { group, floors, obstacles, key, entry: null as RoomEntry | null,
     show(level: Level) {
       // Neighbouring landings are visible through the stairwells.
@@ -46,7 +53,10 @@ export type Building = ReturnType<typeof buildHospital>;
 
 export function roomAt(model: Building, p: WalkPose) {
   const rooms = model.floors[levelAt(p.floor ?? 0)-1].rooms;
-  return rooms.find(room => Math.abs(p.z-room.z)<3 && p.x*room.side>=2);
+  return rooms.find(room => {
+    const start = room.z-3;
+    return p.x*room.side>=2 && p.z>start && p.z<start+(room.number===chapel ? chapelWidth : 6);
+  });
 }
 
 export function nearbyDoor(model: Building, p: WalkPose) {
@@ -61,10 +71,7 @@ export function nearbyDoor(model: Building, p: WalkPose) {
 export function hospitalAction(model: Building, p: WalkPose) {
   if (model.entry || p.onSteps) return "";
   const door = nearbyDoor(model,p);
-  if (door?.number === chapel) {
-    if (model.key.status === "drawer") return "Locked · Key needed";
-    if (model.key.status === "carried") return "Unlock";
-  }
+  if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";
   if (nearElevator(p) && p.x>-.6) return "Elevator";
   return model.key.prompt(p) ?? "";
@@ -182,7 +189,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
       }
     }
     room.hold = here && !reduced ? Math.max(0,room.hold-dt) : 0;
-    if (!here || distance>3.7) room.opening = false;
+    if (!here || (distance>3.7 && inside!==room)) room.opening = false;
     // A haunting can crack a door a few degrees, never clear the passage.
     const target = room.opening ? 1 : room.hold ? .16 : 0;
     if (entry?.room===room && room.opening) {

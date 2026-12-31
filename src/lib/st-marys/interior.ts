@@ -1,4 +1,4 @@
-import { interiorSignGreen, plan, type InteriorPlans } from "./plan";
+import { chapel, chapelEnd, chapelWidth, interiorSignGreen, plan, type InteriorPlans } from "./plan";
 import { directory, levels, type Level } from "./layout";
 import { addStairs, addElevator } from "./landings";
 import { furnishDepartment } from "./departments";
@@ -92,8 +92,19 @@ function department(level: Level) {
           continue;
         }
         if (sideRooms[number]) {
-          wall(side*9,z,6,true);
-          wall(side*5.5,end*11,7);
+          if (number===chapel) {
+            // The ward wall stops at x=-9. Close the extension beyond it
+            // and join the new outer wall to the existing stairwell.
+            const start = z-3, center = start+chapelWidth/2;
+            wall(-chapelEnd,center,chapelWidth,true);
+            wall(-(chapelEnd+2)/2,start+chapelWidth,chapelEnd-2);
+            wall(-(chapelEnd+9)/2,start,chapelEnd-9);
+            box(-(chapelEnd+9)/2,-.07,center,chapelEnd-9,.12,chapelWidth,trim);
+            box(-(chapelEnd+9.1)/2,3.48,center,chapelEnd-9.1,.16,chapelWidth,"#a69e89");
+          } else {
+            wall(side*9,z,6,true);
+            wall(side*5.5,end*11,7);
+          }
           accessible.push(addSideRoom(builder,number,side,z,color));
           continue;
         }

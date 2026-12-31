@@ -3,6 +3,9 @@
 type Box = [x: number, y: number, z: number, width: number, height: number, depth: number,
   color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal", tilt?: number];
 export const interiorSignGreen = "#406354";
+export const chapel = 509;
+export const chapelEnd = 12.5;
+export const chapelWidth = 7;
 
 type Sign = [text: string, x: number, y: number, z: number, width: number, height: number,
   yaw?: number, background?: string, ink?: string];

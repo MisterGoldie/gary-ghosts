@@ -3,7 +3,8 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
-import type { DrawerPlan, Plan, RoomPlan } from "./plan";
+import { chapel, type DrawerPlan, type Plan, type RoomPlan } from "./plan";
+import { addChapelGlass } from "./chapel-glass";
 import type { Bounds } from "../exploration/movement";
 
 // Batch by shape and finish. Only solid walls and furniture block a walker.
@@ -59,6 +60,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 4;
     const plate = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map }));
+    plate.name = text;
     plate.position.set(x, y, z);
     plate.rotation.y = yaw;
     group.add(plate);
@@ -109,6 +111,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     return drawer;
   }
   const rooms: SideDoor[] = (plan.rooms ?? []).map(({ number, name, side, z, leaf, handle, drawer }) => {
+    if (number===chapel && typeof document !== "undefined") cleanup.push(addChapelGlass(group,z));
     const panel = assemble(leaf, night, weather);
     const hinge = panel.group;
     hinge.position.set(side*2,0,z-.83);

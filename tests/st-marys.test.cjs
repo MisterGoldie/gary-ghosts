@@ -345,7 +345,7 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
   t.after(()=>model.dispose());
   const room = model.floors[4].rooms.find(r=>r.number===509);
   const p = { x:room.side*1.35, z:room.z, floor:elevation(5), yaw:-Math.PI/2, pitch:0 };
-  assert.equal(hospitalAction(model,p),"Locked · Key needed");
+  assert.equal(hospitalAction(model,p),"Locked");
   assert.equal(beginRoomEntry(model,p),false);
   updateRoomDoors(model,p,60,false,()=>0);
   assert.equal(room.progress,0);
@@ -365,7 +365,7 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
       }
     }
   }
-  assert.equal(hospitalAction(model,p),"Unlock");
+  assert.equal(hospitalAction(model,p),"Open");
   assert.ok(beginRoomEntry(model,p));
   updateRoomDoors(model,p,model.entry.approach-.43,false);
   model.key.update(.02,false,null,camera,model.entry.reach);
@@ -378,6 +378,39 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
   assert.equal(room.progress,1);
   updateRoomDoors(model,{...p,z:0},1,false);
   assert.equal(hospitalAction(model,p),"Open");
+});
+
+test("the expanded chapel has a clear center aisle, side aisle and exit", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  const door = interiorPlans.levels[4].rooms.find(room=>room.number===509).leaf;
+  assert.deepEqual(door.signs.map(s=>s[0]),["509","Locked","Open"]);
+  const p = {x:-1.25,z:8,floor:elevation(5),yaw:-Math.PI/2,pitch:0};
+  collectChapelKey(model,true);
+  assert.ok(beginRoomEntry(model,p));
+  updateRoomDoors(model,p,.01,true);
+  function move(key, distance) {
+    const keys = new Set([key]);
+    const frames = Math.ceil(distance/.06);
+    for (let i=0;i<frames;i++) {
+      const dt = distance/(frames*1.75);
+      advanceHospital(p,model.obstacles,keys,dt);
+      updateRoomDoors(model,p,dt,false);
+    }
+  }
+  move("w",10);
+  assert.ok(p.x < -10 && p.x > -10.36, "altar stops the player beyond the old wall");
+  move("s",1.5);
+  move("a",3.6);
+  assert.ok(p.z>11.5);
+  assert.equal(roomAt(model,p).number,509);
+  move("s",4.5);
+  assert.ok(p.x>-4.3);
+  move("w",4.5);
+  move("d",3.6);
+  move("s",7.6);
+  assert.ok(p.x>-2 && p.x<0);
+  assert.equal(roomAt(model,p),undefined);
 });
 
 test("numbered rooms open from the hall, allow entry and exit, and close only when clear", t => {
