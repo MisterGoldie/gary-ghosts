@@ -32,12 +32,13 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     }
   }
   function lightBox(x: number, y: number, z: number) {
-    box(x,y,z,.14,1.24,1.62,black);
-    box(x+.078,y,z,.035,1.1,1.48,"#adbfba","light");
+    // Face into the room from the north wall, clear of the west windows.
+    box(x,y,z,1.62,1.24,.14,black);
+    box(x,y,z+.078,1.48,1.1,.035,"#adbfba","light");
     for (let i=-3;i<=3;i++) {
-      box(x+.11,y+i*.119,z,.04,.048,1.02-.036*i*i,steel);
+      box(x,y+i*.119,z+.11,1.02-.036*i*i,.048,.04,steel);
     }
-    box(x+.11,y,z,.04,.97,.092,white);
+    box(x,y,z+.124,.092,.97,.036,white);
   }
   if (level===1) {
     // Admissions counter with a service bell, ledgers and a mail sorter.
@@ -60,10 +61,10 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     box(-6.7,.44,0,1,.88,2.72,steel,"solid");
     box(-6.7,.97,0,1.22,.18,3.22,white);
     box(-7.7,1.44,0,.3,2.88,.39,steel,"solid");
-    box(-7.11,2.69,0,1.56,.23,.31,steel);
+    box(-6.93,2.69,0,1.28,.23,.31,steel);
     box(-6.7,2.28,0,.74,.73,.81,white);
     box(-6.7,1.88,0,.42,.18,.42,black,"round");
-    for (const z of [-2,2]) lightBox(-8.69,1.64,z);
+    for (const x of [-7.65,-5.65]) lightBox(x,1.96,-4.835);
     counter(8.3);
     desk(6.34,2.55,2.1);
     for (let i=0;i<6;i++) {

@@ -437,6 +437,24 @@ test("third person clears the operating table and tucks hands during turns and j
   assert.ok(p.x-edge > .41);
 });
 
+test("waiting room poster faces inward above the trim and radiology viewers clear the windows", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(() => model.dispose());
+  const { Texture } = require("three");
+  const lobby = model.floors[0];
+  const mask = new Texture();
+  lobby.addPoster(new Texture(),mask);
+  const poster = lobby.group.getObjectByName("Torn waiting room poster");
+  assert.equal(poster.material.alphaMap,mask);
+  assert.ok(poster.geometry.attributes.normal.getZ(0)<-.99);
+  poster.geometry.computeBoundingBox();
+  const {min,max} = poster.geometry.boundingBox;
+  assert.ok(min.y>1.305 && max.z<4.91 && min.z>4.88);
+  const films = interiorPlans.levels[1].boxes.filter(b=>b[6]==="#adbfba");
+  assert.equal(films.length,2);
+  for (const [x,,z,w] of films) assert.ok(x-w/2 > -8.7 && z < -4.7);
+});
+
 test("third-floor cylinders have no overlapping outer walls", () => {
   const cylinders = interiorPlans.levels[2].boxes.filter(piece => piece[7] === "round");
   assert.ok(cylinders.length > 1);

@@ -9,6 +9,7 @@ import type { ViewControls } from "@/lib/exploration/view";
 import { chapel, type HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
+import { tornPaperMask } from "@/lib/ammons-interior-textures";
 import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
@@ -146,9 +147,12 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
 
   useLayoutEffect(() => {
     const building = buildHospital(plans.floor);
+    let disposed = false;
+    const poster = new TextureLoader().load("/poster2.webp", art => {
+      if (!disposed) building.floors[0].addPoster(art,tornPaperMask());
+    });
     setModel(building);
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let disposed = false;
     const texture = new TextureLoader().load("/ghost-items/hooded-ghost.webp?v=2", art => {
       if (disposed) return;
       spirit.current = createHospitalGhost(art);
@@ -159,6 +163,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       spirit.current?.group.removeFromParent();
       spirit.current?.dispose();
       spirit.current = null;
+      poster.dispose();
       texture.dispose();
       building.dispose();
     };

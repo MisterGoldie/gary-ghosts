@@ -125,7 +125,26 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     return { number, name, side, z, hinge, lever:lever.group, barrier, progress:0, opening:false,
       wait:0, creep:0, hold:0, drawer:drawer && addDrawer(drawer) };
   });
-  return { group, doors, rooms, obstacles, dispose() { cleanup.forEach(release => release()); group.clear(); } };
+  function addPoster(map: Texture, alphaMap: Texture | null) {
+    map.colorSpace = SRGBColorSpace;
+    map.anisotropy = 4;
+    const material = new MeshStandardMaterial({
+      map, alphaMap, alphaTest: .48, color: "#e5cfa6", roughness: 1,
+      emissive: "#514432", emissiveMap: map,
+    });
+    weather([material], .86, 0);
+    const poster = new Mesh(new PlaneGeometry(1.42*576/799,1.42),material);
+    poster.name = "Torn waiting room poster";
+    // Sample the same local weather coordinates as the wall behind the paper.
+    poster.geometry.rotateZ(-.032).rotateY(Math.PI).translate(6.7,2.1,4.896);
+    group.add(poster);
+    cleanup.push(() => {
+      poster.geometry.dispose();
+      material.dispose();
+      alphaMap?.dispose();
+    });
+  }
+  return { group, doors, rooms, obstacles, addPoster, dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;
