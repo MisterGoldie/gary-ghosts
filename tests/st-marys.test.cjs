@@ -379,7 +379,8 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
   assert.equal(model.key.mesh.visible,false);
   assert.equal(room.progress,1);
   updateRoomDoors(model,{...p,z:0},1,false);
-  assert.equal(hospitalAction(model,p),"Open");
+  assert.equal(hospitalAction(model,p),"");
+  assert.equal(blocks(room.barrier,room.side*2,room.z),false);
 });
 
 test("Admissions note lifts from the staff side, reaches the free hand and can be read again", t => {
@@ -525,7 +526,7 @@ test("the expanded chapel has a clear center aisle, side aisle and exit", t => {
   assert.equal(roomAt(model,p),undefined);
 });
 
-test("numbered rooms open from the hall, allow entry and exit, and close only when clear", t => {
+test("manual room doors stay open across floor changes and hospital re-entry", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());
   const visited = [];
@@ -586,20 +587,18 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
       assert.equal(roomAt(model,p),undefined);
       p.z=0;
       updateRoomDoors(model,p,1,false);
-      assert.equal(room.progress,0);
+      assert.equal(room.progress,1);
+      updateRoomDoors(model,{...p,floor:elevation(level===1?2:1)},60,true);
+      assert.equal(room.progress,1);
       p.z=z;
-      stride("w",15);
-      assert.equal(roomAt(model,p),undefined);
-      assert.equal(beginRoomEntry(model,p),true);
-      assert.equal(updateRoomDoors(model,p,.01,true),true);
-      assert.equal(model.entry,null);
-      assert.equal(room.lever.rotation.x,0);
+      assert.equal(beginRoomEntry(model,p),false);
+      assert.equal(nearbyDoor(model,p),undefined);
       stride("w",32);
       assert.equal(roomAt(model,p),room);
       stride("s",32);
       p.z=0;
       updateRoomDoors(model,p,.01,true);
-      assert.equal(room.progress,0);
+      assert.equal(room.progress,1);
       visited.push(room.number);
     }
     const locked = { x:0,z:4,floor:elevation(level),yaw:-Math.PI/2,pitch:0 };
@@ -608,6 +607,13 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
     assert.ok(locked.x > -2);
   }
   assert.deepEqual(visited,[109,202,301,409,501,509,502]);
+  const again = buildHospital(interiorPlans,model.openedRooms);
+  t.after(()=>again.dispose());
+  assert.equal(again.key.status,"used");
+  for (const floor of again.floors) for (const room of floor.rooms) {
+    assert.equal(room.progress,1);
+    assert.equal(blocks(room.barrier,room.side*2,room.z),false);
+  }
 });
 
 test("the reaching hand contacts the moving lever before release on either side of the hall", t => {
@@ -698,10 +704,10 @@ test("haunted doors only crack open until manually pushed and stay quiet with re
     p.x=0;
     p.z=0;
     tick(1);
-    assert.equal(room.progress,0);
+    assert.equal(room.progress,1);
     p.z=room.z;
     tick(25);
-    assert.equal(room.progress,0);
+    assert.equal(room.progress,1);
   }
 });
 

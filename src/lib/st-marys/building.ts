@@ -19,7 +19,7 @@ type RoomEntry = {
   cameraOffset: number;
 };
 
-export function buildHospital(plans: InteriorPlans) {
+export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number>()) {
   const group = new Group();
   const floors = levels.map(level => {
     const floor = structure(floorPlan(plans,level));
@@ -30,9 +30,13 @@ export function buildHospital(plans: InteriorPlans) {
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
-  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
+  for (const floor of floors) for (const room of floor.rooms) {
+    room.opening = openedRooms.has(room.number);
+    if (room.opening) placeDoor(room,1);
+  }
+  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!,openedRooms.has(chapel));
   const note = createAdmissionsNote(floors[0].group);
-  return { group, floors, obstacles, key, note, entry: null as RoomEntry | null,
+  return { group, floors, obstacles, key, note, openedRooms, entry: null as RoomEntry | null,
     show(level: Level, height = elevation(level)) {
       // Keep the same pair of storeys across the half-landing. Restore the
       // opposite stair flight as we approach the next corridor.
@@ -168,10 +172,11 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
   const t = entry ? advanceEntry(entry,p,dt,reduced) : 0;
   if (entry?.unlocking && t >= -.3) model.key.unlock();
   const pushed = !!waitingForPush && entry.room.opening;
+  if (pushed && entry) model.openedRooms.add(entry.room.number);
   const level = levelAt(p.floor ?? 0);
   const inside = roomAt(model,p);
   for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
-    const { z, side, hinge, barrier } = room;
+    const { z } = room;
     const distance = Math.abs(p.z-z);
     const here = level===i+1;
     if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random,room.number===staffLounge);
@@ -187,23 +192,15 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
       }
     }
     room.hold = here && !reduced ? Math.max(0,room.hold-dt) : 0;
-    if (!here || (distance>3.7 && inside!==room)) room.opening = false;
     // A haunting can crack a door a few degrees, never clear the passage.
     const target = room.opening ? 1 : room.hold ? .16 : 0;
     if (entry?.room===room && room.opening) {
-      room.progress = MathUtils.clamp((t-.45)/.69,0,1);
+      placeDoor(room,MathUtils.clamp((t-.45)/.69,0,1));
     } else {
       if (room.progress===target) continue;
       const speed = room.hold ? .16/room.creep : 1/.68;
-      room.progress = reduced ? target : room.progress+MathUtils.clamp(target-room.progress,-dt*speed,dt*speed);
+      placeDoor(room,reduced ? target : room.progress+MathUtils.clamp(target-room.progress,-dt*speed,dt*speed));
     }
-    const angle = MathUtils.smootherstep(room.progress,0,1)*Math.PI/2;
-    hinge.rotation.y = side*angle;
-    // Keep the swinging panel solid as it folds against the inside jamb.
-    const tip = side*(2+1.66*Math.sin(angle));
-    barrier.left = Math.min(side*2,tip)-.06;
-    barrier.right = Math.max(side*2,tip)+.06;
-    barrier.front = z-.83+1.66*Math.cos(angle)+.06;
   }
   if (entry) {
     const {room,reach} = entry;
@@ -212,6 +209,18 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
     if (t>=1.14) cancelRoomEntry(model);
   }
   return pushed;
+}
+
+function placeDoor(room: SideDoor, progress: number) {
+  room.progress = progress;
+  const {side, hinge, barrier, z} = room;
+  const angle = MathUtils.smootherstep(progress,0,1)*Math.PI/2;
+  hinge.rotation.y = side*angle;
+  // Keep the swinging panel solid as it folds against the inside jamb.
+  const tip = side*(2+1.66*Math.sin(angle));
+  barrier.left = Math.min(side*2,tip)-.06;
+  barrier.right = Math.max(side*2,tip)+.06;
+  barrier.front = z-.83+1.66*Math.cos(angle)+.06;
 }
 
 export function advanceHospital(p: WalkPose, floors: Bounds[][], keys: Set<WalkKey>, dt: number, avatar = false) {

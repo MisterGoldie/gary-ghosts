@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Box3, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
@@ -117,8 +117,8 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
   </>;
 }
 
-function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans,
-  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps) {
+function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans, openedRooms,
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps & {openedRooms: Set<number>}) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
@@ -146,7 +146,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   }, [camera, thirdPerson]);
 
   useLayoutEffect(() => {
-    const building = buildHospital(plans.floor);
+    const building = buildHospital(plans.floor,openedRooms);
     let disposed = false;
     const poster = new TextureLoader().load("/poster2.webp", art => {
       if (!disposed) building.floors[0].addPoster(art,tornPaperMask());
@@ -167,7 +167,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       texture.dispose();
       building.dispose();
     };
-  }, [plans]);
+  }, [plans,openedRooms]);
 
   useEffect(() => {
     if (model && !noteOpen) model.note.reset();
@@ -372,6 +372,7 @@ export default function HospitalScene(props: Props & {
   onDenied: (status: number) => void;
 }) {
   const { wallet, onDenied, onUnavailable } = props;
+  const openedRooms = useMemo(() => new Set<number>(), [wallet]);
   const [plans, setPlans] = useState<HospitalPlans | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -393,6 +394,6 @@ export default function HospitalScene(props: Props & {
   return <Canvas shadows={street} dpr={[1,1.5]} camera={camera} aria-hidden="true"
     frameloop={!props.visible ? "never" : street ? "demand" : "always"}>
     <RendererLifecycle onUnavailable={props.onUnavailable} />
-    {street ? <Street {...props} plans={plans} /> : <Interior {...props} plans={plans} />}
+    {street ? <Street {...props} plans={plans} /> : <Interior {...props} plans={plans} openedRooms={openedRooms} />}
   </Canvas>;
 }

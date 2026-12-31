@@ -31,12 +31,13 @@ function brassKey() {
   return { mesh:key, brass };
 }
 
-export function createChapelKey(root: Group, drawer: Drawer) {
+export function createChapelKey(root: Group, drawer: Drawer, chapelOpen = false) {
   const { mesh, brass } = brassKey();
   drawer.group.add(mesh);
   mesh.position.set(-.19,.689,-.158);
   mesh.rotation.set(-Math.PI/2,0,Math.PI/2);
-  let status: "drawer" | "carried" | "used" = "drawer";
+  let status: "drawer" | "carried" | "used" = chapelOpen ? "used" : "drawer";
+  mesh.visible = !chapelOpen;
   let elapsed = 0;
   const from = new Vector3();
   const grip = new Vector3();
