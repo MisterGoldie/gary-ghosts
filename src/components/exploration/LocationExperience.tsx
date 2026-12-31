@@ -68,10 +68,11 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
     hospitalWalk.current?.stop();
     elevator.current?.showModal();
   }, []);
-  function activateHospitalDoor() {
+  const hospitalHint = hospitalPrompt === "Locked · Key needed" || hospitalPrompt === "Step back";
+  function activateHospitalAction() {
     if (hospitalPrompt==="Elevator") callElevator();
     else {
-      hospitalWalk.current?.openDoor();
+      hospitalWalk.current?.interact();
       viewerRef.current?.focus({ preventScroll: true });
     }
   }
@@ -500,7 +501,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           if (inside) {
             if (hospital && hospitalPrompt && event.key.toLowerCase()==="e" && !event.repeat) {
               event.preventDefault();
-              activateHospitalDoor();
+              activateHospitalAction();
               return;
             }
             if (event.key.toLowerCase() === "v" && !seated && !event.repeat) {
@@ -620,13 +621,17 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <>
             {!ready && <p className="tour-loading" role="status">{inside ? "Stepping inside…" : hospital ? "Opening Tyler Street…" : "Opening Carolina Street…"}</p>}
             <div className="tour-scene-label" role="status">{hospital ? riding ? "Elevator" : roomLabel || hospitalViews[hospitalView] : inside ? rooms[room].label : "Carolina Street"}<span>{hospital && inside && `Floor ${level} · `}{night ? "After dark" : "Daylight"}</span></div>
-            {hospital && inside && hospitalPrompt && !riding && (
+            {hospital && inside && hospitalPrompt && !riding && (hospitalHint ? (
+              <span className="tour-door controller-action" role="status">{hospitalPrompt}</span>
+            ) : (
               <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
-                disabled={!ready} onClick={activateHospitalDoor}>
-                <span className="hospital-open-key" aria-hidden="true">X</span>
+                disabled={!ready} onClick={activateHospitalAction}>
+                {hospitalPrompt === "Take key"
+                  ? <span className="hospital-open-key hospital-take-key" aria-hidden="true">A</span>
+                  : <span className="hospital-open-key" aria-hidden="true">X</span>}
                 {hospitalPrompt}
               </button>
-            )}
+            ))}
             {!hospital && inside && controllerPrompt && (
               <span className="tour-door controller-action" role="status">
                 {controllerPrompt !== "Stand up" && <><span>A</span>{controllerPrompt}</>}

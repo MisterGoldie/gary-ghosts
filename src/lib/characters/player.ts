@@ -268,12 +268,15 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   const armLength = look["Arm Color"] ? .49 : .32;
   group.rotation.y = motion.facing;
   let previousSpin = 0;
+  const preferredHand = painterTool(id,-1) ? 1 :
+    (junior || updatePet || look.Balloon || look["Playing Card"] || painterTool(id,1)) ? -1 : undefined;
+  const carry = limbs[preferredHand === -1 ? 0 : 1];
   return {
     group,
     // Keep the leash, bucket, cards and balloon out of the reach. A painter
     // can use the brush hand without driving the broad palette into the door.
-    preferredHand: painterTool(id,-1) ? 1 :
-      (junior || updatePet || look.Balloon || look["Playing Card"] || painterTool(id,1)) ? -1 : undefined,
+    preferredHand,
+    carryHand: { arm:carry.arm, palm:new Vector3(0,-armLength,.018), side:carry.s },
     sheet,
     glitchMaterial: glitchMaterials[0],
     layers: [sheet, ...headwear.layers, pants, ...gear.layers, ...items.layers, ...(junior?.layers ?? [])],

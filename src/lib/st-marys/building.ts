@@ -4,14 +4,17 @@ import { elevation, elevatorZ, levelAt, levels, stairs, storey, type Level } fro
 import { floorPlan, type InteriorPlans } from "./plan";
 import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
 import type { HandReach } from "../characters/player";
+import { chapel, createChapelKey, staffLounge } from "./chapel-key";
 
+const unlockDuration = .85;
 type RoomEntry = {
   room: SideDoor;
   start: WalkPose;
   stance: {x:number; z:number};
   time: number;
   approach: number;
-  reach: HandReach;
+  reach: HandReach & { twist?: number };
+  unlocking: boolean;
   cameraOffset: number;
 };
 
@@ -26,12 +29,14 @@ export function buildHospital(plans: InteriorPlans) {
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
-  return { group, floors, obstacles, entry: null as RoomEntry | null,
+  const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
+  return { group, floors, obstacles, key, entry: null as RoomEntry | null,
     show(level: Level) {
       // Neighbouring landings are visible through the stairwells.
       floors.forEach((floor,i) => { floor.group.visible = Math.abs(i+1-level)<=1; });
     },
     dispose() {
+      key.dispose();
       floors.forEach(floor => floor.dispose());
       group.clear();
     },
@@ -53,15 +58,30 @@ export function nearbyDoor(model: Building, p: WalkPose) {
   });
 }
 
+export function hospitalAction(model: Building, p: WalkPose) {
+  if (model.entry || p.onSteps) return "";
+  const door = nearbyDoor(model,p);
+  if (door?.number === chapel) {
+    if (model.key.status === "drawer") return "Locked · Key needed";
+    if (model.key.status === "carried") return "Unlock";
+  }
+  if (door) return "Open";
+  if (nearElevator(p) && p.x>-.6) return "Elevator";
+  return model.key.prompt(p) ?? "";
+}
+
 export function beginRoomEntry(model: Building, p: WalkPose, preferredHand?: number) {
   const room = nearbyDoor(model,p);
   if (!room) return false;
+  const unlocking = room.number === chapel && model.key.status !== "used";
+  if (unlocking && model.key.status !== "carried") return false;
   const hand = preferredHand ?? -room.side;
   const stance = { x:room.side*1.52, z:room.z+.53+hand*room.side*.25 };
   const distance = Math.hypot(p.x-stance.x,p.z-stance.z);
   room.creep = room.hold = 0;
   model.entry = {
-    room, start:{...p}, stance, time:0, approach:Math.max(.42,distance/1.45),
+    room, unlocking, start:{...p}, stance, time:0,
+    approach:Math.max(.42,distance/1.45) + (unlocking ? unlockDuration : 0),
     reach:{side:hand, facing:room.side*Math.PI/2, point:new Vector3(), weight:0},
     cameraOffset:0,
   };
@@ -80,7 +100,9 @@ function advanceEntry(entry: RoomEntry, p: WalkPose, dt: number, reduced: boolea
   const {smootherstep:ease, lerp} = MathUtils;
   entry.time += dt;
   const t = reduced ? 2 : entry.time-approach;
-  const align = ease(t,-approach,0);
+  const delay = entry.unlocking ? unlockDuration : 0;
+  const arrival = t + delay;
+  const align = ease(t,-approach,-delay);
   const push = ease(t,.45,.62);
   const release = ease(t,.55,.94);
   const turn = side*Math.PI/2-start.yaw;
@@ -91,13 +113,22 @@ function advanceEntry(entry: RoomEntry, p: WalkPose, dt: number, reduced: boolea
   p.z = lerp(p.z,z,ease(t,.65,1.14));
   // Look over the active shoulder so the sheet doesn't hide the latch.
   entry.cameraOffset = reach.side*.62*align*(1-ease(t,.55,1.14));
-  reach.weight = ease(t,-.08,.27)*(1-release);
+  if (entry.unlocking && t < -.08) {
+    reach.weight = ease(arrival,0,.3)*(1-ease(arrival,.55,.77));
+    reach.twist = ease(arrival,.3,.55);
+    room.hinge.localToWorld(reach.point.set(-side*.31,.84,1.47));
+  } else {
+    reach.twist = undefined;
+    reach.weight = ease(t,-.08,.27)*(1-release);
+  }
   room.lever.rotation.x = -.55*ease(t,.27,.45)*(1-ease(t,.55,.8));
   if (t>=.45) room.opening = true;
   return t;
 }
 
-function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, reduced: boolean, random: () => number) {
+function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, reduced: boolean, random: () => number, manual: boolean) {
+  // The staff lounge drawer only moves after an explicit open action.
+  if (manual && (!drawer.travel || drawer.progress === 1)) return;
   if (!drawer.travel) {
     if (!inside || reduced) return;
     drawer.wait ||= 4+random()*13;
@@ -108,8 +139,8 @@ function updateDrawer(drawer: Drawer, p: WalkPose, inside: boolean, dt: number, 
     drawer.hold = 2+random()*4;
   }
   if (!inside) drawer.hold = Math.max(0,drawer.hold-dt);
-  const opening = inside || drawer.hold>0;
-  const next = reduced ? (inside ? 1 : 0) :
+  const opening = manual || inside || drawer.hold>0;
+  const next = reduced ? (manual || inside ? 1 : 0) :
     MathUtils.clamp(drawer.progress+(opening?1:-1)*dt/drawer.duration,0,1);
   if (next===drawer.progress && next===1) return;
   const travelAt = (t: number) => drawer.travel*MathUtils.smootherstep(t,0,1);
@@ -130,6 +161,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
   const entry = model.entry;
   const waitingForPush = entry && !entry.room.opening;
   const t = entry ? advanceEntry(entry,p,dt,reduced) : 0;
+  if (entry?.unlocking && t >= -.3) model.key.unlock();
   const pushed = !!waitingForPush && entry.room.opening;
   const level = levelAt(p.floor ?? 0);
   const inside = roomAt(model,p);
@@ -137,7 +169,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
     const { z, side, hinge, barrier } = room;
     const distance = Math.abs(p.z-z);
     const here = level===i+1;
-    if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random);
+    if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random,room.number===staffLounge);
     // Count down in the corridor only. The chapel and service doors stay quiet.
     if (here && !reduced && entry?.room!==room && !room.opening && room.progress===0 && Math.abs(p.x)<2 && distance<8 &&
         (room.number===202 || room.number===409 || room.number===501)) {
@@ -171,7 +203,7 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
   if (entry) {
     const {room,reach} = entry;
     // Once the fingers let go, let the door swing away from the hand.
-    if (t<=.55) room.lever.localToWorld(reach.point.set(-room.side*.15,.023,-.11));
+    if (reach.twist === undefined && t<=.55) room.lever.localToWorld(reach.point.set(-room.side*.15,.023,-.11));
     if (t>=1.14) cancelRoomEntry(model);
   }
   return pushed;

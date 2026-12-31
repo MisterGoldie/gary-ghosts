@@ -92,7 +92,7 @@ const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
 const { floorPlan } = require("../src/lib/st-marys/plan.ts");
-const { advanceHospital, beginRoomEntry, buildHospital, createRide, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
+const { advanceHospital, beginRoomEntry, buildHospital, createRide, hospitalAction, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
 const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
@@ -323,6 +323,63 @@ test("each floor has distinct rooms, clear arrivals and a working elevator", t =
   }
 });
 
+function collectChapelKey(model, reduced) {
+  const drawer = model.floors[3].rooms.find(r=>r.number===409).drawer;
+  const p = { x:drawer.x, z:drawer.z+1.16, floor:elevation(4), yaw:0, pitch:0 };
+  assert.equal(roomAt(model,p).number,409);
+  assert.equal(model.key.mesh.parent,drawer.group);
+  assert.equal(hospitalAction(model,p),"Open drawer");
+  model.key.interact(p);
+  assert.equal(model.key.status,"drawer");
+  updateRoomDoors(model,p,1,reduced);
+  assert.equal(hospitalAction(model,p),"Take key");
+  model.key.interact(p);
+  assert.equal(model.key.status,"carried");
+  assert.equal(model.key.mesh.parent,model.group);
+  assert.equal(hospitalAction(model,p),"");
+  return p;
+}
+
+test("509 stays locked until the ghost collects the key in 409 and turns it in the lock", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  const room = model.floors[4].rooms.find(r=>r.number===509);
+  const p = { x:room.side*1.35, z:room.z, floor:elevation(5), yaw:-Math.PI/2, pitch:0 };
+  assert.equal(hospitalAction(model,p),"Locked · Key needed");
+  assert.equal(beginRoomEntry(model,p),false);
+  updateRoomDoors(model,p,60,false,()=>0);
+  assert.equal(room.progress,0);
+  assert.ok(blocks(room.barrier,room.side*2,p.z));
+  const lounge = collectChapelKey(model,false);
+  const camera = new PerspectiveCamera();
+  for (const id of [399,125,675]) {
+    const ghost = createPlayerGhost(id);
+    t.after(()=>ghost.dispose());
+    for (let i=0;i<60;i++) {
+      lounge.x += .008;
+      ghost.update(lounge,i/60,1/60,false,1);
+      model.key.update(1/60,false,ghost,camera);
+      if (i>=40) {
+        const {arm,palm} = ghost.carryHand;
+        assert.ok(arm.localToWorld(palm.clone()).distanceTo(model.key.mesh.position)<1e-6);
+      }
+    }
+  }
+  assert.equal(hospitalAction(model,p),"Unlock");
+  assert.ok(beginRoomEntry(model,p));
+  updateRoomDoors(model,p,model.entry.approach-.43,false);
+  model.key.update(.02,false,null,camera,model.entry.reach);
+  const tip = model.key.mesh.localToWorld(new Vector3(0,-.25,0));
+  assert.ok(tip.distanceTo(room.hinge.localToWorld(new Vector3(.06,.84,1.47)))<.001);
+  assert.equal(room.progress,0);
+  assert.equal(updateRoomDoors(model,p,2,false),true);
+  assert.equal(model.key.status,"used");
+  assert.equal(model.key.mesh.visible,false);
+  assert.equal(room.progress,1);
+  updateRoomDoors(model,{...p,z:0},1,false);
+  assert.equal(hospitalAction(model,p),"Open");
+});
+
 test("numbered rooms open from the hall, allow entry and exit, and close only when clear", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());
@@ -333,6 +390,7 @@ test("numbered rooms open from the hall, allow entry and exit, and close only wh
     const floor = model.floors[level-1];
     for (const room of floor.rooms) {
       const {z,side} = room;
+      if (room.number===509) collectChapelKey(model,true);
       const p = { x:0, z, floor:elevation(level), yaw:side*Math.PI/2, pitch:0 };
       assert.equal(beginRoomEntry(model,p),false);
       assert.ok(blocks(room.barrier,side*2,z));
@@ -414,6 +472,7 @@ test("the reaching hand contacts the moving lever before release on either side 
   const follow = createFollowCamera(model.group);
   for (const [level,id] of [[1,415],[2,125],[3,7],[4,675],[5,undefined],[5,626]]) {
     const room = model.floors[level-1].rooms.find(r=>r.progress===0);
+    if (room.number===509) collectChapelKey(model,false);
     const avatar = createPlayerGhost(id);
     t.after(()=>avatar.dispose());
     const p = {x:room.side*1.2,z:room.z-.48,yaw:0,pitch:0,floor:elevation(level)};
@@ -501,13 +560,50 @@ test("haunted doors only crack open until manually pushed and stay quiet with re
   }
 });
 
-test("drawers move with their collision bounds, wait for clearance and stay open until the visitor leaves", t => {
+test("409 drawer stays closed until manually opened, then stays open across floor changes", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  const drawer = model.floors[3].rooms.find(room=>room.number===409).drawer;
+  const p = {x:drawer.x,z:drawer.z+1.16,floor:elevation(4),yaw:0,pitch:0};
+  const closed = drawer.group.position.clone();
+  for (let i=0;i<120;i++) updateRoomDoors(model,p,1,false,()=>0);
+  assert.equal(drawer.progress,0);
+  assert.ok(closed.equals(drawer.group.position));
+  model.key.interact({...p,z:drawer.z+.48});
+  assert.equal(drawer.travel,0);
+  assert.equal(hospitalAction(model,p),"Open drawer");
+  const { controllerInput } = require("../src/lib/exploration/movement.ts");
+  const { createInteriorGesture } = require("../src/lib/exploration/gesture.ts");
+  const gesture = createInteriorGesture(()=>null,()=>{},()=>model.key.interact(p));
+  const pad = {mapping:"standard", axes:[0,0,0,0], buttons:[{pressed:true}]};
+  gesture.select("drawer",false);
+  gesture.select("drawer",controllerInput(pad).open);
+  assert.equal(drawer.travel,0);
+  pad.buttons = [{},{},{pressed:true}];
+  gesture.select("drawer",controllerInput(pad).open);
+  updateRoomDoors(model,p,.36,false);
+  assert.ok(drawer.progress>0 && drawer.progress<1);
+  assert.equal(model.key.status,"drawer");
+  updateRoomDoors(model,p,.5,false);
+  assert.equal(drawer.progress,1);
+  const opened = drawer.group.position.clone();
+  assert.ok(blocks(drawer.barrier,p.x,drawer.z+.55));
+  for (const level of [5,1,4]) {
+    updateRoomDoors(model,{...p,floor:elevation(level)},60,false,()=>0);
+    assert.ok(opened.equals(drawer.group.position));
+  }
+  assert.equal(hospitalAction(model,p),"Take key");
+  gesture.select("drawer",controllerInput(pad).open);
+  assert.equal(model.key.status,"drawer");
+});
+
+test("haunted drawers move with their collision bounds, wait for clearance and stay open until the visitor leaves", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());
   const seen = [];
   for (const level of levels) for (const room of model.floors[level-1].rooms) {
     const drawer = room.drawer;
-    if (!drawer) continue;
+    if (!drawer || room.number===409) continue;
     seen.push(room.number);
     const {x,z,dx,dz,barrier,group} = drawer;
     const p = {x:x+.5*dx,z:z+.5*dz,floor:elevation(level),yaw:0,pitch:0};
@@ -535,7 +631,7 @@ test("drawers move with their collision bounds, wait for clearance and stay open
     assert.equal(drawer.progress,0);
     assert.ok(!blocks(barrier,x+.5*dx,z+.5*dz));
   }
-  assert.deepEqual(seen,[109,301,409,501]);
+  assert.deepEqual(seen,[109,301,501]);
 });
 
 test("both stairwells connect all five floors in both directions and stop at the limits", t => {

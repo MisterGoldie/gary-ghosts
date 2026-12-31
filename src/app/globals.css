@@ -793,6 +793,7 @@ html[data-wallet-transition]::view-transition-new(root) {
     font: bold 1rem sans-serif;
   }
   .hospital-open-key { background: #135bb5; }
+  .hospital-take-key { background: #216736; }
   .tour-walk {
     right: 0.95rem;
     bottom: 0.95rem;

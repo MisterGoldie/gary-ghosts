@@ -14,6 +14,11 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
   const handle = plan("Brass lever");
   door.box(0,1.2,.83,.09,2.38,1.65,oak);
   door.sign(String(number),-side*.052,1.21,.83,.42,.21,-side*Math.PI/2,interiorSignGreen);
+  if (number===509) {
+    door.box(-side*.055,.84,1.47,.026,.16,.1,"#bd9045","metal");
+    door.box(-side*.071,.85,1.47,.01,.034,.034,dark);
+    door.box(-side*.071,.82,1.47,.01,.05,.018,dark);
+  }
   for (const s of [-1,1]) {
     door.box(s*.05,1.73,.83,.035,.66,.66,dark);
     door.box(s*.073,1.73,.83,.02,.56,.56,"#43504b");
