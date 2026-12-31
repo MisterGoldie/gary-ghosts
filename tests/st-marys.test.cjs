@@ -437,6 +437,20 @@ test("third person clears the operating table and tucks hands during turns and j
   assert.ok(p.x-edge > .41);
 });
 
+test("crossing a stair landing keeps both connected floors without swapping in a third", t => {
+  const model = buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  for (let i=0;i<4;i++) {
+    for (const offset of [-.1,0,.1]) {
+      const height = elevation(i+1)+1.8+offset;
+      model.show(levelAt(height),height);
+      assert.deepEqual(model.floors.map(f=>f.group.visible),[0,1,2,3,4].map(j=>j===i || j===i+1));
+    }
+  }
+  model.show(3);
+  assert.deepEqual(model.floors.map(f=>f.group.visible),[false,true,true,true,false]);
+});
+
 test("waiting room poster faces inward above the trim and radiology viewers clear the windows", t => {
   const model = buildHospital(interiorPlans);
   t.after(() => model.dispose());

@@ -40,6 +40,9 @@ export function FifthFloor({ active, reduced, noise }: {
   const battery = useRef<Group>(null);
   const clock = useRef({ hall: -3, records: -2, sound: 6, direction: 1 });
   useFrame(({ camera }, delta) => {
+    const light = lamp.current!;
+    light.intensity = 0;
+    light.children[0].visible = false;
     if (!active) return;
     const dt = Math.min(delta,.07);
     const {x,z} = camera.position;
@@ -64,19 +67,19 @@ export function FifthFloor({ active, reduced, noise }: {
       c.hall = -12-Math.random()*20;
       c.direction = Math.random()<.5 ? -1 : 1;
     }
-    const light = lamp.current!;
-    light.visible = !reduced.current && c.hall>0;
-    if (light.visible) {
+    if (!reduced.current && c.hall>0) {
+      light.children[0].visible = true;
       const t = c.hall/6;
       light.position.set(.58*Math.sin(t*7),1.8+.22*Math.sin(t*10),c.direction*(18*t-9));
       light.intensity = 8*Math.sin(Math.PI*t);
       light.scale.setScalar(Math.sin(Math.PI*t));
     }
   });
-  return <group visible={active}>
-    <pointLight ref={lamp} visible={false} color="#fff3ba" distance={4}>
+  return <>
+    <pointLight ref={lamp} intensity={0} color="#fff3ba" distance={4}>
       <sprite scale={[.9,.9,1]}><spriteMaterial map={textures[1]} transparent depthWrite={false} /></sprite>
     </pointLight>
+    <group visible={active}>
     <group ref={shade} visible={false}>
       {[1,-1].map(side => <mesh key={side} material={pigment} position={[2+side*.15,1.19,0]} rotation-y={side*Math.PI/2}>
         <planeGeometry args={[1.25,2.36]}/>
@@ -95,5 +98,6 @@ export function FifthFloor({ active, reduced, noise }: {
         <planeGeometry args={[.16,.011]}/><meshBasicMaterial color="#080909"/>
       </mesh>)}
     </group>
-  </group>;
+    </group>
+  </>;
 }

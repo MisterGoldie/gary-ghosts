@@ -311,7 +311,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const p = pose.current;
     if (!model.entry && !model.note.active) walking.update(dt);
     const current = levelAt(p.floor ?? 0);
-    model.show(current);
+    model.show(current,p.floor);
     if (current!==level) onLevel(current);
     if (updateRoomDoors(model,p,dt,reduced.current)) onRoomDoorOpen();
     const inside = roomAt(model,p);
@@ -348,16 +348,19 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#969684",night ? .85 : 1.65]} />
     <directionalLight position={[3,6,2]} intensity={night ? .45 : 1.1} />
     <group position-y={elevation(level)}>
-    {level===5 && <FifthFloor active={visible && !!model} reduced={reduced} noise={onRecordsNoise}/>}
+    <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}
     <pointLight position={[-6,2.9,1]} color="#afdeff" intensity={12} distance={7} />
     <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />
     <pointLight position={[3.4,2.35,elevatorZ]} color="#ffdf9d" intensity={5} distance={4} />
-    {model?.floors[level-1].rooms.map(room =>
-      <pointLight key={room.number} position={[room.side*5.6,2.94,room.z]} color={room.number===chapel?"#ffc881":"#e4f3dc"} intensity={11} distance={5} />
-    )}
-    {level===5 && <pointLight position={[-10.18,2.22,8.6]} color="#ffbc72" intensity={6} distance={5} />}
-    {level===3 && <pointLight position={[-7.2,2.34,0]} color="#d6fff8" intensity={8} distance={6} />}
+    {/* Changing the light count forces new shader variants at the landing. */}
+    {Array.from({length: model ? Math.max(...model.floors.map(f=>f.rooms.length)) : 0}, (_,i) => {
+      const room = model!.floors[level-1].rooms[i];
+      return <pointLight key={`room-${i}`} position={room ? [room.side*5.6,2.94,room.z] : [0,0,0]}
+        color={room?.number===chapel?"#ffc881":"#e4f3dc"} intensity={room ? 11 : 0} distance={5} />;
+    })}
+    <pointLight position={level===5 ? [-10.18,2.22,8.6] : [-7.2,2.34,0]}
+      color={level===5 ? "#ffbc72" : "#d6fff8"} intensity={level===5 ? 6 : level===3 ? 8 : 0} distance={level===5 ? 5 : 6} />
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;

@@ -25,6 +25,18 @@ export function createFollowCamera(room: Object3D) {
   });
 
   const ray = new Ray();
+  // Both camera sweeps reach at most 2.18 units. Cache a larger region
+  // through small steps and turns, including both sides of a landing.
+  const nearby: Box3[] = [];
+  const center = new Vector3(Infinity,Infinity,Infinity);
+  const region = new Box3();
+  function refreshNearby() {
+    if (center.distanceToSquared(ray.origin) < .75**2) return;
+    center.copy(ray.origin);
+    region.set(center,center).expandByScalar(3);
+    nearby.length = 0;
+    for (const box of fixed) if (region.intersectsBox(box)) nearby.push(box);
+  }
   const hit = new Vector3();
   const boom = new Vector3();
   let reach = 0;
@@ -35,7 +47,7 @@ export function createFollowCamera(room: Object3D) {
   function clearance() {
     reach = boom.length();
     ray.direction.copy(boom).normalize();
-    fixed.forEach(limit);
+    nearby.forEach(limit);
     for (const entry of moving) if (entry.parent.visible) limit(entry.world);
     return reach;
   }
@@ -54,6 +66,7 @@ export function createFollowCamera(room: Object3D) {
       const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw);
       const angle = MathUtils.clamp(0.23 - pitch, -0.36, 1.15);
       ray.origin.set(pose.x, floor + 1.01, pose.z);
+      refreshNearby();
       boom.set(-sin * Math.cos(angle), Math.sin(angle), cos * Math.cos(angle)).multiplyScalar(2.18);
       // Near a wall, rise over the sheet instead of pushing through the wall.
       const roomBehind = clearance();

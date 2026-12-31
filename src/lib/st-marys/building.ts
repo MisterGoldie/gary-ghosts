@@ -33,9 +33,10 @@ export function buildHospital(plans: InteriorPlans) {
   const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
   const note = createAdmissionsNote(floors[0].group);
   return { group, floors, obstacles, key, note, entry: null as RoomEntry | null,
-    show(level: Level) {
-      // Neighbouring landings are visible through the stairwells.
-      floors.forEach((floor,i) => { floor.group.visible = Math.abs(i+1-level)<=1; });
+    show(level: Level, height = elevation(level)) {
+      // Keep the same pair of storeys across the half-landing. Restore the
+      // opposite stair flight as we approach the next corridor.
+      floors.forEach((floor,i) => { floor.group.visible = Math.abs(i*storey-height) <= storey+.75; });
     },
     dispose() {
       key.dispose();
