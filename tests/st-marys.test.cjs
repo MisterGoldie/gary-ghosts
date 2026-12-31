@@ -380,6 +380,34 @@ test("509 stays locked until the ghost collects the key in 409 and turns it in t
   assert.equal(hospitalAction(model,p),"Open");
 });
 
+test("Admissions note lifts from the staff side, reaches the free hand and can be read again", t => {
+  const model = buildHospital(interiorPlans);
+  const ghost = createPlayerGhost(399);
+  t.after(()=>{ ghost.dispose(); model.dispose(); });
+  const p = {x:-7.4,z:.5,floor:0,yaw:Math.PI/2,pitch:0};
+  const camera = new PerspectiveCamera();
+  const note = model.note, home = note.mesh.position.clone();
+  assert.ok(!model.obstacles[0].some(o=>blocks(o,p.x,p.z)));
+  assert.equal(note.take({...p,x:-5.5}),false);
+  assert.equal(note.take({...p,floor:elevation(2)}),false);
+  assert.equal(hospitalAction(model,p),"Pick up note");
+  for (const carrying of [false,true]) {
+    assert.equal(note.take(p),true);
+    assert.equal(note.take(p),false);
+    ghost.update(p,0,.016,false,1);
+    assert.equal(note.update(.7,false,camera,ghost,carrying),false);
+    const hand = carrying ? ghost.otherHand : ghost.carryHand;
+    const grip = hand.arm.localToWorld(hand.palm.clone());
+    assert.ok(note.mesh.position.distanceTo(grip)<.115);
+    assert.equal(note.update(.25,false,camera,ghost,carrying),true);
+    assert.equal(note.update(.1,false,camera,ghost,carrying),false);
+    note.reset();
+    assert.ok(note.mesh.visible && note.mesh.position.equals(home));
+  }
+  assert.ok(note.take(p));
+  assert.ok(note.update(.01,true,camera,null,false));
+});
+
 test("third-floor operating room has a clear loop around the table and access to the west cabinets", t => {
   const model = buildHospital(interiorPlans);
   t.after(()=>model.dispose());

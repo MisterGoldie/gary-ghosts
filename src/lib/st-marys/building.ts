@@ -5,6 +5,7 @@ import { chapel, chapelWidth, floorPlan, type InteriorPlans } from "./plan";
 import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
 import type { HandReach } from "../characters/player";
 import { createChapelKey, staffLounge } from "./chapel-key";
+import { createAdmissionsNote } from "./admissions-note";
 
 const unlockDuration = .85;
 type RoomEntry = {
@@ -30,13 +31,15 @@ export function buildHospital(plans: InteriorPlans) {
   });
   const obstacles = floors.map(floor => floor.obstacles);
   const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!);
-  return { group, floors, obstacles, key, entry: null as RoomEntry | null,
+  const note = createAdmissionsNote(floors[0].group);
+  return { group, floors, obstacles, key, note, entry: null as RoomEntry | null,
     show(level: Level) {
       // Neighbouring landings are visible through the stairwells.
       floors.forEach((floor,i) => { floor.group.visible = Math.abs(i+1-level)<=1; });
     },
     dispose() {
       key.dispose();
+      note.dispose();
       floors.forEach(floor => floor.dispose());
       group.clear();
     },
@@ -63,6 +66,7 @@ export function nearbyDoor(model: Building, p: WalkPose) {
 
 export function hospitalAction(model: Building, p: WalkPose) {
   if (model.entry || p.onSteps) return "";
+  if (model.note.nearby(p)) return "Pick up note";
   const door = nearbyDoor(model,p);
   if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";

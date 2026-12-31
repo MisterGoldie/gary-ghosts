@@ -40,6 +40,8 @@ type Props = {
   onCabin: (inside: boolean) => void;
   onRecordsNoise: () => void;
   onPrompt: (prompt: string) => void;
+  noteOpen: boolean;
+  onReadNote: (text: string | null) => void;
   onRoomLabel: (label: string) => void;
   onRiding: (riding: boolean) => void;
   onRoomChange: (room: HospitalRoom) => void;
@@ -115,7 +117,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 }
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans,
-  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise }: LoadedProps) {
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps) {
   const { camera, gl } = useThree();
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
@@ -163,6 +165,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   }, [plans]);
 
   useEffect(() => {
+    if (model && !noteOpen) model.note.reset();
+  }, [model,noteOpen]);
+
+  useEffect(() => {
     if (!model || !visible) return;
     const canvas = gl.domElement;
     const ray = new Raycaster();
@@ -172,6 +178,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       const rect = canvas.getBoundingClientRect();
       pointer.set(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height);
       ray.setFromCamera(pointer,camera);
+      if (model.note.nearby(p)) {
+        const box = new Box3().setFromObject(model.note.mesh).expandByScalar(touch ? .12 : .045);
+        return ray.ray.intersectsBox(box) ? "note" : null;
+      }
       if (Math.abs(p.x)>=2) {
         const drawer = roomAt(model,p)?.drawer;
         if (!drawer || !model.key.prompt(p)) return null;
@@ -194,7 +204,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       else if (target) interact();
     });
     function down(event: PointerEvent) {
-      if (riding.current || model?.entry || !gesture.start(event)) return;
+      if (riding.current || model?.entry || model?.note.active || !gesture.start(event)) return;
       canvas.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
@@ -202,6 +212,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const interact = () => {
       if (riding.current || model.entry) return;
       const p = pose.current;
+      if (model.note.take(p)) { stop(); return; }
       if (model.key.prompt(p)) {
         model.key.interact(p);
         return;
@@ -212,13 +223,14 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     };
     selectDoor.current = pressed => {
       const p = pose.current;
-      const target = model.key.prompt(p)==="Open drawer" ? "drawer" :
+      const target = model.note.nearby(p) ? "note" :
+        model.key.prompt(p)==="Open drawer" ? "drawer" :
         nearbyDoor(model,p) ?? (nearElevator(p) && p.x>-.6 ? "elevator" : null);
       gesture.select(target, pressed);
     };
     walkRef.current = {
       stop,
-      press(key) { if (!riding.current && !model.entry) walking.press(key); },
+      press(key) { if (!riding.current && !model.entry && !model.note.active) walking.press(key); },
       release: walking.release,
       interact,
       ride(to) {
@@ -232,6 +244,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       visit(room) {
         if (riding.current) return;
         stop();
+        model.note.reset();
+        onReadNote(null);
         cancelRoomEntry(model);
         pose.current = { ...hospitalArrivals[room], floor: elevation(levelAt(pose.current.floor ?? 0)) };
         walking.reset();
@@ -257,18 +271,19 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [gl, camera, model, walkRef, follow, player, walking, onReady, visible, onElevator, onRiding]);
+  }, [gl, camera, model, walkRef, follow, player, walking, onReady, visible, onElevator, onRiding, onReadNote]);
 
   useFrame((_, delta) => {
     if (!model || !visible) return;
     const dt = Math.min(delta, .07);
     const ride = riding.current;
-    const pad = ride || model.entry ? undefined : readController(true);
+    const pad = ride || model.entry || model.note.active ? undefined : readController(true);
     selectDoor.current?.(pad?.menu ? undefined : pad?.open);
     const now = performance.now();
-    if (ride || model.entry || pad?.open) walking.jump.reset();
-    else if (walking.jump.poll(pad?.menu ? undefined : pad?.select, now) &&
-      model.key.prompt(pose.current)==="Take key") model.key.interact(pose.current);
+    if (ride || model.entry || model.note.active || pad?.open) walking.jump.reset();
+    else if (walking.jump.poll(pad?.menu ? undefined : pad?.select, now)) {
+      if (model.key.prompt(pose.current)==="Take key") model.key.interact(pose.current);
+    }
     const jump = walking.jump.arc(now);
     if (ride) {
       if (model.key.status === "carried") model.key.mesh.visible = false;
@@ -289,7 +304,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       onRiding(false);
     }
     const p = pose.current;
-    if (!model.entry) walking.update(dt);
+    if (!model.entry && !model.note.active) walking.update(dt);
     const current = levelAt(p.floor ?? 0);
     model.show(current);
     if (current!==level) onLevel(current);
@@ -315,6 +330,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
         -p.yaw+(reach?.side ?? 0)*(unlocking ? .72 : .52)*weight,0,"YXZ");
     }
     model.key.update(dt,reduced.current,player.current,camera,model.entry?.reach);
+    if (model.note.update(dt,reduced.current,camera,player.current,model.key.status==="carried")) onReadNote("23UNSS");
     if (current===5) {
       eye.current.copy(camera.position).y -= elevation(5);
       spirit.current?.update(dt,eye.current,reduced.current);

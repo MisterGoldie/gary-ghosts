@@ -412,6 +412,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   }
 
   function visitHospital(destination: HospitalView) {
+    setNoteText(null);
     const entering = destination !== "street";
     if (!entering) { setLevel(1); setHospitalPrompt(""); setRoomLabel(""); }
     if (entering !== inside) setReady(false);
@@ -495,6 +496,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
         }}
         onKeyDown={event => {
           if (!ready || riding || event.ctrlKey || event.altKey || event.metaKey) return;
+          if (hospital && noteText && event.key === "Escape") { event.preventDefault(); setNoteText(null); return; }
           if (hospital && inside && event.key === "Escape") { event.preventDefault(); visitHospital("street"); return; }
           if (seated && event.key === "Escape") { event.preventDefault(); walkRef.current?.toggleSeat(); return; }
           if (inside && room === "porch" && event.key === "Escape") { event.preventDefault(); switchView(false); return; }
@@ -532,6 +534,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             {hospital && connectedWallet ? (
               <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
+                noteOpen={!!noteText} onReadNote={setNoteText}
                 entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onRoomDoorOpen={onRoomDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
@@ -563,7 +566,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
                   <li>Cereal</li>
                 </ul>
               </div>
-            ) : <p className="font-display">{noteText}</p>}
+            ) : <p className={hospital ? handwriting.className : "font-display"}>{noteText}</p>}
           </div>
         )}
 
