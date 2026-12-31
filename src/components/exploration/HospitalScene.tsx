@@ -170,7 +170,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   }, [plans,openedRooms]);
 
   useEffect(() => {
-    if (model && !noteOpen) model.note.reset();
+    if (model && !noteOpen) model.activeNote?.reset();
   }, [model,noteOpen]);
 
   useEffect(() => {
@@ -183,8 +183,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       const rect = canvas.getBoundingClientRect();
       pointer.set(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height);
       ray.setFromCamera(pointer,camera);
-      if (model.note.nearby(p)) {
-        const box = new Box3().setFromObject(model.note.mesh).expandByScalar(touch ? .12 : .045);
+      const note = model.nearbyNote(p);
+      if (note) {
+        const box = new Box3().setFromObject(note.mesh).expandByScalar(touch ? .12 : .045);
         return ray.ray.intersectsBox(box) ? "note" : null;
       }
       if (Math.abs(p.x)>=2) {
@@ -209,7 +210,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       else if (target) interact();
     });
     function down(event: PointerEvent) {
-      if (riding.current || model?.entry || model?.note.active || !gesture.start(event)) return;
+      if (riding.current || model?.entry || model?.activeNote || !gesture.start(event)) return;
       canvas.closest<HTMLElement>('[role="region"]')?.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
     }
@@ -217,7 +218,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const interact = () => {
       if (riding.current || model.entry) return;
       const p = pose.current;
-      if (model.note.take(p)) { stop(); return; }
+      if (model.nearbyNote(p)?.take(p)) { stop(); return; }
       if (model.key.prompt(p)) {
         model.key.interact(p);
         return;
@@ -228,14 +229,14 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     };
     selectDoor.current = pressed => {
       const p = pose.current;
-      const target = model.note.nearby(p) ? "note" :
+      const target = model.nearbyNote(p) ? "note" :
         model.key.prompt(p)==="Open drawer" ? "drawer" :
         nearbyDoor(model,p) ?? (nearElevator(p) ? "elevator" : null);
       gesture.select(target, pressed);
     };
     walkRef.current = {
       stop,
-      press(key) { if (!riding.current && !model.entry && !model.note.active) walking.press(key); },
+      press(key) { if (!riding.current && !model.entry && !model.activeNote) walking.press(key); },
       release: walking.release,
       interact,
       ride(to) {
@@ -249,7 +250,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       visit(room) {
         if (riding.current) return;
         stop();
-        model.note.reset();
+        model.activeNote?.reset();
         onReadNote(null);
         cancelRoomEntry(model);
         pose.current = { ...hospitalArrivals[room], floor: elevation(levelAt(pose.current.floor ?? 0)) };
@@ -282,10 +283,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (!model || !visible) return;
     const dt = Math.min(delta, .07);
     const ride = riding.current;
-    const pad = ride || model.entry || model.note.active ? undefined : readController(true);
+    const pad = ride || model.entry || model.activeNote ? undefined : readController(true);
     selectDoor.current?.(pad?.menu ? undefined : pad?.open);
     const now = performance.now();
-    if (ride || model.entry || model.note.active || pad?.open) walking.jump.reset();
+    if (ride || model.entry || model.activeNote || pad?.open) walking.jump.reset();
     else if (walking.jump.poll(pad?.menu ? undefined : pad?.select, now)) {
       if (model.key.prompt(pose.current)==="Take key") model.key.interact(pose.current);
     }
@@ -309,7 +310,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       onRiding(false);
     }
     const p = pose.current;
-    if (!model.entry && !model.note.active) walking.update(dt);
+    if (!model.entry && !model.activeNote) walking.update(dt);
     const current = levelAt(p.floor ?? 0);
     model.show(current,p.floor);
     if (current!==level) onLevel(current);
@@ -335,7 +336,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
         -p.yaw+(reach?.side ?? 0)*(unlocking ? .72 : .52)*weight,0,"YXZ");
     }
     model.key.update(dt,reduced.current,player.current,camera,model.entry?.reach);
-    if (model.note.update(dt,reduced.current,camera,player.current,model.key.status==="carried")) onReadNote("23UNSS");
+    const note = model.activeNote;
+    if (note?.update(dt,reduced.current,camera,player.current,model.key.status==="carried")) onReadNote(note.text);
     if (current===5) {
       eye.current.copy(camera.position).y -= elevation(5);
       spirit.current?.update(dt,eye.current,reduced.current);

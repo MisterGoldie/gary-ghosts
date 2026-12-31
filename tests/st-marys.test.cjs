@@ -389,7 +389,8 @@ test("Admissions note lifts from the staff side, reaches the free hand and can b
   t.after(()=>{ ghost.dispose(); model.dispose(); });
   const p = {x:-7.4,z:.5,floor:0,yaw:Math.PI/2,pitch:0};
   const camera = new PerspectiveCamera();
-  const note = model.note, home = note.mesh.position.clone();
+  const note = model.nearbyNote(p), home = note.mesh.position.clone();
+  assert.equal(note.text,"23UNSS");
   assert.ok(!model.obstacles[0].some(o=>blocks(o,p.x,p.z)));
   assert.equal(note.take({...p,x:-5.5}),false);
   assert.equal(note.take({...p,floor:elevation(2)}),false);
@@ -450,6 +451,29 @@ test("crossing a stair landing keeps both connected floors without swapping in a
   }
   model.show(3);
   assert.deepEqual(model.floors.map(f=>f.group.visible),[false,true,true,true,false]);
+});
+
+test("laboratory note lifts from the left end of the counter to the second-floor hand", t => {
+  const model = buildHospital(interiorPlans);
+  const ghost = createPlayerGhost(399);
+  t.after(()=>{ ghost.dispose(); model.dispose(); });
+  const p = {x:8.12,z:-4.25,floor:elevation(2),yaw:Math.PI,pitch:0};
+  assert.ok(!model.obstacles[1].some(o=>blocks(o,p.x,p.z,.41)));
+  const note = model.nearbyNote(p);
+  assert.equal(note.text,"QQH7F4");
+  assert.equal(hospitalAction(model,p),"Pick up note");
+  assert.equal(model.nearbyNote({...p,floor:0}),undefined);
+  assert.equal(model.nearbyNote({...p,z:-3.2}),undefined);
+  assert.ok(note.take(p));
+  assert.equal(model.activeNote,note);
+  ghost.update(p,0,.016,false,1);
+  const camera = new PerspectiveCamera();
+  assert.equal(note.update(.7,false,camera,ghost,false),false);
+  const {arm,palm} = ghost.carryHand;
+  assert.ok(note.mesh.getWorldPosition(palm.clone()).distanceTo(arm.localToWorld(palm.clone()))<.115);
+  assert.ok(note.update(.25,false,camera,ghost,false));
+  note.reset();
+  assert.equal(model.nearbyNote(p),note);
 });
 
 test("waiting room poster faces inward above the trim and radiology viewers clear the windows", t => {

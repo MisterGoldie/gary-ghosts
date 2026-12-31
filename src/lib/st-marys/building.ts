@@ -5,7 +5,7 @@ import { chapel, chapelWidth, floorPlan, type InteriorPlans } from "./plan";
 import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure";
 import type { HandReach } from "../characters/player";
 import { createChapelKey, staffLounge } from "./chapel-key";
-import { createAdmissionsNote } from "./admissions-note";
+import { createStickyNote } from "./sticky-note";
 
 const unlockDuration = .85;
 type RoomEntry = {
@@ -35,8 +35,13 @@ export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number
     if (room.opening) placeDoor(room,1);
   }
   const key = createChapelKey(group,floors[3].rooms.find(room=>room.number===staffLounge)!.drawer!,openedRooms.has(chapel));
-  const note = createAdmissionsNote(floors[0].group);
-  return { group, floors, obstacles, key, note, openedRooms, entry: null as RoomEntry | null,
+  const notes = [
+    createStickyNote(floors[0].group,"Admissions","23UNSS",new Vector3(-6.754,.82,.5),-Math.PI/2),
+    createStickyNote(floors[1].group,"Laboratory","QQH7F4",new Vector3(8.12,.8,-3.664),Math.PI),
+  ];
+  return { group, floors, obstacles, key, openedRooms, entry: null as RoomEntry | null,
+    get activeNote() { return notes.find(note=>note.active); },
+    nearbyNote(p: WalkPose) { return notes.find(note=>note.nearby(p)); },
     show(level: Level, height = elevation(level)) {
       // Keep the same pair of storeys across the half-landing. Restore the
       // opposite stair flight as we approach the next corridor.
@@ -44,7 +49,7 @@ export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number
     },
     dispose() {
       key.dispose();
-      note.dispose();
+      notes.forEach(note=>note.dispose());
       floors.forEach(floor => floor.dispose());
       group.clear();
     },
@@ -71,7 +76,7 @@ export function nearbyDoor(model: Building, p: WalkPose) {
 
 export function hospitalAction(model: Building, p: WalkPose) {
   if (model.entry || p.onSteps) return "";
-  if (model.note.nearby(p)) return "Pick up note";
+  if (model.nearbyNote(p)) return "Pick up note";
   const door = nearbyDoor(model,p);
   if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";

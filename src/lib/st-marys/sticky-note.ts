@@ -3,28 +3,28 @@ import { DoubleSide, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3,
 import type { createPlayerGhost } from "../characters/player";
 import type { WalkPose } from "../exploration/movement";
 
-export function createAdmissionsNote(lobby: Group) {
-  // The counter's staff-facing edge is x=-6.74, opposite the green sign.
-  const home = new Vector3(-6.754,.82,.5);
+export function createStickyNote(floor: Group, name: string, text: string, home: Vector3, yaw: number) {
+  const normal = new Vector3(Math.sin(yaw),0,Math.cos(yaw));
   const paper = new PlaneGeometry(.23,.23,1,8);
   const vertices = paper.attributes.position;
   for (let i=0;i<vertices.count;i++) {
     vertices.setZ(i,2*Math.max(0,-vertices.getY(i))**2);
   }
   const mesh = new Mesh(paper,new MeshBasicMaterial({color:"#ffe473",side:DoubleSide}));
-  mesh.name = "Admissions sticky note";
+  mesh.name = name + " sticky note";
   mesh.position.copy(home);
-  mesh.rotation.set(0,-Math.PI/2,-.09);
+  mesh.rotation.set(0,yaw,-.09);
   const rest = mesh.quaternion.clone();
   const target = new Vector3();
-  lobby.add(mesh);
+  floor.add(mesh);
   let elapsed = -1;
   function nearby(p: WalkPose) {
-    return elapsed < 0 && (p.floor ?? 0)===0 && p.x < home.x &&
+    return elapsed < 0 && (p.floor ?? 0)===floor.position.y &&
+      (p.x-home.x)*normal.x + (p.z-home.z)*normal.z > 0 &&
       Math.hypot(p.x-home.x,p.z-home.z)<.9;
   }
   return {
-    mesh, nearby,
+    mesh, nearby, text,
     get active() { return elapsed>=0; },
     take(p: WalkPose) {
       if (!nearby(p)) return false;
@@ -49,8 +49,9 @@ export function createAdmissionsNote(lobby: Group) {
       } else {
         camera.localToWorld(target.set(0,0,-.56));
       }
+      floor.worldToLocal(target);
       mesh.position.lerpVectors(home,target,lift);
-      mesh.position.x -= .16*Math.sin(Math.PI*lift);
+      mesh.position.addScaledVector(normal,.16*Math.sin(Math.PI*lift));
       mesh.quaternion.slerpQuaternions(rest,camera.quaternion,lift);
       if (elapsed<.9) return false;
       mesh.visible = false;
