@@ -3,7 +3,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { WindowLightEffects } from "./WindowLightEffects";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Box3, DirectionalLight, Object3D, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
+import { AdditiveBlending, Box3, DirectionalLight, InstancedMesh, Matrix4, Object3D, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { corridorFixtures, wingFixture } from "@/lib/st-marys/layout";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
@@ -14,7 +14,7 @@ import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { tornPaperMask } from "@/lib/ammons-interior-textures";
 import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalInteriorLighting, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
-import { structure, type HospitalModel } from "@/lib/st-marys/structure";
+import { softRadialTexture, structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
 import { ExteriorOrbit } from "./ExteriorOrbit";
 import { DoorwayShot } from "./DoorwayShot";
@@ -367,9 +367,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <group position-y={elevation(level)}>
     <WindowLightEffects interior="hospital" active={visible && !!model} reduced={reduced} night={night}/>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
+    <CeilingGlow night={night} />
     {corridorFixtures.map(({z,y,dim}) => <Downlight key={z} position={[0,y,z]}
       intensity={dim ? lighting.corridor.dim : lighting.corridor.center}
-      color={lighting.corridor.color} distance={6} angle={.82} />)}
+      color={lighting.corridor.color} distance={6} angle={.94} />)}
     {wingFixture.offsets.map(z => <group key={z}>
       <Downlight position={[-wingFixture.x,wingFixture.y,z]} {...lighting.coolWing} distance={6} angle={.77} />
       <Downlight position={[wingFixture.x,wingFixture.y,z]} {...lighting.warmWing} distance={6} angle={.77} />
@@ -394,6 +395,32 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;
+}
+
+function CeilingGlow({night}: {night: boolean}) {
+  const glow = useRef<InstancedMesh>(null);
+  const map = useMemo(() => softRadialTexture(true), []);
+  useEffect(() => () => map.dispose(), [map]);
+  useLayoutEffect(() => {
+    const mesh = glow.current!;
+    let index = 0;
+    // Face down just below the tubes. Depth testing keeps the glow behind walls.
+    function halo(x:number,y:number,z:number,width:number,length:number) {
+      mesh.setMatrixAt(index++, new Matrix4().makeScale(width,length,1)
+        .premultiply(new Matrix4().makeRotationX(Math.PI/2)).setPosition(x,y-.035,z));
+    }
+    for (const {y,z,dim} of corridorFixtures) if (!dim) halo(0,y,z,2.1,3.8);
+    for (const z of wingFixture.offsets) for (const side of [-1,1])
+      halo(side*wingFixture.x,wingFixture.y,z,4.2,1.9);
+    mesh.count = index;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, []);
+  return <instancedMesh ref={glow} args={[undefined,undefined,corridorFixtures.length+2*wingFixture.offsets.length]}>
+    <planeGeometry />
+    <meshBasicMaterial map={map} color="#fff3ce" transparent opacity={night ? .55 : .34}
+      blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+  </instancedMesh>;
 }
 
 function Downlight({position, angle = 1.08, ...light}: {

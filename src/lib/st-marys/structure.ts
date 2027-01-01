@@ -33,13 +33,14 @@ const surfaceReliefCode: Record<Surface, number> = {
   glass: 0,
 };
 
-function contactShadowTexture() {
+export function softRadialTexture(white = false) {
   const size = 64;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const dx = (x + .5 - size / 2) / (size / 2);
     const dy = (y + .5 - size / 2) / (size / 2);
     const edge = Math.max(0, 1 - dx * dx - dy * dy);
+    if (white) data.fill(255, (y * size + x) * 4, (y * size + x) * 4 + 3);
     data[(y * size + x) * 4 + 3] = Math.round(edge * edge * 255);
   }
   const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
@@ -139,7 +140,11 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     if (yaw) matrix.premultiply(new Matrix4().makeRotationY(yaw));
     const finish = surface ?? hospitalSurface(color,kind);
     const response = surfaceResponse[finish];
-    batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color),
+    const tint = new Color(color);
+    // Give ceiling diffusers headroom above white before tone mapping.
+    if (kind === "light" && plan.ceilingHeight && y >= 3.18 && h <= .06 && Math.max(w,d) > 1)
+      tint.multiplyScalar(color === "#bdc7ac" ? 1.4 : 5);
+    batch.push({ matrix: matrix.setPosition(x,y,z), color: tint,
       roughness: response[0], metalness: response[1], relief: surfaceReliefCode[finish] });
     if (kind === "solid" || kind === "roundedSolid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
     const bottom = y - h / 2;
@@ -244,7 +249,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
   }
   if (contactShadows.length) {
-    const texture = contactShadowTexture();
+    const texture = softRadialTexture();
     const shape = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const material = new MeshBasicMaterial({
       color: "#171316", map: texture, transparent: true, opacity: .28,
