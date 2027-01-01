@@ -347,8 +347,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   return <>
     <color attach="background" args={[haze]} />
     <fog attach="fog" args={[haze, night ? 4 : 9, night ? 25 : 38]} />
-    <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#969684",night ? .85 : 1.65]} />
-    <directionalLight position={[3,6,2]} intensity={night ? .45 : 1.1} />
+    <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#666b64",night ? .5 : 1.05]} />
+    <directionalLight position={[3,6,2]} intensity={night ? .25 : .75} />
     <group position-y={elevation(level)}>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}

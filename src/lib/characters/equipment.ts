@@ -35,7 +35,7 @@ function paint(wobbleScale = 1, gripTape = false) {
           if (vMapUv.x > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
         #endif
       `).replace("#include <opaque_fragment>", `
-        outgoingLight = outgoingLight * 0.8 + diffuseColor.rgb * 0.38;
+        outgoingLight = outgoingLight * 0.9 + diffuseColor.rgb * 0.19;
         #ifdef BOOT_ART
           // Keep the illustrated midtones stable across the gallery and house lights.
           outgoingLight = mix(diffuseColor.rgb, outgoingLight, 0.22);

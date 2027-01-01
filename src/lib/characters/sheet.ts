@@ -468,7 +468,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
         diffuseColor.rgb = mix(diffuseColor.rgb, mouth.rgb, mouth.a);
       }
     `).replace("#include <opaque_fragment>", `
-      outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.42;
+      outgoingLight = outgoingLight * 0.88 + diffuseColor.rgb * 0.18;
       float rim = abs(dot(normal, normalize(vViewPosition)));
       outgoingLight *= mix(0.1, 1.0, smoothstep(0.035, 0.23, rim));
       if (!gl_FrontFacing) outgoingLight *= 0.22;

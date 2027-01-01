@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AmbientLight, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace,
+  HemisphereLight, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace,
+  Mesh, MeshPhongMaterial, PCFSoftShadowMap,
   TextureLoader, WebGLRenderer, type Texture,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -34,11 +35,20 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
     const camera = new PerspectiveCamera(38, 1, 0.05, 20);
     camera.position.set(0.16, 1.02, rearView ? -2.95 : 2.95);
     camera.lookAt(0, 0.81, 0);
-    scene.add(new AmbientLight(0xffffff, 2.1));
-    const keyLight = new DirectionalLight(0xffedcf, 3.2);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFSoftShadowMap;
+    scene.add(new HemisphereLight(0xfff5e8, 0x77788a, .85));
+    const keyLight = new DirectionalLight(0xffeddf, 2.5);
     keyLight.position.set(2.5, 4, 3);
-    scene.add(keyLight);
-    const fillLight = new DirectionalLight(0x9caee8, 1.25);
+    keyLight.target.position.set(0,.8,0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024,1024);
+    Object.assign(keyLight.shadow.camera,{left:-1.3,right:1.3,top:1.3,bottom:-1.3,near:1,far:8});
+    keyLight.shadow.camera.updateProjectionMatrix();
+    keyLight.shadow.normalBias = .004;
+    keyLight.shadow.bias = -.00015;
+    scene.add(keyLight,keyLight.target);
+    const fillLight = new DirectionalLight(0xb7ceff, 1.1);
     fillLight.position.set(-3, 2.2, -2);
     scene.add(fillLight);
 
@@ -50,6 +60,13 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
       return;
     }
     scene.add(avatar.group);
+    avatar.group.traverse(object=>{
+      if (!(object instanceof Mesh)) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      // Exclude glow cards, floor shading and animated face overlays.
+      const solid = materials.every(m=>m instanceof MeshPhongMaterial && (!m.transparent || m.alphaTest>0));
+      object.castShadow = object.receiveShadow = solid;
+    });
 
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 0.81, 0);
@@ -155,6 +172,7 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
       canvas.removeEventListener("webglcontextlost", contextLost);
       textures.forEach(texture => texture.dispose());
       avatar.dispose();
+      keyLight.shadow.dispose();
       renderer.dispose();
     };
   }, [tokenId, rearView, poseOnIdle]);
