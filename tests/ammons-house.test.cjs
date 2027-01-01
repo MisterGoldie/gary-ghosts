@@ -1259,23 +1259,31 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
   }
 });
 
-test("Tie Dye sleeves sample opaque artwork across both cuffs", async () => {
+test("Tie Dye sleeves bridge transparent pinholes with a minimal print bleed", async () => {
   const { createSheet } = require("../src/lib/characters/sheet.ts");
   const sharp = require("sharp");
   const path = require("node:path");
   const sheet = createSheet("Tie Dye", 455);
   const { data, info } = await sharp(path.join(__dirname, "../public/ghost-sheets/tie-dye.webp"))
     .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  for (const side of [-1, 1]) {
-    const sleeve = sheet.sleeve(side);
+  const sleeves = [-1, 1].map(side => sheet.sleeve(side));
+  for (const sleeve of sleeves) {
     const uv = sleeve.geometry.attributes.uv;
     for (let vertex = 0; vertex < uv.count; vertex++) {
       const x = Math.round(uv.getX(vertex) * info.width);
       const y = Math.round((1 - uv.getY(vertex)) * info.height);
-      assert.ok(data[(y * info.width + x) * 4 + 3] > 200,
-        `opaque Tie Dye at sleeve ${side} vertex ${vertex}`);
+      assert.ok(data[(y * info.width + x) * 4 + 3] > 200, `opaque Tie Dye at sleeve vertex ${vertex}`);
     }
     sleeve.geometry.dispose();
+  }
+  const leftUv = sleeves[0].geometry.attributes.uv;
+  for (const [row, height] of [[5, -0.115], [6, -0.048], [7, 0.014]]) {
+    const t = (height + 0.208) / 0.328;
+    const px = 650 + (818 - 650) * t - (54 - 26 * t);
+    const py = 966 - 308 * t - 36;
+    const vertex = row * 40 + 30;
+    assert.ok(Math.abs(leftUv.getX(vertex) - (px + 8 - 500) / info.width) < 1 / info.width);
+    assert.ok(Math.abs(leftUv.getY(vertex) - (1 - (py + 2 - 250) / info.height)) < 1 / info.height);
   }
   sheet.mesh.geometry.dispose();
   sheet.threads.geometry.dispose();

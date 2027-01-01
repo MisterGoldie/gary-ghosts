@@ -205,10 +205,12 @@ function sleeve(side: number, tieDye = false) {
     const phase = 5 * a + 2 * t - Math.PI / 2;
     const r = radius * (1 + 0.06 * Math.cos(phase));
     const center = side < 0 ? MathUtils.lerp(650, 818, t) : MathUtils.lerp(1297, 1112, t);
-    const artOffset = tieDye && side < 0 ? -u : u;
+    // A tiny UV bleed keeps the left Tie Dye sleeve off transparent gaps without changing its layout.
+    const tieDyeBleed = tieDye && side < 0;
     return [
       u * r, height + 0.004 * Math.sin(3 * a), Math.cos(a) * r,
-      center + u * (54 - 26 * t), 966 - 308 * t + artOffset * 36, shade,
+      center + u * (54 - 26 * t) + (tieDyeBleed ? 8 : 0),
+      966 - 308 * t + u * 36 + (tieDyeBleed ? 2 : 0), shade,
       phase, row < 3 ? -0.01 : height + 0.201, 0.095 + 0.042 * Math.sin(2 * a + side),
     ];
   });
