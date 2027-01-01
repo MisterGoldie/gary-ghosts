@@ -3,7 +3,6 @@ import {
   MeshBasicMaterial, MeshPhongMaterial, TubeGeometry, Vector3, type Texture,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { applyInkOutline } from "./ink";
 import { createEyeMotion } from "./eyes";
 import { createMouthGesture } from "./mouths";
 
@@ -111,7 +110,9 @@ function cloak(junior: boolean) {
     const r = radius * (1 + drape * (0.056 * crease - 0.014 * Math.cos(18 * a + height * 4.2)));
     const tear = 0.017 * Math.sin(12 * a) + 0.011 * Math.cos(23 * a) - 0.035 * Math.max(0, Math.sin(7 * a)) ** 8;
     const hem = 0.071 * x + tear - 0.027 * Math.max(0, -z);
-    const px = MathUtils.lerp(left, right, (x + 1) / 2);
+    // Keep dark outer ink from wrapping around the cloak's front/back seams.
+    const artX = (x + 1) / 2;
+    const px = MathUtils.lerp(left, right, MathUtils.lerp(0.06, 0.94, artX));
     return [
       x * r * (1 + 0.1 * drape), junior ? height - 0.205 * edge + edge * (tear * 1.7 + 0.023 * Math.cos(16*a)) : height + edge * hem, z * r * 0.87 - drape * 0.034,
       px, py - edge * (92 * x + 18 * Math.sin(3 * x)),
@@ -434,10 +435,10 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
         float hem = pen(h - 0.001 + 0.0015 * skip, 0.005 * weight);
         // Short inward strokes where the sleeves gather against the body.
         float side = abs(clothPosition.x);
-        float shoulder = pen(side - 0.166 + 0.24 * (h - 0.39) + 0.002 * drag, 0.0038 * weight)
+        float shoulder = pen(side - 0.166 + 0.24 * (h - 0.39) + 0.002 * drag, 0.0022 * weight)
                        * smoothstep(0.27, 0.34, h) * (1.0 - smoothstep(0.405, 0.46, h));
         float folds = valley * max(stroke, max(echo, hatch));
-        return max(shoulder, max(hem, folds)) * smoothstep(-0.01, 0.0, h);
+        return max(0.35 * shoulder, max(hem, folds)) * smoothstep(-0.01, 0.0, h);
       }
     ` + shader.fragmentShader;
     // Preserve ink and paint in dim rooms. Source transparency belongs to
@@ -470,12 +471,16 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     `).replace("#include <opaque_fragment>", `
       outgoingLight = outgoingLight * 0.88 + diffuseColor.rgb * 0.18;
       float rim = abs(dot(normal, normalize(vViewPosition)));
-      outgoingLight *= mix(0.1, 1.0, smoothstep(0.035, 0.23, rim));
-      if (!gl_FrontFacing) outgoingLight *= 0.22;
+      outgoingLight *= mix(0.58, 1.0, smoothstep(0.035, 0.23, rim));
+      if (!gl_FrontFacing) outgoingLight *= 0.72;
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), max(foldLines(), sketchMarks()));
+      float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
+      float inkOutline = 1.0 - smoothstep(0.16, 0.46, inkFacing);
+      // The sleeves already have drawn edges; outlining them again darkens the overlaps.
+      inkOutline *= step(0.2, clothPosition.y);
+      outgoingLight = mix(outgoingLight, vec3(0.001, 0.0008, 0.001), inkOutline);
       #include <opaque_fragment>
     `);
-    applyInkOutline(shader, "wobble", 0.85);
   };
   const pattern = sheetGeometry(id===675);
   const mesh = new Mesh(pattern.cloth, material);

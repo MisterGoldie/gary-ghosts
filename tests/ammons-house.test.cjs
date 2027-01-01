@@ -1279,7 +1279,30 @@ test("Glitch White keeps its front print and places most RGB fragments close beh
   plain.dispose();
 });
 
-test("hand-drawn outlines thicken limbs and gear without thickening the sheet", () => {
+test("cloak UVs keep dark source edges away from the front-back seams", () => {
+  const { createSheet } = require("../src/lib/characters/sheet.ts");
+  const { mesh, threads, material } = createSheet("Red", 146);
+  const uv = mesh.geometry.attributes.uv;
+  assert.ok(uv.getX(24) < 0.82);
+  assert.ok(uv.getX(72) > 0.23);
+  mesh.geometry.dispose();
+  threads.geometry.dispose();
+  threads.material.dispose();
+  material.dispose();
+});
+
+test("sheet material uses a restrained clean contour", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(146);
+  const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+  avatar.sheet.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /float inkOutline = 1\.0 - smoothstep\(0\.16, 0\.46, inkFacing\)/);
+  assert.match(shader.fragmentShader, /inkOutline \*= step\(0\.2, clothPosition\.y\)/);
+  assert.doesNotMatch(shader.fragmentShader, /varying vec3 vInkPosition|float inkWobble|float retrace/);
+  avatar.dispose();
+});
+
+test("hand-drawn outlines thicken limbs and gear", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");
   const compile = material => {
@@ -1309,7 +1332,6 @@ test("hand-drawn outlines thicken limbs and gear without thickening the sheet", 
   };
   const avatar = createPlayerGhost(146);
   assertHandDrawn(avatar.group.getObjectByName("Left hand").material);
-  assertWobbledWithoutThickening(avatar.sheet.material);
   assertWobbledWithoutThickening(avatar.layers.find(layer => layer.url?.startsWith("/ghost-heads/")).material);
   assertHandDrawn(avatar.group.getObjectByName("Gold Chain").material);
   for (const category of ["Pants Color", "Shoe Color", "Back Item"]) {
