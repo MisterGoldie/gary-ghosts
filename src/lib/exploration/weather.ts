@@ -19,7 +19,7 @@ export function weatherNoise() {
   return noise;
 }
 
-export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 0, localSpace = false } = {}) {
+export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 0, localSpace = false, serialize = false } = {}) {
   const noise = weatherNoise();
   textures.add(noise);
 
@@ -65,6 +65,9 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
       : `float grimeStrength = 1.0;
          vec3 grimeColor = vec3(0.27, 0.23, 0.16);`;
     for (const mat of materials) {
+      // Three.js serializes userData but drops shader callbacks and uniforms.
+      if (serialize) mat.userData.ammonsWeather = { wear, rust, relief };
+      mat.customProgramCacheKey = () => "weather-" + relief;
       mat.onBeforeCompile = shader => {
         shader.uniforms.weatherCeiling = { value: ceilingHeight };
         shader.uniforms.weatherLocalSpace = { value: localSpace };

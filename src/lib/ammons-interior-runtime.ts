@@ -2,7 +2,7 @@
 
 import {
   Box3, DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  MeshStandardMaterial, PointLight, PlaneGeometry, Quaternion, SphereGeometry, SpotLight, Vector3, type Camera,
+  MeshStandardMaterial, PointLight, PlaneGeometry, Quaternion, SphereGeometry, SpotLight, Sprite, SpriteMaterial, Vector3, type Camera,
   type Material, type Texture,
 } from "three";
 import { createBookLift } from "./ammons-book";
@@ -30,7 +30,7 @@ function requiredObject<T extends Group>(group: Group, name: string): T {
 function materialByName(group: Group, name: string): Material {
   let result: Material | undefined;
   group.traverse(object => {
-    if (result || !(object instanceof Mesh)) return;
+    if (result || !(object instanceof Mesh || object instanceof Sprite)) return;
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (material.name === name) { result = material; return; }
     }
@@ -205,12 +205,14 @@ export function createAmmonsInteriorRuntime(group: Group, metadata: InteriorMeta
     "Ammons rug": patterns.rug,
     "Ammons blocks": patterns.brick,
     "Ammons tile": patterns.tile,
+    "Ammons concrete": patterns.concrete,
     "Ammons glass": patterns.landscape,
     "Ammons shadow": patterns.spot,
+    "Ammons glow": patterns.spot,
   };
   for (const [name, map] of Object.entries(patternMap)) {
     const material = materialByName(group, name);
-    if (map && (material instanceof MeshBasicMaterial || material instanceof MeshLambertMaterial || material instanceof MeshStandardMaterial)) {
+    if (map && (material instanceof MeshBasicMaterial || material instanceof MeshLambertMaterial || material instanceof MeshStandardMaterial || material instanceof SpriteMaterial)) {
       material.map = map;
       material.needsUpdate = true;
     }
@@ -341,25 +343,15 @@ export function createAmmonsInteriorRuntime(group: Group, metadata: InteriorMeta
       updateLight("Ammons hearth", night ? 1.9 : 0.5);
       updateLight("Ammons pendant light", night ? 4.6 : 1.5);
       updateLight("Ammons kitchen light", night ? 2.8 : 0.8);
-      const glass = materialByName(group, "Ammons glass") as MeshLambertMaterial;
+      const glass = materialByName(group, "Ammons glass") as MeshBasicMaterial;
       const shade = materialByName(group, "Ammons shade") as MeshBasicMaterial;
-      const glow = materialByName(group, "Ammons glow") as import("three").SpriteMaterial;
+      const glow = materialByName(group, "Ammons glow") as SpriteMaterial;
       glass.color.set(night ? "#759bd1" : "#fffbe3");
       shade.color.set(night ? "#ffb665" : "#ffe2ac");
       glow.opacity = night ? 0.48 : 0.23;
     },
     dispose() {
       bookcase.reset();
-      posterMaterial?.dispose();
-      patterns.leftFoot?.dispose();
-      patterns.rightFoot?.dispose();
-      patterns.wallpaper?.dispose();
-      patterns.wood?.dispose();
-      patterns.rug?.dispose();
-      patterns.brick?.dispose();
-      patterns.tile?.dispose();
-      patterns.landscape?.dispose();
-      patterns.spot?.dispose();
       disposeAmmonsScene(group);
       group.clear();
     },

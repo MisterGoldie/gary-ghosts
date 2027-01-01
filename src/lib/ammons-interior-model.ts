@@ -114,7 +114,7 @@ function makeKit() {
     group.add(light);
     return light;
   }
-  // Only two stationary light cones cast shadows. Reuse their maps while walking.
+  // Cache in first person. The client refreshes these maps for animated avatars.
   function overhead(x: number, y: number, z: number, intensity: number) {
     const light = new THREE.SpotLight("#ffcb89", intensity, 5, 1.18, 0.82, 1.55);
     light.position.set(x, y, z);
@@ -138,7 +138,7 @@ export function createAmmonsInteriorModel() {
   const kit = makeKit();
   const { group, obstacles, surfaces, point, overhead, batches, shapes, patterns } = kit;
   const weatherTextures = new Set<THREE.Texture>();
-  const weather = weatherSurfaces(weatherTextures, { ceilingHeight: 2.86 });
+  const weather = weatherSurfaces(weatherTextures, { ceilingHeight: 2.86, serialize: true });
   weather([surfaces.paper, surfaces.blocks, surfaces.concrete, surfaces.plain], 1, 0, "plaster");
   weather([surfaces.oak, surfaces.blinds], 0.85, 0, "wood");
   weather([surfaces.tile], 0.85, 0, "tile");
@@ -184,7 +184,7 @@ export function createAmmonsInteriorModel() {
   pendant.name = "Ammons pendant light";
   point(2.82, 0.04, -2.99, "#e9a05e", 2.5, 3.5);
   const livingLight = overhead(-0.46, 2.69, 1.08, 6.5);
-  const kitchenLight = overhead(-0.58, 2.72, -2.94, 3.2);
+  const kitchenLight = overhead(-0.58, 2.12, -2.94, 3.2);
   kitchenLight.name = "Ammons kitchen light";
   const cellarLight = overhead(-0.58, -0.94, 0.28, 8);
   for (const { parent, shape, material, matrices, colors } of batches.values()) {

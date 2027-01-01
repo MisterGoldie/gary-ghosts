@@ -32,11 +32,14 @@ export async function GET(request: NextRequest) {
     if (scene === "exterior") {
       const model = createAmmonsHouseModel();
       dispose = model.dispose;
+      // Object3D.toJSON reads local matrices. No renderer has updated them on the server.
+      model.group.updateMatrixWorld(true);
       return Response.json({ scene: model.group.toJSON(), metadata: { door: model.door.name } }, { headers });
     }
 
     const model = createAmmonsInteriorModel();
     dispose = model.dispose;
+    model.group.updateMatrixWorld(true);
     return Response.json({
       scene: model.group.toJSON(),
       metadata: {

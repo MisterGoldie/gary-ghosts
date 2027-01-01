@@ -465,10 +465,11 @@ test("the kitchen pendant adds a cached shadow-casting light with day and night 
   assert.equal(light.castShadow, true);
   assert.deepEqual([light.shadow.mapSize.width, light.shadow.mapSize.height], [512, 512]);
   assert.equal(light.shadow.autoUpdate, false);
+  assert.equal(light.position.y, 2.12, "the beam starts below the kitchen shade");
   model.setNight(true);
-  assert.equal(light.intensity, 3.2);
+  assert.equal(light.intensity, 2.8);
   model.setNight(false);
-  assert.equal(light.intensity, 1.2);
+  assert.equal(light.intensity, 0.8);
 });
 
 test("daylight turns off the porch light and exiting releases each geometry and material", () => {

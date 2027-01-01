@@ -1,11 +1,12 @@
 "use client";
 
 import {
-  CanvasTexture, Group, InstancedMesh, Material, Mesh, MeshStandardMaterial, ObjectLoader, PlaneGeometry,
+  CanvasTexture, Group, InstancedMesh, Light, Material, Mesh, MeshLambertMaterial, MeshStandardMaterial, ObjectLoader, PlaneGeometry,
   Sprite, SpriteMaterial, Texture, type Object3D,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Obstacle } from "./ammons-interior";
+import { weatherSurfaces } from "./exploration/weather";
 
 const extendedObjectLoader = ObjectLoader as typeof ObjectLoader & {
   registerGeometry(type: string, geometryClass: typeof RoundedBoxGeometry): void;
@@ -77,6 +78,20 @@ export async function fetchAmmonsScene(scene: "exterior" | "interior", wallet: s
   const payload: unknown = await response.json();
   if (!isRecord(payload) || !isRecord(payload.metadata)) throw new Error("The house scene response is invalid.");
   const group = parseScene(payload.scene);
+  const textures = new Set<Texture>();
+  const weather = weatherSurfaces(textures, { ceilingHeight: scene === "interior" ? 2.86 : 0 });
+  const restored = new Set<Material>();
+  group.traverse(object => {
+    if (!(object instanceof Mesh)) return;
+    const material = object.material;
+    if (!(material instanceof MeshStandardMaterial || material instanceof MeshLambertMaterial) || restored.has(material)) return;
+    const profile = material.userData.ammonsWeather;
+    if (profile) {
+      weather([material], profile.wear, profile.rust, profile.relief);
+      restored.add(material);
+    }
+  });
+  sceneTextures.set(group, textures);
   if (scene === "exterior") {
     if (typeof payload.metadata.door !== "string") throw new Error("The exterior scene response is missing its door.");
     restoreExteriorArtwork(group);
@@ -179,13 +194,17 @@ export function setAmmonsExteriorNight(group: Group, night: boolean) {
   });
 }
 
+const sceneTextures = new WeakMap<Object3D, Set<Texture>>();
+
 export function disposeAmmonsScene(root: Object3D) {
   const geometries = new Set<Mesh["geometry"]>();
   const materials = new Set<Material>();
-  const textures = new Set<Texture>();
+  const textures = sceneTextures.get(root) ?? new Set<Texture>();
+  sceneTextures.delete(root);
   root.traverse(object => {
-    if (!(object instanceof Mesh)) return;
-    geometries.add(object.geometry);
+    if (object instanceof Light) object.dispose();
+    if (!(object instanceof Mesh || object instanceof Sprite)) return;
+    if (object instanceof Mesh) geometries.add(object.geometry);
     if (object instanceof InstancedMesh) object.dispose();
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       materials.add(material);

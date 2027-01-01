@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefO
 import { AdditiveBlending, Box3, DirectionalLight, InstancedMesh, Matrix4, Object3D, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { corridorFixtures, wingFixture } from "@/lib/st-marys/layout";
 import { createHallwayPower } from "@/lib/st-marys/hallway-power";
-import { Color, type SpotLight } from "three";
+import { Color, type Group, type SpotLight } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
@@ -24,6 +24,7 @@ import { FifthFloor } from "./FifthFloor";
 import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
+import { trackCeilingShadows } from "@/lib/exploration/ceiling-shadows";
 
 export type HospitalControls = MovementControls<HospitalRoom> & {
   ride: (floor: Level) => void;
@@ -125,6 +126,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps & {openedRooms: Set<number>}) {
   const { camera, gl } = useThree();
   const shadowLight = useRef<DirectionalLight | null>(null);
+  const fixtures = useRef<Group>(null);
+  const shadows = useRef<ReturnType<typeof trackCeilingShadows> | null>(null);
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions, true);
   const spirit = useRef<ReturnType<typeof createHospitalGhost> | null>(null);
@@ -137,6 +140,13 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const label = useRef("");
   const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep, player);
   const reduced = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!fixtures.current || !thirdPerson || !model) return;
+    const tracker = trackCeilingShadows(fixtures.current);
+    shadows.current = tracker;
+    return () => { tracker.dispose(); shadows.current = null; };
+  }, [model, thirdPerson]);
 
   // Widen the view even where corridor walls limit the follow distance.
   useLayoutEffect(() => {
@@ -350,6 +360,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
         pickup ? {...p,yaw:p.yaw+pickup.side*.52*pickup.weight} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
       const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach ?? pickup,jump,model.obstacles[current-1]);
+      shadows.current?.update(player.current.group);
       if (landed) onStep();
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);
@@ -377,7 +388,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       color={lighting.key.color} intensity={lighting.key.intensity} castShadow shadow-mapSize={[512,512]}
       shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14}
       shadow-camera-near={.1} shadow-camera-far={22} shadow-normalBias={.04} shadow-bias={-.0002} />
-    <group position-y={elevation(level)}>
+    <group ref={fixtures} position-y={elevation(level)}>
     <WindowLightEffects interior="hospital" active={visible && !!model} reduced={reduced} night={night}/>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     <CeilingGlow night={night} model={model} level={level} active={visible} reduced={reduced} />
@@ -475,7 +486,7 @@ function Downlight({position, angle = 1.08, beamRef, ...light}: {
   const target = useMemo(() => new Object3D(), []);
   return <group position={position}>
     <primitive object={target} position-y={-1} />
-    <spotLight ref={beamRef} {...light} target={target} position-y={-.045} angle={angle} penumbra={.8} />
+    <spotLight name="Hospital downlight" ref={beamRef} {...light} target={target} position-y={-.045} angle={angle} penumbra={.8} />
   </group>;
 }
 

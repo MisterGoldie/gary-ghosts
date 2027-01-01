@@ -18,6 +18,7 @@ import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, housePose, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, walk, type Walker } from "@/lib/ammons-interior";
 import { createAmmonsInteriorRuntime } from "@/lib/ammons-interior-runtime";
 import { disposeAmmonsScene, fetchAmmonsScene } from "@/lib/ammons-house-model-client";
+import { setHouseShadows } from "@/lib/exploration/ceiling-shadows";
 import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
 import { handwriting } from "./book-handwriting";
@@ -197,6 +198,11 @@ export default function AmmonsInterior({ wallet, night, visible, thirdPerson, av
       camera.updateProjectionMatrix();
     };
   }, [camera, size.width, size.height]);
+
+  useLayoutEffect(() => {
+    if (model) setHouseShadows(model.group, thirdPerson && !leaving);
+    invalidate();
+  }, [model, thirdPerson, leaving, invalidate]);
 
   useLayoutEffect(() => {
     model?.setNight(night);

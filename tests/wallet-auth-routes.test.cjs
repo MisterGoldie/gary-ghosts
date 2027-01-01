@@ -161,12 +161,12 @@ test("house scenes require a matching session and fresh house ownership before s
     "@/lib/api-protection": { checkApiRateLimit: () => limited ? Response.json({}, { status: 429 }) : undefined },
     "@/lib/ammons-house-model": { createAmmonsHouseModel: () => {
       builds++;
-      return { group: { toJSON: () => ({ object: { type: "Group" } }) }, door: { name: "Front door" }, dispose: () => disposed++ };
+      return { group: { updateMatrixWorld() {}, toJSON: () => ({ object: { type: "Group" } }) }, door: { name: "Front door" }, dispose: () => disposed++ };
     } },
     "@/lib/ammons-interior-model": { createAmmonsInteriorModel: () => {
       builds++;
       return {
-        group: { toJSON: () => ({ object: { type: "Group" } }) },
+        group: { updateMatrixWorld() {}, toJSON: () => ({ object: { type: "Group" } }) },
         frontDoor: { name: "Porch door" }, refrigerator: { name: "Refrigerator door" },
         obstacles: [], chairObstacle: { left: 0, right: 1, back: 0, front: 1, downstairs: true },
         recordBounds: { min: { toArray: () => [0, 0, 0] }, max: { toArray: () => [1, 1, 1] } },
@@ -215,6 +215,53 @@ test("house scenes require a matching session and fresh house ownership before s
   assert.equal((await request()).status, 429);
   assert.equal(accessCalls, 4);
   assert.equal(builds, 2);
+});
+
+test("authorized house responses keep scene transforms, artwork and working day/night lights", async t => {
+  const THREE = require("three");
+  const { fetchAmmonsScene, disposeAmmonsScene } = require("../src/lib/ammons-house-model-client.ts");
+  const { createAmmonsInteriorRuntime } = require("../src/lib/ammons-interior-runtime.ts");
+  const { setHouseShadows } = require("../src/lib/exploration/ceiling-shadows.ts");
+  const route = loadRoute("src/app/api/explore/ammons-house/route.ts", {
+    "@/lib/api-protection": { checkApiRateLimit: () => undefined },
+    "@/lib/ammons-house-model": require("../src/lib/ammons-house-model.ts"),
+    "@/lib/ammons-interior-model": require("../src/lib/ammons-interior-model.ts"),
+    "@/lib/exploration/access": access,
+    "@/lib/wallet-auth": {
+      AUTH_COOKIE: "session", getWalletSession: async () => ({ address }), walletLocationAccess: async () => houseOnly,
+    },
+  }).exports;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const request = new Request("https://garyghosts.xyz" + url, init);
+    request.cookies = { get: () => ({ value: "session" }) };
+    return route.GET(request);
+  });
+  const exterior = await (await fetch("/api/explore/ammons-house?scene=exterior", {
+    headers: { "X-Wallet-Address": address },
+  })).json();
+  const outside = new THREE.ObjectLoader().parse(exterior.scene);
+  t.after(() => disposeAmmonsScene(outside));
+  assert.deepEqual(outside.getObjectByName(exterior.metadata.door).position.toArray(), [-0.12, 1.88, 3.85]);
+  const { group, metadata } = await fetchAmmonsScene("interior", address, new AbortController().signal);
+  const model = createAmmonsInteriorRuntime(group, metadata);
+  t.after(() => model.dispose());
+  assert.deepEqual(group.getObjectByName("Coffee cup").position.toArray(), [-1.35, 0.585, 1.46]);
+  assert.ok(model.bookcase.books.length > 0);
+  const materials = new Map();
+  group.traverse(part => { if (part.material) materials.set(part.material.name, part.material); });
+  assert.ok([...materials.values()].some(mat => mat.customProgramCacheKey().startsWith("weather-")));
+  const glow = materials.get("Ammons glow");
+  assert.ok(glow.isSpriteMaterial);
+  model.setNight(true);
+  assert.equal(glow.opacity, 0.48);
+  model.setNight(false);
+  assert.equal(glow.opacity, 0.23);
+  const lamps = group.children.filter(part => part.isSpotLight);
+  assert.equal(lamps.length, 3);
+  setHouseShadows(group, true);
+  assert.ok(lamps.every(light => light.castShadow && light.shadow.autoUpdate && light.target.position.y < light.position.y));
+  setHouseShadows(group, false);
+  assert.ok(lamps.every(light => !light.shadow.autoUpdate && light.shadow.needsUpdate));
 });
 
 test("the house sign-in message passes SIWE validation, expires after five minutes and works only once", async () => {

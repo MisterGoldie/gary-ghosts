@@ -5,6 +5,7 @@ import { createFollowCamera } from "@/lib/exploration/follow";
 import type { createPlayerGhost } from "@/lib/characters/player";
 import { createWardrobe } from "@/lib/characters/wardrobe";
 import { addTraitFill } from "@/lib/characters/trait-fill";
+import { characterLayer } from "@/lib/exploration/ceiling-shadows";
 
 export function usePlayer(model: Object3D | null, thirdPerson: boolean, avatarId?: number,
   avatarOptions?: readonly { tokenId: number }[], traitFill = false) {
@@ -22,6 +23,7 @@ export function usePlayer(model: Object3D | null, thirdPerson: boolean, avatarId
       player.current = avatar;
       // A sibling of the room so the player's sheet cannot block clue raycasts.
       if (avatar) {
+        avatar.group.traverse(part => part.layers.enable(characterLayer));
         if (traitFill) addTraitFill(avatar.group);
         scene.add(avatar.group);
       }

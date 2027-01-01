@@ -50,7 +50,7 @@ export function createAmmonsHouseModel() {
   palette.glass.name = "Ammons exterior glass";
   palette.curtain.name = "Ammons exterior curtain";
 
-  const weather = weatherSurfaces(textures);
+  const weather = weatherSurfaces(textures, { serialize: true });
   weather([palette.siding, palette.sidingLight, palette.sidingDark, palette.wood, palette.fence], 1, 0);
   weather([palette.frame, palette.trim], 0.88, 0.16);
   weather([palette.foundation, palette.stone], 1, 0.06);
