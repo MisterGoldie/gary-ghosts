@@ -1634,27 +1634,36 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
   }
 });
 
-test("Light Ups shoes have inset sole lights in both 3D boots", () => {
+test("Light Ups soles glow with their matching colors on both 3D boots", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(484);
   const footwear = avatar.layers.find(layer => layer.url?.startsWith("data:image/svg+xml;charset=utf-8,"));
   assert.ok(footwear);
   const boots = [];
+  const glows = [];
+  const leds = [];
+  const lights = [];
   avatar.group.traverse(part => {
-    if (part.isMesh && part.material === footwear.material) boots.push(part);
+    if (part.isMesh) {
+      if (part.material === footwear.material) boots.push(part);
+      if (part.name === "Light Ups sole glow") glows.push(part);
+      if (part.name === "Light Ups sole LEDs") leds.push(part);
+    }
+    if (part.isPointLight && part.name === "Light Ups sole point light") lights.push(part);
   });
   assert.equal(boots.length, 2);
-  const core = new THREE.Color("#fff5dc");
-  for (const boot of boots) {
-    const colors = boot.geometry.getAttribute("color");
-    let lightVertices = 0;
-    for (let i=0;i<colors.count;i++) {
-      if (Math.abs(colors.getX(i)-core.r)<1e-5 &&
-          Math.abs(colors.getY(i)-core.g)<1e-5 &&
-          Math.abs(colors.getZ(i)-core.b)<1e-5) lightVertices++;
-    }
-    assert.ok(lightVertices > 0);
+  assert.equal(glows.length, 2);
+  assert.equal(leds.length, 2);
+  assert.equal(lights.length, 2);
+  const tints = glows.map(glow => new THREE.Color().fromBufferAttribute(glow.geometry.getAttribute("color"),0).getHexString()).sort();
+  assert.deepEqual(tints, ["8feeca","ffbabc"]);
+  for (const glow of glows) {
+    assert.ok(glow.material instanceof THREE.MeshBasicMaterial);
+    assert.equal(glow.material.blending, THREE.AdditiveBlending);
+    assert.ok(glow.material.transparent && glow.material.map);
   }
+  for (const led of leds) assert.ok(led.geometry.getAttribute("color").count > 0);
+  assert.deepEqual(lights.map(light => light.color.getHexString()).sort(), ["8feeca","ffbabc"]);
   avatar.dispose();
 });
 

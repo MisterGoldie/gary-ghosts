@@ -1,6 +1,7 @@
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, Quaternion, TubeGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  ExtrudeGeometry, FrontSide, LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CatmullRomCurve3, DataTexture, Quaternion, TubeGeometry, Color, CylinderGeometry,
+  DoubleSide, Float32BufferAttribute, Group, ExtrudeGeometry, FrontSide, LatheGeometry, LinearFilter, MathUtils, Mesh,
+  MeshBasicMaterial, MeshPhongMaterial, PlaneGeometry, PointLight, RGBAFormat, Shape, SphereGeometry, UnsignedByteType, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ink";
@@ -152,22 +153,81 @@ export function createPants(name: string | undefined, color: string) {
 // Standard work boots use the same mesh on both feet. The asymmetric
 // editions require separate UVs per side. Bound the templates on mobile.
 const bootShapes = new Map<string,{upper:BufferGeometry; sole?:BufferGeometry}>();
+let soleGlowMap: DataTexture | undefined;
+
+function lightUpsGlowMap() {
+  if (soleGlowMap) return soleGlowMap;
+  const size = 64, pixels = new Uint8Array(size*size*4);
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const radius = Math.hypot((x+0.5-size/2)/(size/2),(y+0.5-size/2)/(size/2));
+    const alpha = Math.round(255*Math.max(0,1-radius)**1.6);
+    pixels.set([255,255,255,alpha],(y*size+x)*4);
+  }
+  soleGlowMap = new DataTexture(pixels,size,size,RGBAFormat,UnsignedByteType);
+  soleGlowMap.magFilter = soleGlowMap.minFilter = LinearFilter;
+  soleGlowMap.generateMipmaps = false;
+  soleGlowMap.needsUpdate = true;
+  return soleGlowMap;
+}
+
 function boot(side: number, name: string, color: string, material: MeshPhongMaterial,
-  leather: ReturnType<typeof bootLeather>, tread?: MeshPhongMaterial) {
+  leather: ReturnType<typeof bootLeather>, tread?: MeshPhongMaterial, glow?: MeshBasicMaterial,
+  lightsMaterial?: MeshBasicMaterial) {
   const key = name+":"+color+(leather && name!=="Light Ups" ? "" : ":"+side);
   const cached = bootShapes.get(key);
+  let bootMesh: Mesh;
   if (cached) {
     bootShapes.delete(key);
     bootShapes.set(key,cached);
-    const shoe = new Mesh(cached.upper.clone(),material);
-    if (tread && cached.sole) shoe.add(new Mesh(cached.sole.clone(),tread));
-    return shoe;
+    bootMesh = new Mesh(cached.upper.clone(),material);
+    if (tread && cached.sole) bootMesh.add(new Mesh(cached.sole.clone(),tread));
+  } else {
+    bootMesh = buildBoot(side,name,color,material,leather,tread);
+    const sole = bootMesh.children[0];
+    bootShapes.set(key,{upper:bootMesh.geometry.clone(),sole:sole instanceof Mesh ? sole.geometry.clone() : undefined});
+    if (bootShapes.size>4) bootShapes.delete(bootShapes.keys().next().value!);
   }
-  const shoe = buildBoot(side,name,color,material,leather,tread);
-  const sole = shoe.children[0];
-  bootShapes.set(key,{upper:shoe.geometry.clone(),sole:sole instanceof Mesh ? sole.geometry.clone() : undefined});
-  if (bootShapes.size>4) bootShapes.delete(bootShapes.keys().next().value!);
-  return shoe;
+  if (glow && lightsMaterial) {
+    const tint = new Color(side < 0 ? "#8feeca" : "#ffbabc");
+    const haloGeometry = new PlaneGeometry(0.4,0.52).rotateX(-Math.PI/2).translate(0,-0.383,0.08);
+    const haloColors = new Float32Array(haloGeometry.attributes.position.count*3);
+    for (let i=0;i<haloColors.length;i+=3) haloColors.set([tint.r,tint.g,tint.b],i);
+    haloGeometry.setAttribute("color",new Float32BufferAttribute(haloColors,3));
+    const halo = new Mesh(haloGeometry,glow);
+    halo.name = "Light Ups sole glow";
+    halo.renderOrder = 2;
+    bootMesh.add(halo);
+    const soleLight = new PointLight(tint,0.8,0.32,2);
+    soleLight.name = "Light Ups sole point light";
+    soleLight.position.set(0,-0.348,0.08);
+    bootMesh.add(soleLight);
+
+    const parts: BufferGeometry[] = [];
+    const coreTint = tint.clone().lerp(new Color("#fff7e8"),0.7);
+    function lens(color: Color, at: Point, size: Point) {
+      const geometry = new SphereGeometry(1,8,6).scale(...size).translate(...at);
+      const positions = geometry.attributes.position;
+      const colors = new Float32Array(positions.count*3);
+      for (let i=0;i<colors.length;i+=3) colors.set([color.r,color.g,color.b],i);
+      geometry.setAttribute("color",new Float32BufferAttribute(colors,3));
+      parts.push(geometry);
+    }
+    for (const z of [-0.045,0.005,0.055,0.105,0.155,0.205]) {
+      const y = -0.371+0.016*Math.exp(-(((z-0.054)/0.037)**2))
+        +0.015*MathUtils.smoothstep(z,0.18,0.245);
+      for (const edge of [-1,1]) {
+        const x = edge*0.083;
+        lens(tint,[x+edge*0.001,y,z],[0.0065,0.004,0.0065]);
+        lens(coreTint,[x+edge*0.0045,y+0.001,z],[0.0025,0.002,0.0025]);
+      }
+    }
+    const lightsGeometry = mergeGeometries(parts,false);
+    parts.forEach(part => part.dispose());
+    const lightsMesh = new Mesh(lightsGeometry,lightsMaterial);
+    lightsMesh.name = "Light Ups sole LEDs";
+    bootMesh.add(lightsMesh);
+  }
+  return bootMesh;
 }
 
 function buildBoot(side: number, name: string, color: string, material: MeshPhongMaterial,
@@ -327,17 +387,6 @@ function buildBoot(side: number, name: string, color: string, material: MeshPhon
       cord(ink,0.017,strap);
       cord(leather?.lace ?? "#c7c3b4",0.014,strap.map(([x,h,d])=>[x,h+0.004,d+0.005]));
       box("#534f48",[side*0.05,y-0.008,z-0.021],[0.018,0.036,0.014]);
-    }
-    const glow = side < 0 ? "#65e7d2" : "#f28abb";
-    for (const z of [-0.045,0.005,0.055,0.105,0.155,0.205]) {
-      const y = -0.35+arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245);
-      for (const edge of [-1,1]) {
-        const x = edge*0.083;
-        add(new SphereGeometry(1,8,6).scale(0.0045,0.0038,0.0045)
-          .translate(x+edge*0.001,y,z),glow);
-        add(new SphereGeometry(1,8,6).scale(0.002,0.002,0.002)
-          .translate(x+edge*0.0045,y+0.0005,z), "#fff5dc");
-      }
     }
   } else {
     const lace = leather?.lace ?? (hallows ? "#fff1cf" : outside ? "#ffd0c3" : dark ? "#49404a" : ink);
@@ -874,6 +923,13 @@ export function createEquipment(shoe: string, color: string, back?: string) {
   const footwear = paint(0.65);
   const detailed = shoe === "Outside Clothes" || shoe === "All Hallows Eve";
   const leather = bootLeather(shoe);
+  const glow = shoe === "Light Ups" ? new MeshBasicMaterial({
+    map: lightUpsGlowMap(), vertexColors: true, transparent: true, opacity: 0.82,
+    depthWrite: false, blending: AdditiveBlending, side: DoubleSide, toneMapped: false,
+  }) : undefined;
+  const lightsMaterial = shoe === "Light Ups" ? new MeshBasicMaterial({
+    vertexColors: true, toneMapped: false,
+  }) : undefined;
   if (leather) footwear.defines = { BOOT_ART: 1 };
   const base = "/ghost-shoes/"+slug(shoe);
   const layers = [{ material: footwear, url: leather?.url ?? base+(detailed ? "-boot.svg" : ".webp") }];
@@ -898,5 +954,9 @@ export function createEquipment(shoe: string, color: string, back?: string) {
       group.add(guitar(material,rear));
     } else group.add(backItem(back, material));
   }
-  return { group, layers, boot: (side:number) => boot(side,shoe,color,footwear,leather,tread) };
+  const materials = [glow,lightsMaterial].filter((material): material is MeshBasicMaterial => material !== undefined);
+  return {
+    group, layers, materials,
+    boot: (side:number) => boot(side,shoe,color,footwear,leather,tread,glow,lightsMaterial),
+  };
 }

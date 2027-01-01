@@ -267,7 +267,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   junior?.follow(limbs[1].arm);
   const items = addRandomItems(look, sheet.mesh, limbs[0].arm, limbs[1].arm, material, stretch);
   const accessories = [sheet.threads.material, ...headwear.materials, pants.material, ...gear.layers.map(layer => layer.material),
-    ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
+    ...gear.materials, ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
   if (junior) accessories.push(junior.green, ...junior.layers.map(layer => layer.material));
   if (items.chain) accessories.push(items.chain.material);
   const petMaterial = hasPetGhost(id) ? material.clone() : undefined;
