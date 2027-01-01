@@ -723,16 +723,26 @@ export function createHeadwear(look: Record<string, string>) {
   }
   if (look.Headband) {
     const band = finish("#42436c", look.Headband);
-    // Follow the sheet crown and tuck only the edges into the cloth.
-    const rows = [[0,-0.001],[0,0.002],[0.04,0.0025],[0.5,0.0025],
-      [0.96,0.0025],[1,0.002],[1,-0.001]];
-    add(surface(rows.length,96,(j,t) => {
+    const bandGeometry = surface(7,96,(j,t) => {
       const angle = t * 2*pi, x = Math.sin(angle), z = Math.cos(angle);
-      const [v, clearance] = rows[j];
+      const [v, clearance] = [[0,-0.001],[0,0.002],[0.04,0.0025],[0.5,0.0025],
+        [0.96,0.0025],[1,0.002],[1,-0.001]][j];
       const y = 1.01 - 0.034*v - 0.005*z + 0.004*x;
       const radius = crownRadiusAt(y) + clearance;
       return [radius*x,y,radius*z*0.87,0.5+0.41*x,0.19+0.32*v+0.085*x*x-0.065*x];
-    }),band).name = "Headband";
+    });
+    const edgeShade = [0.84,0.92,0.98,1,0.98,0.9,0.78];
+    const colors = new Float32Array(edgeShade.length*97*3);
+    for (let row=0;row<edgeShade.length;row++) {
+      for (let column=0;column<=96;column++) {
+        const offset=(row*97+column)*3;
+        colors[offset]=colors[offset+1]=colors[offset+2]=edgeShade[row];
+      }
+    }
+    bandGeometry.setAttribute("color",new Float32BufferAttribute(colors,3));
+    band.vertexColors = true;
+    // Follow the sheet crown and tuck only the edges into the cloth.
+    add(bandGeometry,band).name = "Headband";
   }
   if (head === "Halo") {
     const wire: Point[] = [];

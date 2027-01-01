@@ -1477,6 +1477,23 @@ test("head items, headbands and antennae stack independently for every V2 combin
   assert.equal(files.size, 14);
 });
 
+test("headbands shade their edges on sheet-colored ghosts", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(85);
+  let headband;
+  avatar.group.traverse(part => {
+    if (part.name === "Headband") headband = part;
+  });
+  assert.ok(headband);
+  const color = headband.geometry.getAttribute("color");
+  assert.ok(color);
+  assert.equal(headband.material.vertexColors, true);
+  const rowShade = row => color.getX(row*97);
+  assert.ok(rowShade(3) > rowShade(0));
+  assert.ok(rowShade(3) > rowShade(6));
+  avatar.dispose();
+});
+
 test("transparent Santa Hat texture pixels do not reveal the red base material", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(144);
