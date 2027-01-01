@@ -1259,7 +1259,7 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
   }
 });
 
-test("Tie Dye sleeves bridge transparent pinholes with a minimal print bleed", async () => {
+test("Tie Dye sleeves preserve the source print registration", async () => {
   const { createSheet } = require("../src/lib/characters/sheet.ts");
   const sharp = require("sharp");
   const path = require("node:path");
@@ -1280,10 +1280,10 @@ test("Tie Dye sleeves bridge transparent pinholes with a minimal print bleed", a
   for (const [row, height] of [[5, -0.115], [6, -0.048], [7, 0.014]]) {
     const t = (height + 0.208) / 0.328;
     const px = 650 + (818 - 650) * t - (54 - 26 * t);
-    const py = 966 - 308 * t - 36;
+    const py = 966 - 308 * t + 36;
     const vertex = row * 40 + 30;
-    assert.ok(Math.abs(leftUv.getX(vertex) - (px + 8 - 500) / info.width) < 1 / info.width);
-    assert.ok(Math.abs(leftUv.getY(vertex) - (1 - (py + 2 - 250) / info.height)) < 1 / info.height);
+    assert.ok(Math.abs(leftUv.getX(vertex) - (px - 500) / info.width) < 1 / info.width);
+    assert.ok(Math.abs(leftUv.getY(vertex) - (1 - (py - 250) / info.height)) < 1 / info.height);
   }
   sheet.mesh.geometry.dispose();
   sheet.threads.geometry.dispose();
