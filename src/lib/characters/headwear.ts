@@ -9,9 +9,10 @@ type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 type Section = [row: number, left: number, right: number, radius: number];
 
-// Grow locks from the fitted pom after stretch compensation. Shared radial
-// normals keep the wool shaded as one ball, even along the broken silhouette.
-function pomFur(core: BufferGeometry, sides: number) {
+// Grow locks from the fitted surface. The cuff follows the sloped band,
+// while the pom uses radial normals to preserve its round silhouette.
+function santaFur(core: BufferGeometry, sides: number, part: "cuff" | "pom") {
+  const cuff = part==="cuff";
   const surface = core.attributes.position;
   const rows = surface.count/(sides+1)-1;
   const center = new Vector3();
@@ -24,20 +25,28 @@ function pomFur(core: BufferGeometry, sides: number) {
   let seed = 144;
   const random = () => (seed=seed*16807%2147483647)/2147483647;
   for (let row=1;row<rows;row++) {
-    const count = Math.ceil(27*Math.sin(Math.PI*row/rows));
+    const edge = cuff && (row===1 || row===rows-1);
+    const count = cuff ? (edge ? 104 : 42) : Math.ceil(27*Math.sin(Math.PI*row/rows));
     for (let j=0;j<count;j++) {
-      const col = Math.floor((j+random())*sides/count);
-      root.fromBufferAttribute(surface,row*(sides+1)+col);
-      n.subVectors(root,center).normalize();
-      // Leave the red tail's attachment and the drawn front markings exposed.
-      if (n.y>.67 && n.x<.05 || Math.abs(n.z)>.8 && random()<.78) continue;
+      const sample = (j+random())*sides/count;
+      const i = row*(sides+1)+Math.floor(sample);
+      root.fromBufferAttribute(surface,i);
+      if (cuff) {
+        root.lerp(v.fromBufferAttribute(surface,i+1),sample%1);
+        // Fan the top seam up and the bottom seam down, keeping the
+        // illustrated center of the trim sparsely covered.
+        n.set(root.x,edge ? (row===1 ? .22 : -.18) : 0,root.z/(.88*.88)).normalize();
+      } else {
+        n.subVectors(root,center).normalize();
+        if (n.y>.67 && n.x<.05 || Math.abs(n.z)>.8 && random()<.78) continue;
+      }
       tangent.crossVectors(n,up).normalize();
       across.crossVectors(n,tangent);
       const fine = random()<.36;
       const width = fine ? .0011 : .0024+random()*.0026;
       const length = .004+random()*(fine ? .009 : .006);
       const sweep = (random()-.5)*.012;
-      const fall = .003+random()*.008;
+      const fall = (.003+random()*.008)*(edge && row===1 ? -.65 : 1);
       const shade = random()*.28;
       const base = positions.length/3;
       // Two oval rings taper to a swept tip. Sink the first into the coat.
@@ -49,7 +58,8 @@ function pomFur(core: BufferGeometry, sides: number) {
           .addScaledVector(tangent,sweep*t*t+r*Math.cos(a))
           .addScaledVector(across,fall*t+.65*r*Math.sin(a));
         positions.push(v.x,v.y,v.z);
-        v.sub(center).normalize();
+        if (cuff) v.copy(n);
+        else v.sub(center).normalize();
         normals.push(v.x,v.y,v.z);
         tint.copy(shadow).lerp(cream,.12+shade+.56*t);
         colors.push(tint.r,tint.g,tint.b);
@@ -482,7 +492,7 @@ export function createHeadwear(look: Record<string, string>) {
     // well below the center of the brow in the original drawing.
     const cuff = [[0,0.144],[0.08,0.173],[0.26,0.186],[0.68,0.191],
       [0.91,0.188],[1,0.18],[0.96,0.133]];
-    add(rounded(surface(cuff.length,72,(j,t) => {
+    const band = add(rounded(surface(cuff.length,72,(j,t) => {
       const a = (t-0.5)*2*pi;
       const x = Math.sin(a), z = Math.cos(a);
       const [v,r] = cuff[j];
@@ -493,7 +503,8 @@ export function createHeadwear(look: Record<string, string>) {
       const top = 222 + 36*u + 37*u*u + 12*u**8;
       const bottom = 304 + 37*u + 37*u*u;
       return [x*r,y,z*r*0.88,(247+209*u)/700,MathUtils.lerp(top,bottom,v)/642];
-    }),72,"#e4d1b5"),hat).name = "Santa Hat Cuff";
+    }),72,"#e4d1b5"),hat);
+    band.name = "Santa Hat Cuff";
 
     // Sink the red fabric into the rolled cuff along its entire slope.
     const crown = [[14,350,350,0],[22,305,396,49],[44,244,434,85],
@@ -531,7 +542,10 @@ export function createHeadwear(look: Record<string, string>) {
     const wool = finish("#fffaf2");
     wool.vertexColors = true;
     wool.specular.setScalar(0);
-    const fur = new Mesh(pomFur(pom.geometry,56),wool);
+    const trim = new Mesh(santaFur(band.geometry,72,"cuff"),wool);
+    trim.name = "Santa Hat Cuff Fur";
+    band.add(trim);
+    const fur = new Mesh(santaFur(pom.geometry,56,"pom"),wool);
     fur.name = "Santa Hat Pom-Pom Fur";
     pom.add(fur);
     // Give the two independently moving sections one continuous lighting
@@ -549,6 +563,38 @@ export function createHeadwear(look: Record<string, string>) {
         normal.setXYZ(i,n.x,n.y,n.z);
       }
     }
+    // Anchor the frays to the finished contours, including the tail's stretch
+    // correction. Batch them separately on either side of the moving seam.
+    function frays(mesh: Mesh, sides: number, anchors: [number,number][]) {
+      const {position,normal} = mesh.geometry.attributes;
+      return anchors.map(([row,col]) => {
+        const i = row*(sides+1)+col;
+        const root = new Vector3().fromBufferAttribute(position,i);
+        const outward = new Vector3().fromBufferAttribute(normal,i).normalize();
+        const along = new Vector3().fromBufferAttribute(position,i+1).sub(root).normalize();
+        const curl = (i%2 ? -1 : 1)*(.003+.001*(i%4));
+        const length = .009+.001*(i%7);
+        const point = (out:number, offset:number, drop:number): Point => {
+          const v = root.clone().addScaledVector(outward,out).addScaledVector(along,offset);
+          return [v.x,v.y-drop,v.z];
+        };
+        return [point(-.002,0,0),point(length*.55,curl,-.002),
+          point(length,curl*.35,.003),point(length*.92,curl*1.3,.006+.001*(i%5))];
+      });
+    }
+    const threadInk = finish("#1c1010");
+    const fixedThreads = new Mesh(fineStrands([
+      ...frays(fabric,64,[[4,23],[7,14],[8,16],[12,33],[15,5],[18,52],[20,18],[21,41]]),
+      ...frays(band,72,[[1,20],[2,48],[4,6],[5,17],[5,31],[5,55],[4,66]]),
+    ],.00086),threadInk);
+    fixedThreads.name = "Santa Hat Crown and Cuff Threads";
+    fabric.add(fixedThreads);
+    const movingThreads = new Mesh(fineStrands([
+      ...frays(tail,56,[[6,42],[10,39],[11,42],[16,27],[19,4],[24,44],[29,14],[34,37]]),
+      ...frays(pom,56,[[6,43],[10,15],[14,25],[15,51]]),
+    ],.00086),threadInk);
+    movingThreads.name = "Santa Hat Tail and Pom Threads";
+    tail.add(movingThreads);
     const pivot = new Vector3(0.2, 1.177, 0);
     santaHatFlop = new Group();
     santaHatFlop.name = "Santa Hat Flop";
