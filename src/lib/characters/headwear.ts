@@ -9,6 +9,65 @@ type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 type Section = [row: number, left: number, right: number, radius: number];
 
+// Grow locks from the fitted pom after stretch compensation. Shared radial
+// normals keep the wool shaded as one ball, even along the broken silhouette.
+function pomFur(core: BufferGeometry, sides: number) {
+  const surface = core.attributes.position;
+  const rows = surface.count/(sides+1)-1;
+  const center = new Vector3();
+  core.computeBoundingBox();
+  core.boundingBox!.getCenter(center);
+  const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = [];
+  const root = new Vector3(), n = new Vector3(), tangent = new Vector3(), across = new Vector3();
+  const up = new Vector3(0,1,0), v = new Vector3();
+  const shadow = new Color("#bca68c"), cream = new Color("#f4e5cd"), tint = new Color();
+  let seed = 144;
+  const random = () => (seed=seed*16807%2147483647)/2147483647;
+  for (let row=1;row<rows;row++) {
+    const count = Math.ceil(27*Math.sin(Math.PI*row/rows));
+    for (let j=0;j<count;j++) {
+      const col = Math.floor((j+random())*sides/count);
+      root.fromBufferAttribute(surface,row*(sides+1)+col);
+      n.subVectors(root,center).normalize();
+      // Leave the red tail's attachment and the drawn front markings exposed.
+      if (n.y>.67 && n.x<.05 || Math.abs(n.z)>.8 && random()<.78) continue;
+      tangent.crossVectors(n,up).normalize();
+      across.crossVectors(n,tangent);
+      const fine = random()<.36;
+      const width = fine ? .0011 : .0024+random()*.0026;
+      const length = .004+random()*(fine ? .009 : .006);
+      const sweep = (random()-.5)*.012;
+      const fall = .003+random()*.008;
+      const shade = random()*.28;
+      const base = positions.length/3;
+      // Two oval rings taper to a swept tip. Sink the first into the coat.
+      for (let k=0;k<9;k++) {
+        const t = k<4 ? 0 : k<8 ? .55 : 1;
+        const a = k*Math.PI/2;
+        const r = width*(1-t*t);
+        v.copy(root).addScaledVector(n,t*length-.002*(1-t))
+          .addScaledVector(tangent,sweep*t*t+r*Math.cos(a))
+          .addScaledVector(across,fall*t+.65*r*Math.sin(a));
+        positions.push(v.x,v.y,v.z);
+        v.sub(center).normalize();
+        normals.push(v.x,v.y,v.z);
+        tint.copy(shadow).lerp(cream,.12+shade+.56*t);
+        colors.push(tint.r,tint.g,tint.b);
+      }
+      for (let k=0;k<4;k++) {
+        const a=base+k,b=base+(k+1)%4;
+        indices.push(a,b,a+4,b,b+4,a+4,a+4,b+4,base+8);
+      }
+    }
+  }
+  const fur = new BufferGeometry();
+  fur.setAttribute("position",new Float32BufferAttribute(positions,3));
+  fur.setAttribute("normal",new Float32BufferAttribute(normals,3));
+  fur.setAttribute("color",new Float32BufferAttribute(colors,3));
+  fur.setIndex(indices);
+  return fur;
+}
+
 // A tapered ink stroke with a round cross-section stays visible from either side.
 function fineStrands(paths: Point[][], radius: number) {
   const tubes = paths.map(points => {
@@ -469,6 +528,12 @@ export function createHeadwear(look: Record<string, string>) {
       part.geometry.scale(1,0.00081/0.00094,1);
       part.geometry.translate(0,origin[1],0);
     }
+    const wool = finish("#fffaf2");
+    wool.vertexColors = true;
+    wool.specular.setScalar(0);
+    const fur = new Mesh(pomFur(pom.geometry,56),wool);
+    fur.name = "Santa Hat Pom-Pom Fur";
+    pom.add(fur);
     // Give the two independently moving sections one continuous lighting
     // surface through the shoulder so the ink shader doesn't outline the join.
     const n = new Vector3(), shoulder = new Vector3();
