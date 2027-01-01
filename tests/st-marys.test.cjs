@@ -230,6 +230,10 @@ test("hospital finish response and material relief vary per instance without spl
   assert.match(shader.vertexShader, /vHospitalSurface = instanceSurface/);
   assert.match(shader.fragmentShader, /vHospitalSurface - 1\.0/);
   assert.match(shader.fragmentShader, /plasterChips/);
+  assert.match(shader.fragmentShader, /plasterStain/);
+  assert.match(shader.fragmentShader, /grimeStrength/);
+  assert.match(shader.fragmentShader, /tileStain/);
+  assert.match(shader.fragmentShader, /tileDirt/);
   assert.match(shader.fragmentShader, /tileGrout/);
   assert.match(shader.fragmentShader, /roughnessFactor = clamp\(vInstanceRoughness/);
   assert.match(shader.fragmentShader, /metalnessFactor = clamp\(vInstanceMetalness/);

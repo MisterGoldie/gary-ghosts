@@ -25,7 +25,7 @@ const surfaceReliefCode: Record<Surface, number> = {
   wood: 1,
   steel: 2,
   plaster: 3,
-  masonry: 3,
+  masonry: 5,
   tile: 4,
   enamel: 0,
   fabric: 0,

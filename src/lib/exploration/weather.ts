@@ -38,6 +38,32 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
          float weatherMetal = ${relief === "metal" ? "1.0" : "0.0"};
          float weatherPlaster = ${relief === "plaster" ? "1.0" : "0.0"};
          float weatherTile = ${relief === "tile" ? "1.0" : "0.0"};`;
+    const plasterWeather = relief === "instance" ? `
+          if (weatherPlaster > 0.5) {
+            float plasterStain = 0.22 * mottling(uv * 2.8) + 0.38 * mottling(uv * 9.0)
+              + 0.28 * mottling(uv * 31.0) + 0.12 * grain;
+            float plasterRunoff = mottling(uv * vec2(26.0, 1.7)) * mottling(uv * vec2(8.0, 1.2));
+            float plasterDamp = 1.0 - smoothstep(0.42, 1.4,
+              p.y + 0.35 * (plasterStain - 0.5));
+            float plasterDirt = smoothstep(0.42, 0.88,
+              plasterStain + 0.16 * plasterRunoff + 0.12 * plasterDamp);
+            dirt = mix(dirt, plasterDirt, 0.84);
+          }` : "";
+    const tileWeather = relief === "instance" ? `
+          if (weatherTile > 0.5) {
+            float tileStain = 0.18 * mottling(uv * 2.8) + 0.36 * mottling(uv * 9.0)
+              + 0.32 * mottling(uv * 31.0) + 0.14 * grain;
+            float tileScuffs = mottling(uv * vec2(36.0, 4.0)) * mottling(uv * vec2(13.0, 1.8));
+            float tileDirt = smoothstep(0.50, 0.92,
+              tileStain + 0.12 * tileScuffs + 0.08 * tileGrout);
+            dirt = mix(dirt, tileDirt, 0.88);
+          }` : "";
+    const grimeProfile = relief === "instance"
+      ? `float grimeStrength = mix(mix(1.0, 0.82, weatherPlaster), 0.68, weatherTile);
+         vec3 grimeColor = mix(mix(vec3(0.27, 0.23, 0.16), vec3(0.52, 0.47, 0.40), weatherPlaster),
+           vec3(0.51, 0.48, 0.42), weatherTile);`
+      : `float grimeStrength = 1.0;
+         vec3 grimeColor = vec3(0.27, 0.23, 0.16);`;
     for (const mat of materials) {
       mat.onBeforeCompile = shader => {
         shader.uniforms.weatherCeiling = { value: ceilingHeight };
@@ -106,7 +132,10 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
             float flecks = smoothstep(0.89, 1.05, grain + 0.36 * stain);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.34, 0.21), flecks * weatherWear.x * 0.28);
           }
-          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.27, 0.23, 0.16), dirt * weatherWear.x);
+          ${plasterWeather}
+          ${tileWeather}
+          ${grimeProfile}
+          diffuseColor.rgb *= mix(vec3(1.0), grimeColor, dirt * weatherWear.x * grimeStrength);
           float oxide = smoothstep(0.49, 0.68, stain + 0.29 * runoff + 0.12 * (grain - 0.5));
           vec3 corrosion = mix(vec3(0.085, 0.023, 0.008), vec3(0.48, 0.138, 0.032), grain);
           diffuseColor.rgb = mix(diffuseColor.rgb, corrosion, oxide * weatherWear.y);
