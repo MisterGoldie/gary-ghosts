@@ -41,6 +41,8 @@ export function createChapelKey(root: Group, drawer: Drawer, chapelOpen = false)
   let elapsed = 0;
   const from = new Vector3();
   const grip = new Vector3();
+  const previousGrip = new Vector3();
+  let gripReady = false, swing = 0, swingSpeed = 0;
   const startRotation = mesh.quaternion.clone();
   const lockRotation = new Quaternion();
   const vertical = new Vector3(0,1,0);
@@ -94,7 +96,19 @@ export function createChapelKey(root: Group, drawer: Drawer, chapelOpen = false)
         // The player's pose is rebuilt every frame before this adjustment.
         if (!reach) arm.rotation.x -= .32 + .98*inspect;
         arm.localToWorld(grip.copy(palm));
-        mesh.rotation.set(reduced ? 0 : .12*Math.sin(elapsed*4),avatar.group.rotation.y,0,"YXZ");
+        // Hand movement drives a damped swing. The key settles when held still.
+        const step=Math.min(dt,.05);
+        if (!gripReady || grip.distanceToSquared(previousGrip)>.5 || reduced || inserting>0) {
+          swing=swingSpeed=0;
+          gripReady=true;
+        } else if (step>0) {
+          const heading=avatar.group.rotation.y;
+          const travel=(grip.x-previousGrip.x)*Math.sin(heading)+(grip.z-previousGrip.z)*Math.cos(heading);
+          swingSpeed+=(-24*swing-8*swingSpeed)*step-travel*4;
+          swing=MathUtils.clamp(swing+swingSpeed*step,-.22,.22);
+        }
+        previousGrip.copy(grip);
+        mesh.rotation.set(swing,avatar.group.rotation.y,0,"YXZ");
       } else {
         camera.localToWorld(grip.set(.08,.04-(reduced ? 0 : .5*ease(elapsed,.94,1.35)),-.64));
         mesh.quaternion.copy(camera.quaternion);

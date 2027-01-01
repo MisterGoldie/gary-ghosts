@@ -1,6 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { HospitalDust } from "./HospitalDust";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Box3, DirectionalLight, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
@@ -363,6 +364,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14}
       shadow-camera-near={.1} shadow-camera-far={22} shadow-normalBias={.04} shadow-bias={-.0002} />
     <group position-y={elevation(level)}>
+    <HospitalDust active={visible && !!model} reduced={reduced}/>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]}
       intensity={z === -8 ? lighting.corridor.end : lighting.corridor.center}

@@ -72,6 +72,18 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
           float oxide = smoothstep(0.49, 0.68, stain + 0.29 * runoff + 0.12 * (grain - 0.5));
           vec3 corrosion = mix(vec3(0.085, 0.023, 0.008), vec3(0.48, 0.138, 0.032), grain);
           diffuseColor.rgb = mix(diffuseColor.rgb, corrosion, oxide * weatherWear.y);
+        `).replace("#include <normal_fragment_maps>", `
+          #include <normal_fragment_maps>
+          // Small relief follows the existing grain without extra textures.
+          vec3 weatherDx = dFdx(-vViewPosition);
+          vec3 weatherDy = dFdy(-vViewPosition);
+          vec3 weatherRx = cross(weatherDy, normal);
+          vec3 weatherRy = cross(normal, weatherDx);
+          float weatherDet = dot(weatherDx, weatherRx);
+          float weatherHeight = grain * 0.0012 * weatherWear.x;
+          vec3 weatherSlope = sign(weatherDet) *
+            (dFdx(weatherHeight)*weatherRx + dFdy(weatherHeight)*weatherRy);
+          normal = normalize(abs(weatherDet)*normal-weatherSlope+normal*0.00000001);
         `);
       };
     }

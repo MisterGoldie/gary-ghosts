@@ -2,6 +2,7 @@ import { chapel, chapelEnd, chapelWidth, interiorSignGreen, plan, type InteriorP
 import { directory, levels, type Level } from "./layout";
 import { addStairs, addElevator } from "./landings";
 import { furnishDepartment } from "./departments";
+import { addAbandonment } from "./abandonment";
 import { addSideRoom, sideRooms } from "./side-rooms";
 
 const plaster = "#c8c1a8", sage = "#64817a", trim = "#344941", enamel = "#ded8bf";
@@ -142,6 +143,7 @@ function department(level: Level) {
     sign(level+"   •   "+rooms.hall.toUpperCase(),-1.84,1.75,side*5.72,1.42,.38,Math.PI/2,interiorSignGreen);
   }
   addStairs(builder,level);
+  addAbandonment(builder,level);
   if (level===5) furnishFifthFloor(builder);
   else furnishDepartment(builder,level,color);
   return { ...finish(), doors, rooms: accessible };
