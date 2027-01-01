@@ -27,7 +27,7 @@ export const elevatorZ = 8;
 export const elevation = (level: Level) => (level-1)*storey;
 // Floor-local coordinates shared by the fluorescent housings and their beams.
 export const corridorFixtures = [-10,-6,-2,2,6,10].map(z => ({ z, y: 3.2, dim: z === -6 }));
-export const wingFixture = { x: 5.45, y: 3.25 };
+export const wingFixture = { x: 5.45, y: 3.25, offsets: [-3,0,3] };
 
 export function hospitalInteriorLighting(night: boolean) {
   return {
@@ -36,19 +36,19 @@ export function hospitalInteriorLighting(night: boolean) {
       ground: "#666b64",
       intensity: night ? .6 : 1.1,
     },
-    key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .5 : .9 },
+    key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .25 : .7 },
     corridor: {
       color: night ? "#ffe4bb" : "#dcefe5",
-      center: night ? 10 : 5.5,
-      dim: night ? 6.5 : 3.5,
+      center: night ? 18 : 12,
+      dim: night ? 10 : 7,
     },
-    coolWing: { color: night ? "#9fb9dc" : "#bcdfff", intensity: night ? 4.4 : 7.5 },
-    warmWing: { color: night ? "#ffc779" : "#ffe3bd", intensity: night ? 5.2 : 4.5 },
+    coolWing: { color: night ? "#bdd1e4" : "#d2eaff", intensity: night ? 8 : 9 },
+    warmWing: { color: night ? "#ffda9f" : "#ffe3bd", intensity: night ? 9 : 7 },
     elevator: { color: night ? "#ffc47c" : "#ffe2ac", intensity: night ? 4.2 : 3.2 },
     rooms: {
       chapel: night ? "#ffc17b" : "#ffd297",
       general: night ? "#ffe1b4" : "#e4f3dc",
-      intensity: night ? 8 : 6.5,
+      intensity: night ? 12 : 9,
     },
     fifthFloor: { color: night ? "#ffb66d" : "#ffe2b7", intensity: night ? 5.5 : 4 },
     surgery: { color: night ? "#b4cde5" : "#d6fff8", intensity: night ? 6.5 : 8 },

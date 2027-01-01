@@ -19,7 +19,7 @@ const surfaceResponse: Record<Surface | "generic", [roughness: number, metalness
   rubber: [.86, 0],
   glass: [.16, 0],
   masonry: [.92, 0],
-  tile: [.78, 0],
+  tile: [.46, 0],
 };
 const surfaceReliefCode: Record<Surface, number> = {
   wood: 1,
@@ -205,6 +205,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       shape.setAttribute("instanceSurface", new InstancedBufferAttribute(
         new Float32Array(batch.map(piece => piece.relief)), 1));
       const compile = material.onBeforeCompile.bind(material);
+      const indoor = !!plan.ceilingHeight && batch !== foliage;
       material.onBeforeCompile = (shader, renderer) => {
         compile(shader, renderer);
         shader.vertexShader = `attribute float instanceRoughness;
@@ -222,11 +223,16 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
           varying float vHospitalSurface;
         ` + shader.fragmentShader
           .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-            roughnessFactor = clamp(vInstanceRoughness, 0.04, 1.0);`)
+            roughnessFactor = clamp(vInstanceRoughness +
+              ${indoor ? "weatherTile * (0.26 * dirt + 0.2 * tileGrout)" : "0.0"}, 0.04, 1.0);`)
+          .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+            // Reduce sky fill on tile without dimming the overhead fixtures.
+            ${indoor ? "reflectedLight.indirectDiffuse *= 1.0 - 0.55 * weatherTile;" : ""}`)
           .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
             metalnessFactor = clamp(vInstanceMetalness, 0.0, 1.0);`);
       };
-      material.customProgramCacheKey = () => "hospital-instance-surface-response-relief";
+      material.customProgramCacheKey = () => indoor ? "hospital-interior-tile-lighting"
+        : batch === foliage ? "hospital-foliage" : "hospital-exterior-relief";
     }
     const mesh = new InstancedMesh(shape, material, batch.length);
     batch.forEach(({ matrix, color }, i) => {

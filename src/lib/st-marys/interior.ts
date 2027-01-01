@@ -56,7 +56,7 @@ export function hospitalInteriorPlan(): InteriorPlans {
     }
     box(side*2,2.97,0,.19,.86,2.6,plaster);
     box(side*2,2.53,0,.29,.16,2.72,trim);
-    for (const z of [-3,0,3]) {
+    for (const z of wingFixture.offsets) {
       box(side*wingFixture.x,wingFixture.y+.08,z,2.54,.14,.52,iron);
       box(side*wingFixture.x,wingFixture.y,z,2.38,.03,.4,"#e1edd5","light");
     }

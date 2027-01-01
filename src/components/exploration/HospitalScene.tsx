@@ -369,9 +369,11 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     {corridorFixtures.map(({z,y,dim}) => <Downlight key={z} position={[0,y,z]}
       intensity={dim ? lighting.corridor.dim : lighting.corridor.center}
-      color={lighting.corridor.color} distance={6} />)}
-    <Downlight position={[-wingFixture.x,wingFixture.y,0]} {...lighting.coolWing} distance={7} />
-    <Downlight position={[wingFixture.x,wingFixture.y,0]} {...lighting.warmWing} distance={7} />
+      color={lighting.corridor.color} distance={6} angle={.82} />)}
+    {wingFixture.offsets.map(z => <group key={z}>
+      <Downlight position={[-wingFixture.x,wingFixture.y,z]} {...lighting.coolWing} distance={6} angle={.77} />
+      <Downlight position={[wingFixture.x,wingFixture.y,z]} {...lighting.warmWing} distance={6} angle={.77} />
+    </group>)}
     <Downlight position={[3.55,2.54,elevatorZ]} {...lighting.elevator} distance={4} />
     {/* Just in front of the call button so the panel catches the amber spill. */}
     <pointLight name="Elevator call light" position={[1.65,1.23,elevatorZ+1.32]}
@@ -394,14 +396,14 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   </>;
 }
 
-function Downlight({position, ...light}: {
-  position: [number, number, number]; color: string; intensity: number; distance: number;
+function Downlight({position, angle = 1.08, ...light}: {
+  position: [number, number, number]; color: string; intensity: number; distance: number; angle?: number;
 }) {
   // Parent the target to the fixture so the beam stays vertical on every floor.
   const target = useMemo(() => new Object3D(), []);
   return <group position={position}>
     <primitive object={target} position-y={-1} />
-    <spotLight {...light} target={target} position-y={-.045} angle={1.16} penumbra={.52} />
+    <spotLight {...light} target={target} position-y={-.045} angle={angle} penumbra={.8} />
   </group>;
 }
 
