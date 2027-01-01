@@ -1334,6 +1334,22 @@ test("sheet material uses a restrained clean contour", () => {
   avatar.dispose();
 });
 
+test("Orange Patch keeps its light-blue patch on the front, not the sides or back", () => {
+  const { createSheet } = require("../src/lib/characters/sheet.ts");
+  const sheet = createSheet("Orange Patch", 86);
+  const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+  sheet.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /orangeBlueFront/);
+  assert.match(shader.fragmentShader, /0\.30 \+ \(paintUv\.x - 0\.44\) \* 1\.25/);
+  assert.match(shader.fragmentShader, /orangeBlueSource/);
+  assert.match(shader.fragmentShader, /smoothstep\(0\.23, 0\.245, paintUv\.y\)/);
+  assert.match(shader.fragmentShader, /smoothstep\(0\.10, 0\.16, clothPosition\.z\)/);
+  sheet.mesh.geometry.dispose();
+  sheet.threads.geometry.dispose();
+  sheet.threads.material.dispose();
+  sheet.material.dispose();
+});
+
 test("hand-drawn outlines thicken limbs and gear", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");

@@ -446,7 +446,22 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     // the flat layer, not the 3D silhouette or the camera's close-up fade.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
       #ifdef USE_MAP
-        vec4 paint = texture2D(map, vMapUv);
+        vec2 paintUv = vMapUv;
+        ${finish === "Orange Patch" ? `
+          float orangeBlueFront = smoothstep(0.23, 0.245, paintUv.y)
+                                * (1.0 - smoothstep(0.30, 0.315, paintUv.y))
+                                * smoothstep(0.395, 0.405, paintUv.x)
+                                * (1.0 - smoothstep(0.475, 0.485, paintUv.x))
+                                * smoothstep(0.10, 0.16, clothPosition.z);
+          paintUv.x = mix(paintUv.x, 0.30 + (paintUv.x - 0.44) * 1.25, orangeBlueFront);
+          float orangeBlueSource = smoothstep(0.23, 0.245, paintUv.y)
+                                 * (1.0 - smoothstep(0.30, 0.315, paintUv.y))
+                                 * smoothstep(0.23, 0.245, paintUv.x)
+                                 * (1.0 - smoothstep(0.36, 0.375, paintUv.x))
+                                 * (1.0 - smoothstep(0.10, 0.16, clothPosition.z));
+          paintUv.x = mix(paintUv.x, 0.46, orangeBlueSource);
+        ` : ""}
+        vec4 paint = texture2D(map, paintUv);
         ${glitchWrapFade}
         diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.002, 0.0015, 0.001), sheetSpots(vMapUv) * paint.a);
