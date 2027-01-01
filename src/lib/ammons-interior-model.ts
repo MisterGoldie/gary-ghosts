@@ -160,6 +160,7 @@ export function createAmmonsInteriorModel() {
   const pendant = point(-0.58, 1.95, -2.94, "#ffdc9b", 5.1, 3.9);
   point(2.82, 0.04, -2.99, "#e9a05e", 2.5, 3.5);
   const livingLight = overhead(-0.46, 2.69, 1.08, 6.5);
+  const kitchenLight = overhead(-0.58, 2.72, -2.94, 3.2);
   const cellarLight = overhead(-0.58, -0.94, 0.28, 8);
   for (const { parent, shape, material, matrices, colors } of batches.values()) {
     const mesh = new THREE.InstancedMesh(shapes[shape], material, matrices.length);
@@ -231,6 +232,7 @@ export function createAmmonsInteriorModel() {
       porch.intensity = night ? 3.2 : 1.6;
       hearth.intensity = night ? 1.9 : 0.65;
       pendant.intensity = night ? 5.1 : 2.4;
+      kitchenLight.intensity = night ? 3.2 : 1.2;
     },
     dispose() {
       bookcase.reset();
@@ -238,6 +240,7 @@ export function createAmmonsInteriorModel() {
       poster?.dispose();
       group.traverse(object => { if (object instanceof THREE.InstancedMesh) object.dispose(); });
       livingLight.dispose();
+      kitchenLight.dispose();
       cellarLight.dispose();
       Object.values(shapes).forEach(shape => shape.dispose());
       Object.values(surfaces).forEach(surface => surface.dispose());

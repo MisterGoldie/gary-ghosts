@@ -452,6 +452,21 @@ test("yellow blinds are on the inside face of all five front porch windows", t =
   }
 });
 
+test("the kitchen pendant adds a cached shadow-casting light with day and night intensity", t => {
+  const model = createAmmonsInteriorModel();
+  t.after(() => model.dispose());
+  const light = model.group.children.find(object =>
+    object.isSpotLight && Math.abs(object.position.z + 2.94) < 0.001);
+  assert.ok(light);
+  assert.equal(light.castShadow, true);
+  assert.deepEqual([light.shadow.mapSize.width, light.shadow.mapSize.height], [512, 512]);
+  assert.equal(light.shadow.autoUpdate, false);
+  model.setNight(true);
+  assert.equal(light.intensity, 3.2);
+  model.setNight(false);
+  assert.equal(light.intensity, 1.2);
+});
+
 test("daylight turns off the porch light and exiting releases each geometry and material", () => {
   const model = createAmmonsHouseModel();
   const light = model.group.children.find(object => object.isPointLight);
