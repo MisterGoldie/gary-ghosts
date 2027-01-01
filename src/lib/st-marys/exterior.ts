@@ -154,10 +154,25 @@ export function hospitalExteriorPlan() {
       const z = i<3 ? 9.8 : 10-random()*42;
       const h = 3.1+random()*3;
       box(x,h/2,z,.42,h,.42,"#3d3027","round");
-      for (let j=0;j<4;j++) {
-        const w=3.3+random()*1.7;
-        box(x+Math.cos(j*2)*1.1,h+j*.79,z+Math.sin(j*2)*1.2,w,3.6,w,
-          ["#41472a","#71602e","#68532d","#525131"][j],"foliage");
+      for (const direction of [-1,1]) {
+        const length=1.6+random()*.35, tilt=direction*(.38+random()*.2);
+        box(x,h*.78,z+direction*.48,.18,length,.18,"#3d3027","round",tilt);
+      }
+      const canopyLayers = [
+        { count:6, radius:1.35, height:1.05 },
+        { count:5, radius:.95, height:2.05 },
+        { count:3, radius:.45, height:2.95 },
+      ];
+      const foliageColors=["#41472a","#71602e","#68532d","#525131","#69643a"];
+      for (const [layer, canopy] of canopyLayers.entries()) {
+        for (let j=0;j<canopy.count;j++) {
+          const angle=(j/canopy.count)*Math.PI*2+layer*.37+(random()-.5)*.4;
+          const radius=canopy.radius+(random()-.5)*.45;
+          const width=1.55+random()*.75, depth=1.45+random()*.7;
+          box(x+Math.cos(angle)*radius,h+canopy.height+(random()-.5)*.48,
+            z+Math.sin(angle)*radius,width,1.8+random()*.85,depth,
+            foliageColors[Math.floor(random()*foliageColors.length)],"foliage");
+        }
       }
     }
   }
