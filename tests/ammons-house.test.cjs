@@ -1259,6 +1259,30 @@ test("each V2 sheet uses a distinct WebP shared by the cloak and both animated s
   }
 });
 
+test("Tie Dye sleeves sample opaque artwork across both cuffs", async () => {
+  const { createSheet } = require("../src/lib/characters/sheet.ts");
+  const sharp = require("sharp");
+  const path = require("node:path");
+  const sheet = createSheet("Tie Dye", 455);
+  const { data, info } = await sharp(path.join(__dirname, "../public/ghost-sheets/tie-dye.webp"))
+    .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (const side of [-1, 1]) {
+    const sleeve = sheet.sleeve(side);
+    const uv = sleeve.geometry.attributes.uv;
+    for (let vertex = 0; vertex < uv.count; vertex++) {
+      const x = Math.round(uv.getX(vertex) * info.width);
+      const y = Math.round((1 - uv.getY(vertex)) * info.height);
+      assert.ok(data[(y * info.width + x) * 4 + 3] > 200,
+        `opaque Tie Dye at sleeve ${side} vertex ${vertex}`);
+    }
+    sleeve.geometry.dispose();
+  }
+  sheet.mesh.geometry.dispose();
+  sheet.threads.geometry.dispose();
+  sheet.threads.material.dispose();
+  sheet.material.dispose();
+});
+
 test("Glitch White keeps its front print and places most RGB fragments close behind the cloak", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(141);

@@ -191,7 +191,7 @@ function hemThreads(cloth: BufferGeometry) {
   return geometry;
 }
 
-function sleeve(side: number) {
+function sleeve(side: number, tieDye = false) {
   // Follow the diagonal cut of each sleeve, from the turned cuff to the shoulder.
   const profile = [
     [-0.158, 0.048, 0.13], [-0.204, 0.077, 0.08], [-0.208, 0.085, 0.045],
@@ -205,9 +205,10 @@ function sleeve(side: number) {
     const phase = 5 * a + 2 * t - Math.PI / 2;
     const r = radius * (1 + 0.06 * Math.cos(phase));
     const center = side < 0 ? MathUtils.lerp(650, 818, t) : MathUtils.lerp(1297, 1112, t);
+    const artOffset = tieDye && side < 0 ? -u : u;
     return [
       u * r, height + 0.004 * Math.sin(3 * a), Math.cos(a) * r,
-      center + u * (54 - 26 * t), 966 - 308 * t - side * u * 36, shade,
+      center + u * (54 - 26 * t), 966 - 308 * t + artOffset * 36, shade,
       phase, row < 3 ? -0.01 : height + 0.201, 0.095 + 0.042 * Math.sin(2 * a + side),
     ];
   });
@@ -512,7 +513,7 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     mouthArt,
     mouthUrl: mouth ? "/ghost-mouths/" + mouth.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
     eyeUrl: eyes ? "/ghost-eyes/" + eyes.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
-    sleeve: (side: number) => new Mesh(sleeve(side), material),
+    sleeve: (side: number) => new Mesh(sleeve(side, finish === "Tie Dye"), material),
     url: finish ? "/ghost-sheets/" + finish.toLowerCase().replaceAll(" ", "-") + ".webp" : undefined,
   };
 }
