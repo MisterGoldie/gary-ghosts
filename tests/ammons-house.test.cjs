@@ -1821,6 +1821,19 @@ test("walking and sprinting plant alternating boots without sliding or extra foo
   avatar.dispose();
 });
 
+test("ghost 484's untextured green pants use the purple pants fold lines", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(484);
+  const overlay = avatar.layers.find(layer => layer.url?.startsWith("data:image/svg+xml;charset=utf-8,") &&
+    decodeURIComponent(layer.url.slice(layer.url.indexOf(",")+1)).includes('viewBox="0 0 280 310"'));
+  assert.ok(overlay);
+  const svg = decodeURIComponent(overlay.url.slice(overlay.url.indexOf(",")+1));
+  assert.match(svg, /M21 132Q34 140 52 145/);
+  assert.match(svg, /M183 123Q202 132 225 138/);
+  assert.equal(avatar.layers.some(layer => layer.url === "/ghost-pants/purple.webp"), false);
+  avatar.dispose();
+});
+
 test("pants use the correct pair of leg textures and keep boots attached during a stride", async () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");

@@ -109,9 +109,30 @@ function builder() {
   return { add, box, ball, rod, loft, mesh: (mat: MeshPhongMaterial) => new Mesh(mergeGeometries(parts),mat) };
 }
 
-export function createPants(name: string | undefined, color: string) {
+function pantsFoldOverlay(color: string) {
+  const shadow = "#"+new Color(color).multiplyScalar(0.48).getHexString();
+  const highlight = "#"+new Color(color).lerp(new Color("#ffffff"),0.46).getHexString();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="280" height="310" viewBox="0 0 280 310">
+    <g fill="none" stroke="${shadow}" stroke-linecap="round" stroke-linejoin="round" opacity=".82">
+      <path d="M21 132Q34 140 52 145M25 137Q38 146 49 148" stroke-width="4"/>
+      <path d="M42 183Q55 189 69 191" stroke-width="4"/>
+      <path d="M23 220Q37 228 54 233M20 239Q38 248 57 254M22 255Q37 263 53 270" stroke-width="5"/>
+      <path d="M183 123Q202 132 225 138M198 142Q214 147 230 151" stroke-width="4"/>
+      <path d="M201 161Q211 164 223 168M208 210Q226 216 244 219" stroke-width="4"/>
+      <path d="M207 239Q226 247 245 252M213 262Q232 270 250 276" stroke-width="5"/>
+    </g>
+    <g fill="none" stroke="${highlight}" stroke-linecap="round" stroke-linejoin="round" opacity=".55">
+      <path d="M23 128Q36 136 50 141M24 216Q38 224 53 229M21 235Q39 244 54 250"/>
+      <path d="M186 119Q204 128 224 134M205 235Q224 242 242 247M215 258Q232 266 248 271"/>
+      <path d="M43 180Q55 185 66 187M211 206Q227 212 241 215"/>
+    </g>
+  </svg>`;
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+}
+
+export function createPants(name: string | undefined, color: string, addFoldLines = false) {
   const material = paint();
-  const url = name ? "/ghost-pants/" + slug(name) + ".webp" : undefined;
+  const url = name ? "/ghost-pants/" + slug(name) + ".webp" : addFoldLines ? pantsFoldOverlay(color) : undefined;
   // From inside the boot to under the sheet. The wider rings bunch at the
   // ankles and knees. Last three columns locate each leg in the 280x310 crop.
   const rows = [

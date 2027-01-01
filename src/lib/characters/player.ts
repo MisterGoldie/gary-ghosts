@@ -129,7 +129,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   const hand = handColor(look, id);
   const shoe = look["Shoe Color"] ?? (id === 675 ? "Army" : "Bred");
   const boot = colors[shoe] ?? red;
-  const pants = createPants(look["Pants Color"], colors[look["Pants Color"]] ?? (id === 484 ? colors.Green : "#454587"));
+  const pants = createPants(look["Pants Color"], colors[look["Pants Color"]] ?? (id === 484 ? colors.Green : "#454587"), id === 484);
   const headwear = createHeadwear(look);
   yield [pants.url, ...headwear.layers.map(layer => layer.url)];
   const gear = createEquipment(shoe, boot, look["Back Item"] ?? (id === 288 ? "Backpack" : undefined));
