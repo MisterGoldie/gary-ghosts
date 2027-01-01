@@ -138,10 +138,11 @@ export function createAmmonsInteriorModel() {
   const { group, obstacles, surfaces, point, overhead, batches, shapes, patterns } = kit;
   const weatherTextures = new Set<THREE.Texture>();
   const weather = weatherSurfaces(weatherTextures, { ceilingHeight: 2.86 });
-  weather([surfaces.paper, surfaces.blocks, surfaces.concrete], 1, 0);
-  weather([surfaces.oak, surfaces.tile, surfaces.blinds], 0.85, 0);
-  weather([surfaces.rug, surfaces.plain], 0.58, 0);
-  weather([surfaces.iron], 0.78, 0.86);
+  weather([surfaces.paper, surfaces.blocks, surfaces.concrete, surfaces.plain], 1, 0, "plaster");
+  weather([surfaces.oak, surfaces.blinds], 0.85, 0, "wood");
+  weather([surfaces.tile], 0.85, 0, "tile");
+  weather([surfaces.rug], 0.58, 0);
+  weather([surfaces.iron], 0.78, 0.86, "metal");
   const frontDoor = shell(kit);
   const { bookLift, books, recordPlayer } = livingRoom(kit);
   const coffee = coffeeCup(kit);

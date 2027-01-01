@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+export type WeatherRelief = "natural" | "wood" | "metal" | "plaster" | "tile" | "instance";
+
 // One repeatable noise field keeps rain streaks continuous across instanced boards.
 export function weatherNoise() {
   const pixels = new Uint8Array(256 * 256);
@@ -21,7 +23,21 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
   const noise = weatherNoise();
   textures.add(noise);
 
-  return (materials: (THREE.MeshStandardMaterial | THREE.MeshLambertMaterial)[], wear: number, rust: number) => {
+  return (
+    materials: (THREE.MeshStandardMaterial | THREE.MeshLambertMaterial)[],
+    wear: number,
+    rust: number,
+    relief: WeatherRelief = "natural",
+  ) => {
+    const materialProfile = relief === "instance"
+      ? `float weatherWood = 1.0 - step(0.49, abs(vHospitalSurface - 1.0));
+         float weatherMetal = 1.0 - step(0.49, abs(vHospitalSurface - 2.0));
+         float weatherPlaster = 1.0 - step(0.49, abs(vHospitalSurface - 3.0));
+         float weatherTile = 1.0 - step(0.49, abs(vHospitalSurface - 4.0));`
+      : `float weatherWood = ${relief === "wood" ? "1.0" : "0.0"};
+         float weatherMetal = ${relief === "metal" ? "1.0" : "0.0"};
+         float weatherPlaster = ${relief === "plaster" ? "1.0" : "0.0"};
+         float weatherTile = ${relief === "tile" ? "1.0" : "0.0"};`;
     for (const mat of materials) {
       mat.onBeforeCompile = shader => {
         shader.uniforms.weatherCeiling = { value: ceilingHeight };
@@ -52,6 +68,28 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
           float runoff = mottling(uv * vec2(42.0, 2.1)) * mottling(uv * vec2(11.0, 1.3));
           float damp = 1.0 - smoothstep(0.42, 1.48, p.y + 0.55 * (stain - 0.5));
           float dirt = smoothstep(0.35, 0.86, stain + 0.32 * runoff + 0.22 * damp);
+          ${materialProfile}
+          float horizontalFace = step(max(face.x, face.z), face.y);
+          float woodAxis = mix(p.x + p.z, p.z, horizontalFace);
+          float woodAcross = mix(p.y, p.x, horizontalFace);
+          float woodWave = 0.5 + 0.5 * sin(woodAxis * 94.0 +
+            (mottling(vec2(woodAxis * 2.7, woodAcross * 5.0)) - 0.5) * 5.0);
+          float woodFibers = smoothstep(0.48, 0.88, woodWave) *
+            (0.55 + 0.45 * mottling(vec2(woodAxis * 7.0, woodAcross * 13.0)));
+          vec2 scratchUv = uv * vec2(180.0, 7.0);
+          float metalScratches = smoothstep(0.82, 0.98, mottling(scratchUv));
+          float chipField = 0.65 * mottling(uv * 8.0) + 0.35 * mottling(uv * 29.0);
+          float plasterChips = smoothstep(0.82, 0.95, chipField + 0.18 * (stain - 0.5));
+          vec2 tileFract = fract(p.xz * 2.0);
+          vec2 tileEdge = min(tileFract, 1.0 - tileFract);
+          float tileGrout = 1.0 - smoothstep(0.025, 0.075, min(tileEdge.x, tileEdge.y));
+          diffuseColor.rgb *= 1.0 - woodFibers * weatherWood * weatherWear.x * 0.045;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.68,
+            metalScratches * weatherMetal * weatherWear.x * 0.12);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.42, 0.34),
+            plasterChips * weatherPlaster * weatherWear.x * 0.12);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.68,
+            tileGrout * weatherTile * weatherWear.x * 0.18);
           if (weatherCeiling > 0.0) {
             // Moisture collects along skirting and leaks down from the ceiling.
             float level = p.y < -0.2 ? p.y + 2.72 : p.y;
@@ -80,7 +118,9 @@ export function weatherSurfaces(textures: Set<THREE.Texture>, { ceilingHeight = 
           vec3 weatherRx = cross(weatherDy, normal);
           vec3 weatherRy = cross(normal, weatherDx);
           float weatherDet = dot(weatherDx, weatherRx);
-          float weatherHeight = grain * 0.0012 * weatherWear.x;
+          float weatherHeight = (grain * 0.0012 + woodFibers * weatherWood * 0.0009 +
+            metalScratches * weatherMetal * 0.00055 + plasterChips * weatherPlaster * 0.0018 -
+            tileGrout * weatherTile * 0.0016) * weatherWear.x;
           vec3 weatherSlope = sign(weatherDet) *
             (dFdx(weatherHeight)*weatherRx + dFdy(weatherHeight)*weatherRy);
           normal = normalize(abs(weatherDet)*normal-weatherSlope+normal*0.00000001);

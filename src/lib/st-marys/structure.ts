@@ -19,6 +19,18 @@ const surfaceResponse: Record<Surface | "generic", [roughness: number, metalness
   rubber: [.86, 0],
   glass: [.16, 0],
   masonry: [.92, 0],
+  tile: [.78, 0],
+};
+const surfaceReliefCode: Record<Surface, number> = {
+  wood: 1,
+  steel: 2,
+  plaster: 3,
+  masonry: 3,
+  tile: 4,
+  enamel: 0,
+  fabric: 0,
+  rubber: 0,
+  glass: 0,
 };
 
 function contactShadowTexture() {
@@ -112,7 +124,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const group = new Group();
   group.name = plan.name;
   const obstacles: Bounds[] = [];
-  type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number };
+  type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number; relief: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const rounded: Piece[] = [];
   const contactShadows: Matrix4[] = [];
@@ -124,9 +136,10 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
     const matrix = new Matrix4().makeScale(w,h,d);
     if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
-    const response = surfaceResponse[surface ?? hospitalSurface(color,kind)];
+    const finish = surface ?? hospitalSurface(color,kind);
+    const response = surfaceResponse[finish];
     batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color),
-      roughness: response[0], metalness: response[1] });
+      roughness: response[0], metalness: response[1], relief: surfaceReliefCode[finish] });
     if (kind === "solid" || kind === "roundedSolid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
     const bottom = y - h / 2;
     if (plan.ceilingHeight && (kind === "solid" || kind === "roundedSolid" || kind === "metal") &&
@@ -181,32 +194,38 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9, flatShading: batch === foliage });
     if (material instanceof MeshStandardMaterial && batch !== foliage) {
       const metal = batch === metals || (batch === rounds && !!plan.ceilingHeight);
-      weather([material], metal ? .8 : 1, metal ? .68 : 0);
+      weather([material], metal ? .8 : 1, metal ? .68 : 0, "instance");
     }
     if (material instanceof MeshStandardMaterial) {
       shape.setAttribute("instanceRoughness", new InstancedBufferAttribute(
         new Float32Array(batch.map(piece => piece.roughness)), 1));
       shape.setAttribute("instanceMetalness", new InstancedBufferAttribute(
         new Float32Array(batch.map(piece => piece.metalness)), 1));
+      shape.setAttribute("instanceSurface", new InstancedBufferAttribute(
+        new Float32Array(batch.map(piece => piece.relief)), 1));
       const compile = material.onBeforeCompile.bind(material);
       material.onBeforeCompile = (shader, renderer) => {
         compile(shader, renderer);
         shader.vertexShader = `attribute float instanceRoughness;
           attribute float instanceMetalness;
+          attribute float instanceSurface;
           varying float vInstanceRoughness;
           varying float vInstanceMetalness;
+          varying float vHospitalSurface;
         ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
           vInstanceRoughness = instanceRoughness;
-          vInstanceMetalness = instanceMetalness;`);
+          vInstanceMetalness = instanceMetalness;
+          vHospitalSurface = instanceSurface;`);
         shader.fragmentShader = `varying float vInstanceRoughness;
           varying float vInstanceMetalness;
+          varying float vHospitalSurface;
         ` + shader.fragmentShader
           .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
             roughnessFactor = clamp(vInstanceRoughness, 0.04, 1.0);`)
           .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
             metalnessFactor = clamp(vInstanceMetalness, 0.0, 1.0);`);
       };
-      material.customProgramCacheKey = () => "hospital-instance-surface-response";
+      material.customProgramCacheKey = () => "hospital-instance-surface-response-relief";
     }
     const mesh = new InstancedMesh(shape, material, batch.length);
     batch.forEach(({ matrix, color }, i) => {

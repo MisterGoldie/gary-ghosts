@@ -91,7 +91,7 @@ test("left stick moves both tours proportionally without changing the view", () 
 const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry.ts");
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
-const { floorPlan } = require("../src/lib/st-marys/plan.ts");
+const { floorPlan, hospitalSurface } = require("../src/lib/st-marys/plan.ts");
 const { advanceHospital, beginRoomEntry, buildHospital, createRide, hospitalAction, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
 const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
@@ -198,30 +198,39 @@ test("soft furniture contact shadows are batched for hospital interiors only", t
   assert.equal(exterior.group.getObjectByName("Hospital furniture contact shadows"), undefined);
 });
 
-test("hospital finish roughness and metalness vary per instance without splitting batches", t => {
+test("hospital finish response and material relief vary per instance without splitting batches", t => {
   const building = buildHospital(interiorPlans);
   t.after(() => building.dispose());
-  const values = new Set();
+  assert.equal(hospitalSurface("#c6bda3"), "masonry");
+  assert.equal(hospitalSurface("#bcb7a0"), "masonry");
+  const values = new Set(), reliefs = new Set();
   let surfaceMesh;
   for (const floor of building.floors) for (const mesh of floor.group.children) {
     if (!mesh.isInstancedMesh || !mesh.material.isMeshStandardMaterial) continue;
     const roughness = mesh.geometry.getAttribute("instanceRoughness");
     const metalness = mesh.geometry.getAttribute("instanceMetalness");
-    assert.ok(roughness && metalness);
+    const relief = mesh.geometry.getAttribute("instanceSurface");
+    assert.ok(roughness && metalness && relief);
     for (const value of roughness.array) values.add(value);
+    for (const value of relief.array) reliefs.add(value);
     surfaceMesh ??= mesh;
   }
   for (const roughness of [.94,.78,.4,.52]) {
     assert.ok([...values].some(value => Math.abs(value-roughness)<.001), `missing roughness ${roughness}`);
   }
+  for (const relief of [1,2,3,4]) assert.ok(reliefs.has(relief), `missing relief profile ${relief}`);
   assert.ok(surfaceMesh);
   const shader = {
     uniforms: {},
     vertexShader: "#include <begin_vertex>\n#include <project_vertex>",
-    fragmentShader: "#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>",
+    fragmentShader: "#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <normal_fragment_maps>",
   };
   surfaceMesh.material.onBeforeCompile(shader);
   assert.match(shader.vertexShader, /vInstanceRoughness = instanceRoughness/);
+  assert.match(shader.vertexShader, /vHospitalSurface = instanceSurface/);
+  assert.match(shader.fragmentShader, /vHospitalSurface - 1\.0/);
+  assert.match(shader.fragmentShader, /plasterChips/);
+  assert.match(shader.fragmentShader, /tileGrout/);
   assert.match(shader.fragmentShader, /roughnessFactor = clamp\(vInstanceRoughness/);
   assert.match(shader.fragmentShader, /metalnessFactor = clamp\(vInstanceMetalness/);
 });
@@ -308,6 +317,48 @@ test("hospital weather shares a disposable noise texture and leaves lamps clear"
     for (const map of maps) map.addEventListener("dispose", () => disposed++);
     model.dispose();
     assert.equal(disposed,1);
+  }
+});
+
+test("window light patterns and dust stay local, subdued and disposable in both interiors", () => {
+  const { createWindowLightEffects } = require("../src/lib/exploration/window-light-effects.ts");
+  for (const interior of ["hospital", "ammons"]) {
+    const effects = createWindowLightEffects(interior);
+    const floors = effects.group.children.filter(item => item.name === "Soft window light on floor");
+    const walls = effects.group.children.filter(item => item.name === "Soft window light on wall");
+    const beams = effects.group.children.filter(item => item.name === "Restrained window dust beam");
+    const dust = effects.group.getObjectByName("Dust motes in selected window light");
+    assert.equal(floors.length, 2);
+    assert.equal(walls.length, 2);
+    assert.equal(beams.length, 2);
+    assert.equal(dust.geometry.getAttribute("position").count, 56);
+    assert.ok([...dust.geometry.getAttribute("position").array].every(Number.isFinite));
+
+    const beamMaterial = beams[0].material;
+    effects.update(false, true, true, 0.05);
+    assert.equal(effects.group.visible, false);
+    assert.equal(beamMaterial.uniforms.time.value, 0);
+    effects.update(false, true, false, 0.05);
+    assert.equal(effects.group.visible, true);
+    assert.equal(beamMaterial.uniforms.strength.value, 0.075);
+    assert.equal(floors[0].material.opacity, 0.15);
+    effects.update(true, true, false, 0.05);
+    assert.equal(beamMaterial.uniforms.strength.value, 0.035);
+    assert.equal(floors[0].material.opacity, 0.075);
+
+    const resources = new Set();
+    effects.group.traverse(item => {
+      if (!item.isMesh && !item.isPoints) return;
+      resources.add(item.geometry);
+      for (const material of Array.isArray(item.material) ? item.material : [item.material]) {
+        resources.add(material);
+        if (material.map) resources.add(material.map);
+      }
+    });
+    const disposed = new Set();
+    for (const resource of resources) resource.addEventListener("dispose", () => disposed.add(resource));
+    effects.dispose();
+    assert.equal(disposed.size, resources.size);
   }
 });
 

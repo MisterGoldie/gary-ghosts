@@ -10,6 +10,7 @@ import { bookBounds, hitsClue, hitsLivingRoomBook, hitsPorchShoes } from "@/lib/
 import { createHouseGhost } from "@/lib/ammons-ghost";
 import { usePlayer } from "@/components/exploration/usePlayer";
 import { useWalking } from "@/components/exploration/useWalking";
+import { WindowLightEffects } from "@/components/exploration/WindowLightEffects";
 import { readController } from "@/lib/exploration/movement";
 import { look } from "@/lib/exploration/movement";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
@@ -590,6 +591,7 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   return model ? (
     <>
       <primitive object={model.group} dispose={null} />
+      <WindowLightEffects interior="ammons" active={visible} reduced={reducedMotion} night={night}/>
       <PorchShoes model={model} />
     </>
   ) : null;

@@ -1,6 +1,6 @@
 // Serializable instructions for the renderer. The actual building plans
 // are generated only by the protected hospital endpoint.
-export type Surface = "plaster" | "wood" | "enamel" | "steel" | "fabric" | "rubber" | "glass" | "masonry";
+export type Surface = "plaster" | "wood" | "enamel" | "steel" | "fabric" | "rubber" | "glass" | "masonry" | "tile";
 // The hospital palette uses these finishes consistently across departments,
 // nested door leaves, drawers and exterior details. Explicit tags take priority.
 const finishes: Partial<Record<Surface, string[]>> = {

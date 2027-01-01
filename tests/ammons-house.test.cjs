@@ -869,6 +869,25 @@ test("indoor rendering batches props, changes with daylight and disposes its res
   assert.ok(meshes.reduce((n, mesh) => n + mesh.count, 0) > 400);
   const bounds = new THREE.Box3().setFromObject(model.group);
   assert.ok([...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite));
+  const reliefProfiles = new Set();
+  const materials = new Set(meshes.flatMap(mesh => Array.isArray(mesh.material) ? mesh.material : [mesh.material]));
+  for (const material of materials) {
+    const shader = {
+      uniforms: {},
+      vertexShader: "#include <project_vertex>",
+      fragmentShader: "#include <color_fragment>\n#include <normal_fragment_maps>",
+    };
+    material.onBeforeCompile(shader);
+    if (!shader.uniforms.weatherNoise) continue;
+    for (const [profile, source] of [
+      ["wood", /float weatherWood = 1\.0/],
+      ["metal", /float weatherMetal = 1\.0/],
+      ["plaster", /float weatherPlaster = 1\.0/],
+      ["tile", /float weatherTile = 1\.0/],
+    ]) if (source.test(shader.fragmentShader)) reliefProfiles.add(profile);
+  }
+  for (const profile of ["wood", "metal", "plaster", "tile"])
+    assert.ok(reliefProfiles.has(profile), `missing Ammons ${profile} relief`);
   const light = model.group.children.find(item => item.isHemisphereLight);
   const windowLight = model.group.children.find(item =>
     item.isPointLight && item.position.x === 3 && item.position.z === 1.3);

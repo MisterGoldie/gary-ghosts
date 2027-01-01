@@ -1,4 +1,4 @@
-import { chapel, interiorSignGreen, plan, type RoomPlan } from "./plan";
+import { chapel, interiorSignGreen, plan, type RoomPlan, type Surface } from "./plan";
 import { furnishChapel } from "./chapel";
 
 // The end bays have unused space beyond the existing ward and records walls.
@@ -41,11 +41,11 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
 
   // Local coordinates run from the hallway to the window, mirrored across the hall.
   function part(x: number,y: number,dz: number,w: number,h: number,d: number,
-    color: string,kind: Parameters<typeof box>[7]="detail") {
-    box(side*x,y,z+dz,w,h,d,color,kind);
+    color: string,kind: Parameters<typeof box>[7]="detail",surface?: Surface) {
+    box(side*x,y,z+dz,w,h,d,color,kind,0,surface);
   }
   for (let x=2.25;x<9;x+=.5) for (let dz=-2.75;dz<3;dz+=.5) {
-    part(x,-.01,dz,.496,.02,.496,Math.abs(dz)===2.25 ? accent : "#b8ae95");
+    part(x,-.01,dz,.496,.02,.496,Math.abs(dz)===2.25 ? accent : "#b8ae95","detail","tile");
   }
   part(5.6,3.31,0,1.86,.16,.59,steel);
   part(5.6,3.21,0,1.64,.06,.43,"#ede6c6","light");

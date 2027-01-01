@@ -42,7 +42,7 @@ export function hospitalInteriorPlan(): InteriorPlans {
   for (let i=-18;i<18;i++) for (let j=-24;j<24;j++) {
     if (Math.abs(i+.5)>4 && Math.abs(j+.5)>10) continue;
     const stripe = Math.abs(i+.5) === 2.5;
-    box(i*.5+.25,-.01,j*.5+.25,.496,.02,.496,stripe ? sage : (i+j)%2 ? "#b3ac92" : "#c3bda8");
+    box(i*.5+.25,-.01,j*.5+.25,.496,.02,.496,stripe ? sage : (i+j)%2 ? "#b3ac92" : "#c3bda8","detail",0,"tile");
   }
   box(0,3.48,0,18.2,.16,24.2,"#a69e89");
   for (const side of [-1,1]) {
@@ -78,7 +78,7 @@ export function hospitalInteriorPlan(): InteriorPlans {
       wing.box(-10.75,-.07,0,3.5,.12,10,trim);
       wing.box(-10.8,3.48,0,3.4,.16,10,"#a69e89");
       for (let i=-25;i<-18;i++) for (let j=-10;j<10;j++)
-        wing.box(i*.5+.25,-.01,j*.5+.25,.496,.02,.496,(i+j)%2 ? "#b3ac92" : "#c3bda8");
+        wing.box(i*.5+.25,-.01,j*.5+.25,.496,.02,.496,(i+j)%2 ? "#b3ac92" : "#c3bda8","detail",0,"tile");
     }
     const floor = department(level);
     floor.boxes.push(...wing.finish().boxes);
