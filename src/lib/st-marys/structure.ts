@@ -1,12 +1,24 @@
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, DodecahedronGeometry, Group, InstancedMesh,
-  LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace,
-  UnsignedByteType, type Texture,
+  InstancedBufferAttribute, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  RGBAFormat, SRGBColorSpace, UnsignedByteType, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
-import { chapel, type DrawerPlan, type Plan, type RoomPlan } from "./plan";
+import { chapel, hospitalSurface, type DrawerPlan, type Plan, type RoomPlan, type Surface } from "./plan";
 import { addChapelGlass } from "./chapel-glass";
 import type { Bounds } from "../exploration/movement";
+
+const surfaceResponse: Record<Surface | "generic", [roughness: number, metalness: number]> = {
+  generic: [.9, 0],
+  plaster: [.94, 0],
+  wood: [.78, 0],
+  enamel: [.4, .02],
+  steel: [.52, .32],
+  fabric: [.95, 0],
+  rubber: [.86, 0],
+  glass: [.16, 0],
+  masonry: [.92, 0],
+};
 
 function contactShadowTexture() {
   const size = 64;
@@ -41,17 +53,19 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const group = new Group();
   group.name = plan.name;
   const obstacles: Bounds[] = [];
-  type Piece = { matrix: Matrix4; color: Color };
+  type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const contactShadows: Matrix4[] = [];
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
-    color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0) {
+    color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0, surface?: Surface) {
     const batch = kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
     const matrix = new Matrix4().makeScale(w,h,d);
     if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
-    batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color) });
+    const response = surfaceResponse[surface ?? hospitalSurface(color,kind)];
+    batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color),
+      roughness: response[0], metalness: response[1] });
     if (kind === "solid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
     const bottom = y - h / 2;
     if (plan.ceilingHeight && (kind === "solid" || kind === "metal") &&
@@ -92,9 +106,9 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     cleanup.push(() => { map.dispose(); plate.material.dispose(); plate.geometry.dispose(); });
   }
 
-  for (const [x,y,z,w,h,d,color,kind,tilt] of plan.boxes) {
+  for (const [x,y,z,w,h,d,color,kind,tilt,surface] of plan.boxes) {
     if (kind === "window") box(x,y,z,w,h,d,night ? "#efc487" : color,night ? "light" : "detail");
-    else box(x,y,z,w,h,d,color,kind,tilt);
+    else box(x,y,z,w,h,d,color,kind,tilt,surface);
   }
   for (const args of plan.signs) sign(...args);
 
@@ -106,6 +120,31 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     if (material instanceof MeshStandardMaterial && batch !== foliage) {
       const metal = batch === metals || (batch === rounds && !!plan.ceilingHeight);
       weather([material], metal ? .8 : 1, metal ? .68 : 0);
+    }
+    if (material instanceof MeshStandardMaterial) {
+      shape.setAttribute("instanceRoughness", new InstancedBufferAttribute(
+        new Float32Array(batch.map(piece => piece.roughness)), 1));
+      shape.setAttribute("instanceMetalness", new InstancedBufferAttribute(
+        new Float32Array(batch.map(piece => piece.metalness)), 1));
+      const compile = material.onBeforeCompile.bind(material);
+      material.onBeforeCompile = (shader, renderer) => {
+        compile(shader, renderer);
+        shader.vertexShader = `attribute float instanceRoughness;
+          attribute float instanceMetalness;
+          varying float vInstanceRoughness;
+          varying float vInstanceMetalness;
+        ` + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+          vInstanceRoughness = instanceRoughness;
+          vInstanceMetalness = instanceMetalness;`);
+        shader.fragmentShader = `varying float vInstanceRoughness;
+          varying float vInstanceMetalness;
+        ` + shader.fragmentShader
+          .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+            roughnessFactor = clamp(vInstanceRoughness, 0.04, 1.0);`)
+          .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+            metalnessFactor = clamp(vInstanceMetalness, 0.0, 1.0);`);
+      };
+      material.customProgramCacheKey = () => "hospital-instance-surface-response";
     }
     const mesh = new InstancedMesh(shape, material, batch.length);
     batch.forEach(({ matrix, color }, i) => {

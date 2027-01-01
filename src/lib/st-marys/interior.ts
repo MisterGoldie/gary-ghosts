@@ -10,8 +10,11 @@ const iron = "#535c58", wood = "#774838", frames = "#46332b";
 // Each wall segment carries its own dado, bumper rail and baseboard.
 function wallFor({box}: ReturnType<typeof plan>) {
   return function wall(x: number, z: number, length: number, alongZ = false) {
-    const section = (y: number, height: number, thickness: number, color: string, solid = false) =>
-      box(x,y,z,alongZ ? thickness : length,height,alongZ ? length : thickness,color,solid ? "solid" : "detail");
+    const section = (y: number, height: number, thickness: number, color: string, solid = false) => {
+      const args = [x,y,z,alongZ ? thickness : length,height,alongZ ? length : thickness,color] as const;
+      if (solid) box(...args,"solid",0,"plaster");
+      else box(...args);
+    };
     section(1.7,3.4,.18,plaster,true);
     section(.64,1.28,.19,sage);
     section(1.28,.05,.21,trim);
@@ -147,7 +150,7 @@ function department(level: Level) {
 function furnishFifthFloor({box,sign}: ReturnType<typeof plan>) {
   // Iron bedsteads, folded blankets, pillows and drip stands.
   for (const z of [-3,0,3]) {
-    box(-7.25,.46,z,2.37,.14,1.14,iron,"solid");
+    box(-7.25,.46,z,2.37,.14,1.14,iron,"solid",0,"steel");
     box(-7.25,.62,z,2.32,.21,1.1,enamel);
     box(-6.94,.7,z,1.71,.16,1.13,z===0 ? "#827660" : "#446462");
     box(-7.7,.781,z,.18,.034,1.14,"#b5b299");

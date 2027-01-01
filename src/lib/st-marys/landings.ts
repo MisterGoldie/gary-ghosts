@@ -10,9 +10,9 @@ export function addStairs({box,sign}: Builder, level: Level) {
   for (const end of [-1,1]) {
     const yaw = end === 1 ? Math.PI : 0;
     const far = start+run+landing;
-    for (const x of [-2,2]) box(x,storey/2,end*(start+far)/2,.18,storey,far-start,plaster,"solid");
-    box(0,storey/2,end*far,4,storey,.18,plaster,"solid");
-    box(0,storey/2,end*(start+run/2),.17,storey,run,iron,"solid");
+    for (const x of [-2,2]) box(x,storey/2,end*(start+far)/2,.18,storey,far-start,plaster,"solid",0,"plaster");
+    box(0,storey/2,end*far,4,storey,.18,plaster,"solid",0,"plaster");
+    box(0,storey/2,end*(start+run/2),.17,storey,run,iron,"solid",0,"steel");
     box(0,3.08,end*start,4,.64,.18,iron);
     for (const direction of [1,-1]) {
       const next = level+direction;

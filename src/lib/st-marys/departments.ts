@@ -7,16 +7,16 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
   sign(rooms.ward.toUpperCase(),level===3 ? -12.37 : -8.87,2,0,2.3,.44,Math.PI/2,interiorSignGreen);
   sign(rooms.records.toUpperCase(),8.87,2,0,2.3,.44,-Math.PI/2,interiorSignGreen);
   function desk(x: number,z: number,width: number) {
-    box(x,.45,z,width,.9,.86,wood,"solid");
-    box(x,.935,z,width+.08,.07,.96,white);
+    box(x,.45,z,width,.9,.86,wood,"solid",0,"wood");
+    box(x,.935,z,width+.08,.07,.96,white,"detail",0,"enamel");
     for (const s of [-1,1]) box(x+s*width*.25,.55,z,width*.42,.49,.88,accent);
     box(x,.18,z,width,.06,.88,black);
   }
   function chairs(x: number,z: number,n: number,side: number) {
     for (let i=0;i<n;i++) {
       const at = z+i*.86;
-      box(x,.46,at,.63,.14,.76,accent,"solid");
-      box(x+side*.27,.81,at,.11,.64,.75,accent);
+      box(x,.46,at,.63,.14,.76,accent,"solid",0,"fabric");
+      box(x+side*.27,.81,at,.11,.64,.75,accent,"detail",0,"fabric");
       for (const s of [-1,1]) {
         box(x,.23,at+s*.29,.53,.46,.047,steel,"metal");
         box(x,.702,at+s*.36,.6,.06,.052,steel);
@@ -24,8 +24,8 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     }
   }
   function counter(x: number) {
-    box(x,.49,0,.93,.98,7.3,steel,"solid");
-    box(x,1,0,1.03,.08,7.4,white);
+    box(x,.49,0,.93,.98,7.3,steel,"solid",0,"steel");
+    box(x,1,0,1.03,.08,7.4,white,"detail",0,"enamel");
     for (let i=-3;i<=3;i++) {
       box(x-.47,.5,i,.04,.82,.94,accent);
       box(x-.51,.77,i,.055,.06,.32,steel,"metal");
@@ -42,8 +42,8 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
   }
   if (level===1) {
     // Admissions counter with a service bell, ledgers and a mail sorter.
-    box(-6.24,.52,0,1,1.04,4.6,wood,"solid");
-    box(-6.24,1.07,0,1.18,.09,4.78,white);
+    box(-6.24,.52,0,1,1.04,4.6,wood,"solid",0,"wood");
+    box(-6.24,1.07,0,1.18,.09,4.78,white,"detail",0,"enamel");
     sign("ADMISSIONS",-5.728,.7,0,1.54,.34,Math.PI/2,interiorSignGreen);
     box(-6,1.14,0,.21,.055,.21,black,"round");
     box(-6,1.21,0,.15,.098,.15,"#d5a14f","round");
@@ -58,7 +58,7 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     for (let i=0;i<4;i++) box(7,.44+.016*i,-.45+i*.22,.35,.016,.51,i%2 ? accent : white);
   } else if (level===2) {
     // X-ray gantry and film viewers, opposite the sample benches.
-    box(-6.7,.44,0,1,.88,2.72,steel,"solid");
+    box(-6.7,.44,0,1,.88,2.72,steel,"solid",0,"steel");
     box(-6.7,.97,0,1.22,.18,3.22,white);
     box(-7.7,1.44,0,.3,2.88,.39,steel,"solid");
     box(-6.93,2.69,0,1.28,.23,.31,steel);
@@ -80,9 +80,9 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     const chrome = "#a7b6b3", teal = "#387072", lamp = "#efffee";
     box(-7.2,.11,0,.95,.22,1.6,black);
     box(-7.2,.51,0,.52,.8,.52,chrome,"round");
-    box(-7.2,.96,0,1.12,.13,2.72,steel,"solid");
-    for (const z of [-.91,0,.91]) box(-7.2,1.1,z,1,.16,.88,teal);
-    box(-7.2,1.25,-1,.76,.14,.41,white);
+    box(-7.2,.96,0,1.12,.13,2.72,steel,"solid",0,"steel");
+    for (const z of [-.91,0,.91]) box(-7.2,1.1,z,1,.16,.88,teal,"detail",0,"fabric");
+    box(-7.2,1.25,-1,.76,.14,.41,white,"detail",0,"fabric");
     box(-7.2,3.16,0,.2,.45,.2,steel,"round");
     for (const s of [-1,1]) {
       const z=s*.84;
@@ -137,9 +137,9 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
       box(-9.75,1.034,z,.16,.029,.055,white);
     }
     cart(-8.76,3.67,2.68,.91,.81);
-    box(-8.76,.95,3.67,2.6,.19,.87,white);
+    box(-8.76,.95,3.67,2.6,.19,.87,white,"detail",0,"fabric");
     box(-9.72,1.11,3.67,.47,.14,.71,"#c0ccbc");
-    box(-8.24,1.08,3.67,1.33,.07,.9,teal);
+    box(-8.24,1.08,3.67,1.33,.07,.9,teal,"detail",0,"fabric");
     for (const s of [-1,1]) {
       box(-8.76,1.19,3.67+s*.46,1.65,.05,.05,steel);
       for (const x of [-9.5,-8.02]) box(x,1,3.67+s*.46,.04,.42,.04,chrome,"round");

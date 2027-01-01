@@ -138,6 +138,34 @@ test("soft furniture contact shadows are batched for hospital interiors only", t
   assert.equal(exterior.group.getObjectByName("Hospital furniture contact shadows"), undefined);
 });
 
+test("hospital finish roughness and metalness vary per instance without splitting batches", t => {
+  const building = buildHospital(interiorPlans);
+  t.after(() => building.dispose());
+  const values = new Set();
+  let surfaceMesh;
+  for (const floor of building.floors) for (const mesh of floor.group.children) {
+    if (!mesh.isInstancedMesh || !mesh.material.isMeshStandardMaterial) continue;
+    const roughness = mesh.geometry.getAttribute("instanceRoughness");
+    const metalness = mesh.geometry.getAttribute("instanceMetalness");
+    assert.ok(roughness && metalness);
+    for (const value of roughness.array) values.add(value);
+    surfaceMesh ??= mesh;
+  }
+  for (const roughness of [.94,.78,.4,.52]) {
+    assert.ok([...values].some(value => Math.abs(value-roughness)<.001), `missing roughness ${roughness}`);
+  }
+  assert.ok(surfaceMesh);
+  const shader = {
+    uniforms: {},
+    vertexShader: "#include <begin_vertex>\n#include <project_vertex>",
+    fragmentShader: "#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>",
+  };
+  surfaceMesh.material.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /vInstanceRoughness = instanceRoughness/);
+  assert.match(shader.fragmentShader, /roughnessFactor = clamp\(vInstanceRoughness/);
+  assert.match(shader.fragmentShader, /metalnessFactor = clamp\(vInstanceMetalness/);
+});
+
 test("Tyler Street cars pass in opposing lanes and recycle beyond the building", () => {
   for (const night of [false,true]) {
     const traffic = createStreetTraffic(night);
