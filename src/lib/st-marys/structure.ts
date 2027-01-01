@@ -4,6 +4,7 @@ import {
   RGBAFormat, SRGBColorSpace, UnsignedByteType, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
+import { buildingLayer, hospitalShadowShader } from "../exploration/ceiling-shadows";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { chapel, hospitalSurface, type DrawerPlan, type Plan, type RoomPlan, type Surface } from "./plan";
 import { addChapelGlass } from "./chapel-glass";
@@ -244,6 +245,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
             ${indoor ? "reflectedLight.indirectDiffuse *= 1.0 - 0.55 * weatherTile;" : ""}`)
           .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
             metalnessFactor = clamp(vInstanceMetalness, 0.0, 1.0);`);
+        if (indoor) shader.fragmentShader = hospitalShadowShader(shader.fragmentShader, true);
       };
       material.customProgramCacheKey = () => indoor ? "hospital-interior-tile-lighting"
         : batch === foliage ? "hospital-foliage" : "hospital-exterior-relief";
@@ -259,6 +261,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       }
     });
     mesh.castShadow = mesh.receiveShadow = batch !== lights;
+    if (plan.ceilingHeight && mesh.castShadow) mesh.layers.enable(buildingLayer);
     group.add(mesh);
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
   }

@@ -7,6 +7,7 @@ export function useWalking<P extends WalkPose, O>(
   walker: RefObject<P>, obstacles: O[] | undefined,
   advance: (pose: P, obstacles: O[], keys: Set<WalkKey>, dt: number, avatar: boolean) => void,
   onStep: () => void, player: RefObject<unknown>,
+  maxStep = .07,
 ) {
   return useMemo(() => {
     const keys: WalkInput = new Set<WalkKey>();
@@ -38,11 +39,11 @@ export function useWalking<P extends WalkPose, O>(
       stop() { keys.clear(); },
       reset() { keys.clear(); stride = .64; jump.reset(); },
       update(delta: number, allowController = true, seated = false) {
-        const dt = Math.min(delta, .07);
+        const dt = Math.min(delta, maxStep);
         const input = allowController ? readController() : undefined;
         controllerLook(walker.current, input?.view, dt);
         return move(dt, seated ? undefined : input?.move) || !!input?.view;
       },
     };
-  }, [walker, obstacles, advance, onStep, player]);
+  }, [walker, obstacles, advance, onStep, player, maxStep]);
 }

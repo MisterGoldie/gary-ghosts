@@ -1,4 +1,5 @@
 import { Material, Mesh, MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, type Object3D } from "three";
+import { hospitalShadowShader } from "../exploration/ceiling-shadows";
 
 // A broad camera-side bounce for tour avatars. Keep the scene lighting and
 // specular response, lifting only dark areas of lit character materials.
@@ -16,6 +17,7 @@ export function addTraitFill(group: Object3D) {
       const cache = material.customProgramCacheKey();
       material.onBeforeCompile = (shader,renderer) => {
         compile(shader,renderer);
+        shader.fragmentShader = hospitalShadowShader(shader.fragmentShader, false);
         shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
           float traitShade = 1.0 - smoothstep(0.08, 0.55,
             dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)));

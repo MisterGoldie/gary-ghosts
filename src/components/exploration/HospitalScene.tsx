@@ -24,7 +24,7 @@ import { FifthFloor } from "./FifthFloor";
 import { RendererLifecycle } from "./RendererLifecycle";
 import { useWalking } from "./useWalking";
 import { usePlayer } from "./usePlayer";
-import { trackCeilingShadows } from "@/lib/exploration/ceiling-shadows";
+import { buildingLayer, trackCeilingShadows } from "@/lib/exploration/ceiling-shadows";
 
 export type HospitalControls = MovementControls<HospitalRoom> & {
   ride: (floor: Level) => void;
@@ -124,7 +124,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans, openedRooms,
   level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps & {openedRooms: Set<number>}) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const shadowLight = useRef<DirectionalLight | null>(null);
   const fixtures = useRef<Group>(null);
   const shadows = useRef<ReturnType<typeof trackCeilingShadows> | null>(null);
@@ -138,15 +138,16 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const nearby = useRef("");
   const selectDoor = useRef<((pressed?: boolean) => void) | null>(null);
   const label = useRef("");
-  const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep, player);
+  const walking = useWalking(pose, model?.obstacles, advanceHospital, onStep, player, maxWalkStep);
   const reduced = useRef(false);
 
   useLayoutEffect(() => {
     if (!fixtures.current || !thirdPerson || !model) return;
-    const tracker = trackCeilingShadows(fixtures.current);
+    const tracker = trackCeilingShadows(fixtures.current, isTouchDevice());
+    scene.add(tracker.projector);
     shadows.current = tracker;
     return () => { tracker.dispose(); shadows.current = null; };
-  }, [model, thirdPerson]);
+  }, [model, thirdPerson, scene]);
 
   // Widen the view even where corridor walls limit the follow distance.
   useLayoutEffect(() => {
@@ -165,8 +166,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (!light) return;
     light.target.position.set(0, elevation(level), 0);
     light.target.updateMatrixWorld();
+    light.shadow.camera.layers.set(buildingLayer);
+    light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = true;
-  }, [level]);
+  }, [level, model]);
 
   useLayoutEffect(() => {
     const building = buildHospital(plans.floor,openedRooms);
@@ -341,7 +344,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       onRiding(false);
     }
     const p = pose.current;
-    if (!model.entry && !model.activeNote && !model.handling) walking.update(dt);
+    // Collision checking already subdivides travel into steps of at most 8 cm.
+    // Retain elapsed movement on slow frames without fast-forwarding cutscenes.
+    const walkDt = Math.min(delta, maxWalkStep);
+    if (!model.entry && !model.activeNote && !model.handling) walking.update(walkDt);
     const current = levelAt(p.floor ?? 0);
     model.show(current,p.floor);
     if (current!==level) onLevel(current);
@@ -359,8 +365,8 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} :
         pickup ? {...p,yaw:p.yaw+pickup.side*.52*pickup.weight} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
-      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach ?? pickup,jump,model.obstacles[current-1]);
-      shadows.current?.update(player.current.group);
+      const landed = player.current.update(p,now/1000,walkDt,reduced.current,opacity,undefined,model.entry?.reach ?? pickup,jump,model.obstacles[current-1]);
+      shadows.current?.update(player.current.group,walkDt);
       if (landed) onStep();
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);
@@ -491,6 +497,8 @@ function Downlight({position, angle = 1.08, beamRef, ...light}: {
 }
 
 const camera = { fov: 48, near: .05, far: 320 };
+const maxWalkStep = .15;
+const isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 export default function HospitalScene(props: Props & {
   wallet: string;
   onDenied: (status: number) => void;
@@ -515,7 +523,7 @@ export default function HospitalScene(props: Props & {
 
   if (!plans) return null;
   const street = props.view === "street";
-  return <Canvas shadows dpr={[1,1.5]} camera={camera} aria-hidden="true"
+  return <Canvas shadows dpr={!street && isTouchDevice() ? 1 : [1,1.5]} camera={camera} aria-hidden="true"
     frameloop={!props.visible ? "never" : street ? "demand" : "always"}>
     <RendererLifecycle onUnavailable={props.onUnavailable} />
     {street ? <Street {...props} plans={plans} /> : <Interior {...props} plans={plans} openedRooms={openedRooms} />}
