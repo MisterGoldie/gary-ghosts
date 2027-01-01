@@ -1634,6 +1634,30 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
   }
 });
 
+test("Light Ups shoes have inset sole lights in both 3D boots", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(484);
+  const footwear = avatar.layers.find(layer => layer.url?.startsWith("data:image/svg+xml;charset=utf-8,"));
+  assert.ok(footwear);
+  const boots = [];
+  avatar.group.traverse(part => {
+    if (part.isMesh && part.material === footwear.material) boots.push(part);
+  });
+  assert.equal(boots.length, 2);
+  const core = new THREE.Color("#fff5dc");
+  for (const boot of boots) {
+    const colors = boot.geometry.getAttribute("color");
+    let lightVertices = 0;
+    for (let i=0;i<colors.count;i++) {
+      if (Math.abs(colors.getX(i)-core.r)<1e-5 &&
+          Math.abs(colors.getY(i)-core.g)<1e-5 &&
+          Math.abs(colors.getZ(i)-core.b)<1e-5) lightVertices++;
+    }
+    assert.ok(lightVertices > 0);
+  }
+  avatar.dispose();
+});
+
 test("the backpack front uses solid tanks, aerials, hoses and jets without mirrored rear art", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(292);

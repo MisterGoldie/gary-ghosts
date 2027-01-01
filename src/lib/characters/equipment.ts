@@ -322,11 +322,22 @@ function buildBoot(side: number, name: string, color: string, material: MeshPhon
     add(new TubeGeometry(new CatmullRomCurve3(points.map(p=>new Vector3(...p))),12,radius,6),tint);
   }
   if (lights) {
-    for (const [y,z] of [[-0.216,0.081],[-0.256,0.119]]) {
-      const strap: Point[] = [[-0.054,y-0.009,z-0.033],[0,y,z],[0.054,y-0.009,z-0.033]];
-      cord(ink,0.016,strap);
-      cord(leather?.lace ?? "#c7c3b4",0.013,strap.map(([x,h,d])=>[x,h+0.004,d+0.005]));
+    for (const [y,z] of [[-0.178,0.048],[-0.216,0.081],[-0.256,0.119]]) {
+      const strap: Point[] = [[-0.062,y-0.009,z-0.033],[0,y,z],[0.062,y-0.009,z-0.033]];
+      cord(ink,0.017,strap);
+      cord(leather?.lace ?? "#c7c3b4",0.014,strap.map(([x,h,d])=>[x,h+0.004,d+0.005]));
       box("#534f48",[side*0.05,y-0.008,z-0.021],[0.018,0.036,0.014]);
+    }
+    const glow = side < 0 ? "#65e7d2" : "#f28abb";
+    for (const z of [-0.045,0.005,0.055,0.105,0.155,0.205]) {
+      const y = -0.35+arch(z)+0.015*MathUtils.smoothstep(z,0.18,0.245);
+      for (const edge of [-1,1]) {
+        const x = edge*0.083;
+        add(new SphereGeometry(1,8,6).scale(0.0045,0.0038,0.0045)
+          .translate(x+edge*0.001,y,z),glow);
+        add(new SphereGeometry(1,8,6).scale(0.002,0.002,0.002)
+          .translate(x+edge*0.0045,y+0.0005,z), "#fff5dc");
+      }
     }
   } else {
     const lace = leather?.lace ?? (hallows ? "#fff1cf" : outside ? "#ffd0c3" : dark ? "#49404a" : ink);
