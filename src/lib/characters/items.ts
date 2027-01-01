@@ -1,6 +1,6 @@
 import {
   CatmullRomCurve3, CircleGeometry, DoubleSide, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshLambertMaterial, MeshPhongMaterial,
-  PlaneGeometry, SphereGeometry, TubeGeometry, Vector2, Vector3, type Object3D,
+  MeshDepthMaterial, PlaneGeometry, SphereGeometry, TubeGeometry, Vector2, Vector3, type Object3D,
 } from "three";
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -29,24 +29,27 @@ const shoulderMotion = `
   }
 `;
 
-// Project the drape onto the sheet in angle/height coordinates. The shadow
-// follows the swinging chain without an extra surface hovering over the folds.
-function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch: number, gold: MeshPhongMaterial) {
+// Track the chain around the entire torso. Include radial distance so a
+// raised arm can't pick up a stripe far away from the actual links.
+function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch: number,
+  gold: MeshPhongMaterial, depth: MeshDepthMaterial) {
   const cloth = sheet.material as MeshPhongMaterial;
   const compile = cloth.onBeforeCompile;
   const key = cloth.customProgramCacheKey();
   const drape = Array.from({ length: 17 }, (_, i) => {
     const p = path.getPointAt(i / 32);
-    return new Vector2(Math.atan2(Math.abs(p.x), p.z) * 0.2, p.y / stretch);
+    return new Vector3(Math.atan2(Math.abs(p.x), p.z) * 0.2, p.y / stretch, Math.hypot(p.x, p.z));
   });
+  const worldToSheet = new Matrix4();
   const inverse = new Matrix4();
   const uniforms = {
     chainInverse: { value: inverse },
     leftShoulder: { value: new Vector2() },
     rightShoulder: { value: new Vector2() },
   };
-  gold.customProgramCacheKey = () => "cuban-link-" + stretch;
-  gold.onBeforeCompile = shader => {
+  // The visible links and the shadow map must bend around the same shoulders.
+  gold.customProgramCacheKey = depth.customProgramCacheKey = () => "cuban-link-" + stretch;
+  const bendLinks: MeshPhongMaterial["onBeforeCompile"] = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shoulderMotion + shader.vertexShader.replace("#include <begin_vertex>", `
       #include <begin_vertex>
@@ -56,6 +59,10 @@ function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch:
       held.y *= ${stretch.toFixed(4)};
       transformed = mix(position, held, shoulderWeight(rest.z));
     `);
+  };
+  depth.onBeforeCompile = bendLinks;
+  gold.onBeforeCompile = (shader, renderer) => {
+    bendLinks(shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
       float edge = abs(dot(normal, normalize(vViewPosition)));
       outgoingLight *= mix(0.035, 1.0, smoothstep(0.24, 0.52, edge));
@@ -67,20 +74,34 @@ function chainMotion(sheet: Mesh, pivot: Group, path: CatmullRomCurve3, stretch:
   cloth.onBeforeCompile = (shader, renderer) => {
     compile.call(cloth, shader, renderer);
     shader.uniforms.chainDrape = { value: drape };
+    // Sleeves have separate arm pivots. Use their posed vertices without
+    // changing the local coordinates used by the face and pencil marks.
+    shader.uniforms.worldToSheet = {
+      get value() { return worldToSheet.copy(sheet.matrixWorld).invert(); },
+    };
+    shader.vertexShader = "uniform mat4 worldToSheet; varying vec3 chainPoint;\n" +
+      shader.vertexShader.replace("#include <project_vertex>", `
+        chainPoint = (worldToSheet * (modelMatrix * vec4(transformed, 1.0))).xyz;
+        #include <project_vertex>
+      `);
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = `
-      uniform vec2 chainDrape[17];
+      varying vec3 chainPoint;
+      uniform vec3 chainDrape[17];
       ${shoulderMotion}
     ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
-      if (clothPosition.y > 0.46 && clothPosition.y < 0.91) {
-        vec3 local = (chainInverse * vec4(clothPosition, 1.0)).xyz;
-        local = mix(local, followSleeve(clothPosition, -1.0), shoulderWeight(clothPosition.z));
-        vec2 drapeUV = vec2(atan(abs(local.x), local.z) * 0.2, local.y + 0.007);
+      if (chainPoint.y > 0.46 && chainPoint.y < 0.91) {
+        vec3 local = (chainInverse * vec4(chainPoint, 1.0)).xyz;
+        float shoulder = shoulderWeight(chainPoint.z);
+        local = mix(local, followSleeve(chainPoint, -1.0), shoulder);
+        vec3 drapeUV = vec3(atan(abs(local.x), local.z) * 0.2,
+          local.y + mix(0.007, 0.014, shoulder), length(local.xz));
         float d2 = 1.0;
         for (int i = 0; i < 16; i++) {
-          vec2 edge = chainDrape[i+1] - chainDrape[i];
-          vec2 delta = drapeUV - chainDrape[i];
-          delta -= edge * clamp(dot(delta, edge) / dot(edge, edge), 0.0, 1.0);
+          vec3 edge = chainDrape[i+1] - chainDrape[i];
+          vec3 delta = drapeUV - chainDrape[i];
+          delta -= edge * clamp(dot(delta.xy, edge.xy) / dot(edge.xy, edge.xy), 0.0, 1.0);
+          delta.z *= mix(0.32, 0.67, shoulder);
           d2 = min(d2, dot(delta, delta));
         }
         outgoingLight *= 0.42 + 0.58 * smoothstep(0.018, 0.033, sqrt(d2));
@@ -158,7 +179,9 @@ function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
   chain.name = "Gold Chain";
   // Leave clearance for the moving folds under the lower links.
   chain.scale.set(1, 1 / stretch, 1);
-  return { chain, update: chainMotion(sheet, pivot, path, stretch, material) };
+  const depth = new MeshDepthMaterial();
+  chain.customDepthMaterial = depth;
+  return { chain, update: chainMotion(sheet, pivot, path, stretch, material, depth) };
 }
 
 // Sampled separately because boxing uses different inks for the same color names.

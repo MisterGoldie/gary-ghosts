@@ -2198,6 +2198,12 @@ test("Gold Chain contact shadow follows the pivot on the cloth and is absent wit
       const chain = avatar.group.getObjectByName("Gold Chain");
       const gold = { ...THREE.ShaderLib.phong, uniforms: {} };
       chain.material.onBeforeCompile(gold);
+      const depth = { ...THREE.ShaderLib.depth, uniforms: {} };
+      chain.customDepthMaterial.onBeforeCompile(depth);
+      assert.match(depth.vertexShader, /transformed = mix\(position, held, shoulderWeight/);
+      for (const name of ["leftShoulder", "rightShoulder", "chainInverse"]) {
+        assert.equal(depth.uniforms[name], gold.uniforms[name]);
+      }
       assert.equal(gold.uniforms.leftShoulder, shader.uniforms.leftShoulder);
       assert.equal(gold.uniforms.rightShoulder, shader.uniforms.rightShoulder);
       // Across the sleeve cap, the outside rim should lie lower than
@@ -2217,6 +2223,25 @@ test("Gold Chain contact shadow follows the pivot on the cloth and is absent wit
       const pivot = avatar.group.getObjectByName("Gold Chain Motion");
       const pose = atRoom("living");
       avatar.update(pose, 0, 0.016, false, 1);
+      avatar.group.updateMatrixWorld(true);
+      assert.match(shader.vertexShader, /worldToSheet \* \(modelMatrix \* vec4\(transformed/);
+      assert.match(shader.fragmentShader, /chainPoint.y > 0.46/);
+      const drape = shader.uniforms.chainDrape.value;
+      const back = drape.at(-1);
+      assert.ok(Math.abs(back.x - Math.PI * 0.2) < 0.001 && back.y > 0.70);
+      const shoulders = new Set();
+      avatar.group.traverse(part => {
+        if (part.material !== avatar.sheet.material || part === avatar.sheet.mesh) return;
+        const vertices = part.geometry.attributes.position;
+        const toSheet = shader.uniforms.worldToSheet.value.clone().multiply(part.matrixWorld);
+        for (let i = 0; i < vertices.count; i++) {
+          const p = new THREE.Vector3().fromBufferAttribute(vertices, i).applyMatrix4(toSheet);
+          // Both upper sleeves reach the shadow just below the top links.
+          if (Math.abs(p.z) < 0.012 && Math.abs(p.y - 0.785) < 0.015 &&
+              Math.abs(Math.abs(p.x) - 0.222) < 0.02) shoulders.add(Math.sign(p.x));
+        }
+      });
+      assert.deepEqual(shoulders, new Set([-1, 1]));
       pose.x += 0.05;
       avatar.update(pose, 0.016, 0.016, false, 1);
       assert.ok(gold.uniforms.leftShoulder.value.x * gold.uniforms.rightShoulder.value.x < 0);

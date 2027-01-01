@@ -496,6 +496,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
       paint?.dispose();
       group.traverse(child => { if (child instanceof Mesh) child.geometry.dispose(); });
       accessories.forEach(part => part.dispose());
+      items.chain?.customDepthMaterial?.dispose();
       sheet.material.dispose();
       material.dispose();
       shadowTexture.dispose();
