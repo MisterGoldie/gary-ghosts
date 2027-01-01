@@ -59,6 +59,13 @@ test("wardrobe avatars cast dynamic shadows without turning their contact plane 
   assert.ok(casters > 0);
   assert.equal(contact.visible, true);
   assert.equal(contact.castShadow, false);
+  const pose = { x: 0, z: 0, floor: 0, yaw: 0, pitch: 0 };
+  avatar.update(pose, 0, 0.016, false, 1, undefined, undefined, 0);
+  const groundedOpacity = contact.material.opacity;
+  avatar.update({ ...pose, onSteps: true }, 0.008, 0.016, false, 1, undefined, undefined, 0);
+  assert.equal(contact.visible, true);
+  avatar.update(pose, 0.016, 0.016, false, 1, undefined, undefined, 1);
+  assert.ok(contact.material.opacity < groundedOpacity);
 });
 
 test("a prepared next ghost and a quick switch back require no builds or requests", async t => {

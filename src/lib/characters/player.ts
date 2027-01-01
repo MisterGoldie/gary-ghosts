@@ -283,12 +283,13 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   const shadowTexture = contactShadowTexture();
   const shade = new Mesh(new PlaneGeometry(1, 1).rotateX(-pi / 2), new MeshBasicMaterial({
     color: "#160d22", map: shadowTexture, transparent: true, opacity: 0.38,
-    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false,
+    depthTest: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false,
   }));
   shade.name = "Player contact shadow";
-  shade.scale.set(0.554, 1, 0.424);
-  shade.material.opacity = 0.3;
-  shade.position.y = 0.014;
+  shade.renderOrder = 1;
+  shade.scale.set(1.15, 1, 0.88);
+  shade.material.opacity = 0.62;
+  shade.position.y = 0.03;
   shade.visible = floorShadow;
   group.add(shade);
   if (castShadow) group.traverse(object => {
@@ -379,8 +380,8 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
         }
         part.opacity = opacity;
       }
-      shade.visible = floorShadow && !onSteps;
-      shade.material.opacity = 0.3 * opacity;
+      shade.visible = floorShadow;
+      shade.material.opacity = 0.62 * opacity * (1 - 0.45 * MathUtils.clamp(jump, 0, 1));
       body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) * (1-walking)
         + passing * passing * (.017 * walking - .033 * running) + .016 * running);
       if (!gallery) {
