@@ -118,6 +118,38 @@ test("hospital interior lighting shifts from cool daylight fill to warm night pr
   assert.notEqual(day.warmWing.color, night.warmWing.color);
 });
 
+test("hallway flicker darkens only one pair of tubes, recovers and respects reduced motion", t => {
+  const {createHallwayPower}=require("../src/lib/st-marys/hallway-power.ts");
+  const floor=createHospitalInterior();
+  t.after(()=>floor.dispose());
+  const lamps=floor.group.children.find(m=>m.isInstancedMesh && m.material.isMeshBasicMaterial);
+  const initial=lamps.instanceColor.array.slice();
+  for (const outage of [false,true]) {
+    const circuit=createHallwayPower(()=>outage ? 0 : .5);
+    let dark=0, dipped=false;
+    for(let frame=0;frame<16*60;frame++) {
+      circuit.update(1/60,false);
+      const affected=circuit.power.filter(v=>v<.999);
+      assert.ok(affected.length<=1);
+      if (affected[0]<.5) dipped=true;
+      if (affected[0]<.01) {
+        assert.ok(dipped);
+        if (++dark===1) {
+          floor.setHallwayPower(circuit.power);
+          assert.equal(lamps.instanceColor.array.filter((v,i)=>v!==initial[i]).length,6);
+        }
+      }
+    }
+    assert.ok(dipped);
+    assert.equal(dark>180,outage);
+    assert.ok(circuit.power.every(v=>v===1));
+    floor.setHallwayPower(circuit.power);
+    assert.deepEqual(lamps.instanceColor.array,initial);
+    for(let i=0;i<600;i++) circuit.update(.05,true);
+    assert.ok(circuit.power.every(v=>v===1));
+  }
+});
+
 test("hospital signs get repeatable edge weathering before crisp legible lettering", t => {
   const originalDocument = global.document;
   const contexts = [];

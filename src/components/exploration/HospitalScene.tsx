@@ -5,6 +5,8 @@ import { WindowLightEffects } from "./WindowLightEffects";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { AdditiveBlending, Box3, DirectionalLight, InstancedMesh, Matrix4, Object3D, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { corridorFixtures, wingFixture } from "@/lib/st-marys/layout";
+import { createHallwayPower } from "@/lib/st-marys/hallway-power";
+import { Color, type SpotLight } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
@@ -163,7 +165,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       if (!disposed) building.floors[0].addPoster(art,tornPaperMask());
     });
     setModel(building);
-    reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => { reduced.current = motionPreference.matches; };
+    syncMotion();
+    motionPreference.addEventListener("change",syncMotion);
     const texture = new TextureLoader().load("/ghost-items/hooded-ghost.webp?v=2", art => {
       if (disposed) return;
       spirit.current = createHospitalGhost(art);
@@ -171,6 +176,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     });
     return () => {
       disposed = true;
+      motionPreference.removeEventListener("change",syncMotion);
       spirit.current?.group.removeFromParent();
       spirit.current?.dispose();
       spirit.current = null;
@@ -374,10 +380,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <group position-y={elevation(level)}>
     <WindowLightEffects interior="hospital" active={visible && !!model} reduced={reduced} night={night}/>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
-    <CeilingGlow night={night} />
-    {corridorFixtures.map(({z,y,dim}) => <Downlight key={z} position={[0,y,z]}
-      intensity={dim ? lighting.corridor.dim : lighting.corridor.center}
-      color={lighting.corridor.color} distance={6} angle={.94} />)}
+    <CeilingGlow night={night} model={model} level={level} active={visible} reduced={reduced} />
     {wingFixture.offsets.map(z => <group key={z}>
       <Downlight position={[-wingFixture.x,wingFixture.y,z]} {...lighting.coolWing} distance={6} angle={.77} />
       <Downlight position={[wingFixture.x,wingFixture.y,z]} {...lighting.warmWing} distance={6} angle={.77} />
@@ -404,8 +407,36 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   </>;
 }
 
-function CeilingGlow({night}: {night: boolean}) {
+function CeilingGlow({night,model,level,active,reduced}: {
+  night:boolean; model:Building|null; level:Level; active:boolean; reduced:MutableRefObject<boolean>;
+}) {
   const glow = useRef<InstancedMesh>(null);
+  const beams=useRef<(SpotLight|null)[]>([]);
+  const circuits=useMemo(()=>model?.floors.map(()=>createHallwayPower()),[model]);
+  const {corridor}=hospitalInteriorLighting(night);
+  const tint=useMemo(()=>new Color(),[]);
+  const previous=useRef<number[]>([]);
+  useLayoutEffect(()=>{ previous.current=[]; },[level,model]);
+  useFrame((_,dt)=>{
+    const circuit=circuits?.[level-1], mesh=glow.current;
+    if (!active || !model || !circuit || !mesh) return;
+    circuit.update(dt,reduced.current);
+    let changed=false, slot=0;
+    corridorFixtures.forEach(({dim},i)=>{
+      const value=circuit.power[i], beam=beams.current[i];
+      if (beam) beam.intensity=value*(dim ? corridor.dim : corridor.center);
+      if (previous.current[i]!==value) {
+        previous.current[i]=value;
+        changed=true;
+        if (!dim) mesh.setColorAt(slot,tint.setScalar(value));
+      }
+      if (!dim) slot++;
+    });
+    if (changed) {
+      mesh.instanceColor!.needsUpdate=true;
+      model.floors[level-1].setHallwayPower(circuit.power);
+    }
+  });
   const map = useMemo(() => softRadialTexture(true), []);
   useEffect(() => () => map.dispose(), [map]);
   useLayoutEffect(() => {
@@ -423,21 +454,28 @@ function CeilingGlow({night}: {night: boolean}) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, []);
-  return <instancedMesh ref={glow} args={[undefined,undefined,corridorFixtures.length+2*wingFixture.offsets.length]}>
+  return <>
+    {corridorFixtures.map(({z,y,dim},i) => <Downlight key={z} position={[0,y,z]}
+      beamRef={beam=>{beams.current[i]=beam;}}
+      intensity={dim ? corridor.dim : corridor.center}
+      color={corridor.color} distance={6} angle={.94} />)}
+    <instancedMesh ref={glow} args={[undefined,undefined,corridorFixtures.length+2*wingFixture.offsets.length]}>
     <planeGeometry />
     <meshBasicMaterial map={map} color="#fff3ce" transparent opacity={night ? .55 : .34}
       blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-  </instancedMesh>;
+    </instancedMesh>
+  </>;
 }
 
-function Downlight({position, angle = 1.08, ...light}: {
+function Downlight({position, angle = 1.08, beamRef, ...light}: {
+  beamRef?: (beam: SpotLight|null)=>void;
   position: [number, number, number]; color: string; intensity: number; distance: number; angle?: number;
 }) {
   // Parent the target to the fixture so the beam stays vertical on every floor.
   const target = useMemo(() => new Object3D(), []);
   return <group position={position}>
     <primitive object={target} position-y={-1} />
-    <spotLight {...light} target={target} position-y={-.045} angle={angle} penumbra={.8} />
+    <spotLight ref={beamRef} {...light} target={target} position-y={-.045} angle={angle} penumbra={.8} />
   </group>;
 }
 

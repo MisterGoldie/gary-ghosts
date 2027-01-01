@@ -7,6 +7,7 @@ import { weatherSurfaces } from "../exploration/weather";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { chapel, hospitalSurface, type DrawerPlan, type Plan, type RoomPlan, type Surface } from "./plan";
 import { addChapelGlass } from "./chapel-glass";
+import { corridorFixtures } from "./layout";
 import type { Bounds } from "../exploration/movement";
 
 const surfaceResponse: Record<Surface | "generic", [roughness: number, metalness: number]> = {
@@ -128,6 +129,14 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number; relief: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const rounded: Piece[] = [];
+  const tubes: {mesh: InstancedMesh; slot: number; fixture: number; tint: Color}[] = [];
+  const unlit = new Color("#393c36"), tubeColor = new Color();
+  function setHallwayPower(power: number[]) {
+    for (const {mesh,slot,fixture,tint} of tubes) {
+      mesh.setColorAt(slot,tubeColor.lerpColors(unlit,tint,power[fixture]**2));
+      mesh.instanceColor!.needsUpdate=true;
+    }
+  }
   const contactShadows: Matrix4[] = [];
   const cleanup: (() => void)[] = [];
 
@@ -243,6 +252,11 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     batch.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, color);
+      if (batch===lights && plan.ceilingHeight) {
+        const m=matrix.elements;
+        const fixture=corridorFixtures.findIndex(f=>f.y===m[13] && f.z===m[14] && Math.abs(m[12])===.16);
+        if (fixture>=0) tubes.push({mesh,slot:i,fixture,tint:color});
+      }
     });
     mesh.castShadow = mesh.receiveShadow = batch !== lights;
     group.add(mesh);
@@ -316,7 +330,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       alphaMap?.dispose();
     });
   }
-  return { group, doors, rooms, obstacles, addPoster, dispose() { cleanup.forEach(release => release()); group.clear(); } };
+  return { group, doors, rooms, obstacles, addPoster, setHallwayPower, dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;
