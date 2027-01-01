@@ -1603,6 +1603,24 @@ test("mouth art uses the matching layer and preserves complete faces and blank m
   }
 });
 
+test("ghost 255's swords sit against the back without round pieces between them", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(255);
+  const layer = avatar.layers.find(item => item.url === "/ghost-backs/swords.webp");
+  assert.ok(layer);
+  const meshes = [];
+  avatar.group.traverse(part => {
+    if (part.isMesh && part.material === layer.material) meshes.push(part);
+  });
+  assert.equal(meshes.length, 1);
+  const probe = new THREE.Mesh(meshes[0].geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = y => new THREE.Raycaster(new THREE.Vector3(0,y,-0.5),new THREE.Vector3(0,0,1)).intersectObject(probe);
+  assert.equal(ray(0.638).length, 0);
+  assert.ok(ray(0.69).length > 0);
+  probe.material.dispose();
+  avatar.dispose();
+});
+
 test("V2 back items and paired shoes use the matching artwork on moving meshes", async () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");

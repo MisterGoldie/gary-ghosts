@@ -689,12 +689,12 @@ function backItem(name: string, material: MeshPhongMaterial) {
       feather(2,4,"#ffe693",194,650,93,113,904,84);
       feather(2,5,"#f5d77d",109,710,24,40,900,63);
     }
-  } else {
+  } else if (name!=="Swords") {
     ball(ink,[0,0.68,-0.196],[0.052,0.05,0.047]);
   }
   if (name==="Swords") {
     for (const s of [-1,1]) {
-      const z = s===1 ? -0.278 : -0.237;
+      const z = s===1 ? -0.274 : -0.252;
       const point = (x:number,y:number) => pos(967+s*x,y,z);
       rod("#302b2d",point(-364,1442),point(234,640),0.032,art);
       rod("#b2a38b",point(-354,1433),point(-330,1402),0.036,art);
@@ -702,8 +702,6 @@ function backItem(name: string, material: MeshPhongMaterial) {
       rod(steel,point(185,596),point(286,675),0.022,art);
       for(let i=0;i<6;i++) ball(brass,point(258+20*i,606-30*i),[0.006,0.007,0.019],art);
     }
-    ball("#824c31",[0,0.638,-0.259],[0.053,0.057,0.038]);
-    ball(brass,[0,0.638,-0.298],[0.021,0.021,0.007]);
   }
   return mesh(material);
 }
