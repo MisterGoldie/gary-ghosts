@@ -25,18 +25,22 @@ export const storey = 3.6;
 export const stairs = { start: 12, run: 3.1, landing: 2.2, steps: 10 };
 export const elevatorZ = 8;
 export const elevation = (level: Level) => (level-1)*storey;
+// Floor-local coordinates shared by the fluorescent housings and their beams.
+export const corridorFixtures = [-10,-6,-2,2,6,10].map(z => ({ z, y: 3.2, dim: z === -6 }));
+export const wingFixture = { x: 5.45, y: 3.25 };
+
 export function hospitalInteriorLighting(night: boolean) {
   return {
     hemisphere: {
       sky: night ? "#bfd6dc" : "#fff5df",
       ground: "#666b64",
-      intensity: night ? .45 : 1.1,
+      intensity: night ? .6 : 1.1,
     },
     key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .5 : .9 },
     corridor: {
-      color: night ? "#ffd4a0" : "#dcefe5",
-      center: night ? 7.2 : 5.5,
-      end: night ? 3.6 : 2.7,
+      color: night ? "#ffe4bb" : "#dcefe5",
+      center: night ? 10 : 5.5,
+      dim: night ? 6.5 : 3.5,
     },
     coolWing: { color: night ? "#9fb9dc" : "#bcdfff", intensity: night ? 4.4 : 7.5 },
     warmWing: { color: night ? "#ffc779" : "#ffe3bd", intensity: night ? 5.2 : 4.5 },

@@ -1,5 +1,5 @@
 import { chapel, chapelEnd, chapelWidth, interiorSignGreen, plan, type InteriorPlans } from "./plan";
-import { directory, levels, type Level } from "./layout";
+import { corridorFixtures, directory, levels, wingFixture, type Level } from "./layout";
 import { addStairs, addElevator } from "./landings";
 import { furnishDepartment } from "./departments";
 import { addAbandonment } from "./abandonment";
@@ -57,13 +57,13 @@ export function hospitalInteriorPlan(): InteriorPlans {
     box(side*2,2.97,0,.19,.86,2.6,plaster);
     box(side*2,2.53,0,.29,.16,2.72,trim);
     for (const z of [-3,0,3]) {
-      box(side*5.45,3.33,z,2.54,.14,.52,iron);
-      box(side*5.45,3.25,z,2.38,.03,.4,z ? "#e1edd5" : "#72796b","light");
+      box(side*wingFixture.x,wingFixture.y+.08,z,2.54,.14,.52,iron);
+      box(side*wingFixture.x,wingFixture.y,z,2.38,.03,.4,"#e1edd5","light");
     }
   }
-  for (let z=-10;z<=10;z+=4) {
-    box(0,3.31,z,.64,.18,2.09,iron);
-    for (const x of [-.16,.16]) box(x,3.2,z,.18,.05,1.92,z===-6 ? "#556258" : "#effde0","light");
+  for (const {z,y,dim} of corridorFixtures) {
+    box(0,y+.11,z,.64,.18,2.09,iron);
+    for (const x of [-.16,.16]) box(x,y,z,.18,.05,1.92,dim ? "#bdc7ac" : "#fffdeb","light");
   }
   return { shell: finish(), levels: levels.map(level => {
     const wing = plan("West wall");

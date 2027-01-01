@@ -3,7 +3,8 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { WindowLightEffects } from "./WindowLightEffects";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Box3, DirectionalLight, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
+import { Box3, DirectionalLight, Object3D, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
+import { corridorFixtures, wingFixture } from "@/lib/st-marys/layout";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
@@ -366,19 +367,21 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <group position-y={elevation(level)}>
     <WindowLightEffects interior="hospital" active={visible && !!model} reduced={reduced} night={night}/>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
-    {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]}
-      intensity={z === -8 ? lighting.corridor.end : lighting.corridor.center}
-      color={lighting.corridor.color} distance={7} />)}
-    <pointLight position={[-6,2.9,1]} color={lighting.coolWing.color}
-      intensity={lighting.coolWing.intensity} distance={7} />
-    <pointLight position={[6,2.9,-1]} color={lighting.warmWing.color}
-      intensity={lighting.warmWing.intensity} distance={7} />
-    <pointLight position={[3.4,2.35,elevatorZ]} color={lighting.elevator.color}
-      intensity={lighting.elevator.intensity} distance={4} />
+    {corridorFixtures.map(({z,y,dim}) => <Downlight key={z} position={[0,y,z]}
+      intensity={dim ? lighting.corridor.dim : lighting.corridor.center}
+      color={lighting.corridor.color} distance={6} />)}
+    <Downlight position={[-wingFixture.x,wingFixture.y,0]} {...lighting.coolWing} distance={7} />
+    <Downlight position={[wingFixture.x,wingFixture.y,0]} {...lighting.warmWing} distance={7} />
+    <Downlight position={[3.55,2.54,elevatorZ]} {...lighting.elevator} distance={4} />
+    {/* Just in front of the call button so the panel catches the amber spill. */}
+    <pointLight name="Elevator call light" position={[1.65,1.23,elevatorZ+1.32]}
+      color="#ffb638" intensity={night ? .85 : .6} decay={1} distance={.72} />
     {/* Changing the light count forces new shader variants at the landing. */}
     {Array.from({length: model ? Math.max(...model.floors.map(f=>f.rooms.length)) : 0}, (_,i) => {
       const room = model!.floors[level-1].rooms[i];
-      return <pointLight key={`room-${i}`} position={room ? [room.side*5.6,2.94,room.z] : [0,0,0]}
+      const source: [number, number, number] = !room ? [0,0,0] : room.number === chapel
+        ? [-5.95,2.43,room.z+1.62] : [room.side*5.6,3.21,room.z];
+      return <Downlight key={`room-${i}`} position={source}
         color={room?.number===chapel ? lighting.rooms.chapel : lighting.rooms.general}
         intensity={room ? lighting.rooms.intensity : 0} distance={5} />;
     })}
@@ -389,6 +392,17 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;
+}
+
+function Downlight({position, ...light}: {
+  position: [number, number, number]; color: string; intensity: number; distance: number;
+}) {
+  // Parent the target to the fixture so the beam stays vertical on every floor.
+  const target = useMemo(() => new Object3D(), []);
+  return <group position={position}>
+    <primitive object={target} position-y={-1} />
+    <spotLight {...light} target={target} position-y={-.045} angle={1.16} penumbra={.52} />
+  </group>;
 }
 
 const camera = { fov: 48, near: .05, far: 320 };

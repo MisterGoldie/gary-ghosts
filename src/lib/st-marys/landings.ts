@@ -73,6 +73,7 @@ export function addElevator({box,sign}: Builder, level: Level): NonNullable<Plan
   box(1.94,2.81,z,.28,.52,2.2,iron);
   sign("ELEVATOR   •   "+level,1.787,2.8,z,1.93,.38,-Math.PI/2,interiorSignGreen);
   box(1.83,1.23,z+1.32,.105,.46,.2,iron);
-  box(1.77,1.23,z+1.32,.04,.107,.106,"#ffbe55","light");
+  box(1.77,1.23,z+1.32,.04,.107,.106,"#ffdb72","light");
+  box(1.748,1.23,z+1.32,.006,.077,.076,"#fff5bc","light");
   return doors;
 }
