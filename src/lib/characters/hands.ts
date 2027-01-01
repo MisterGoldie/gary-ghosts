@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Matrix4, Vector3, type Material } from "three";
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Vector3, type Material, type Mesh, MathUtils } from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 
 // Centerlines traced on the 308px hand crops of the Basic, Painter and Pet Ghost
@@ -59,6 +59,27 @@ const paletteGrid = palette.map(stroke => stroke.map(([x,y,z,r]) =>
 // Blend tapered strokes into one closed surface, so the outline shader only
 // inks the silhouette, not five separate joints where fingers meet the palm.
 const shapes = new Map<Stroke[], BufferGeometry>();
+
+// The fingers and palm are one continuous sculpt. Bend the distal vertices
+// around a horizontal grip, leaving the wrist and forearm fixed.
+export function prepareGrip(arm: Mesh) {
+  const geometry = arm.geometry;
+  const position = geometry.attributes.position;
+  const curled = position.clone();
+  for (let i=0;i<position.count;i++) {
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+    const length=Math.hypot(x,y+.32);
+    if (y>-.29 || length<.021) continue;
+    const bend=MathUtils.smoothstep(length,.021,.116)*MathUtils.smoothstep(-y,.29,.325);
+    const angle=3.65*bend;
+    const radius=.026-z;
+    curled.setXYZ(i,x*(1-.63*bend),
+      MathUtils.lerp(y,-.335-radius*Math.sin(angle),Math.min(1,bend*3)),
+      .026-radius*Math.cos(angle));
+  }
+  geometry.morphAttributes.position=[curled];
+  arm.updateMorphTargets();
+}
 function sculpt(strokes: Stroke[], material: Material) {
   const cached = shapes.get(strokes);
   if (cached) return cached.clone();

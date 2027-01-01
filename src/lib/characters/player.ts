@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createEquipment, createPants } from "./equipment";
 import { applyInkOutline } from "./ink";
 import { sculptBoxingGlove } from "./boxing";
-import { handPose } from "./hands";
+import { handPose, prepareGrip } from "./hands";
 import { createHeadwear } from "./headwear";
 import { addRandomItems, handColor } from "./items";
 import { attachPet, hasPetGhost } from "./pet";
@@ -20,7 +20,7 @@ import type { Bounds, WalkPose } from "../exploration/movement";
 import type { GalleryPose } from "./gallery-poses";
 
 type Point = [number, number, number];
-export type HandReach = { side: number; facing: number; point: Vector3; weight: number };
+export type HandReach = { side: number; facing: number; point: Vector3; weight: number; curl?: number; lean?: number };
 const pi = Math.PI, ink = "#211929", red = "#d02b32";
 const { ghosts, traits } = rarity;
 function contactShadowTexture() {
@@ -214,6 +214,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
       if (pose) add(pose.geometry, hand, [0,0,0], [1,1,1]);
     });
     arm.name = look["Arm Color"] ? "Boxing glove" : s === -1 ? "Left hand" : "Right hand";
+    if (arm instanceof Mesh && !look["Arm Color"] && (gesture==="open" || (gesture==="leash" && s<0))) prepareGrip(arm);
     if (look["Hand Color"] === "Multicolor" && arm instanceof Mesh) {
       const { position, color } = arm.geometry.attributes;
       const inks = ["#e78424", "#e78424", "#dc3854", "#3289bc", "#9a438b", "#efb632"].map(c => new Color(c));
@@ -302,7 +303,11 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   let previousSpin = 0;
   const preferredHand = painterTool(id,-1) ? 1 :
     (junior || updatePet || look.Balloon || look["Playing Card"] || painterTool(id,1)) ? -1 : undefined;
-  const hands = limbs.map(({arm,s}) => ({ arm, palm:new Vector3(0,-armLength,.018), side:s }));
+  const hands = limbs.map(({arm,s}) => ({ arm, palm:new Vector3(0,-armLength,.018), side:s,
+    curl(value: number) {
+      if (arm instanceof Mesh && arm.morphTargetInfluences) arm.morphTargetInfluences[0]=value;
+    },
+  }));
   return {
     group,
     // Keep the leash, bucket, cards and balloon out of the reach. A painter
@@ -389,7 +394,8 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
         body.rotation.y = swing * (.045 + .025 * motion.run);
       }
       body.rotation.z = passing * walking * .008;
-      body.rotation.x = handReach ? .047*handReach.weight : .012 * walking + .044 * running;
+      body.rotation.x = handReach ? (handReach.lean ?? .047)*handReach.weight : .012 * walking + .044 * running;
+      for (const hand of hands) hand.curl(handReach?.side===hand.side ? handReach.curl ?? 0 : 0);
       for (const { arm, leg, trouser, boot, s } of limbs) {
         // Local phase runs from -1 to 1, with the foot passing under the
         // hip at zero. Move back exactly as fast as the root during stance.

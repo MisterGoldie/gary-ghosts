@@ -6,6 +6,7 @@ import { placeDrawer, structure, type Drawer, type SideDoor } from "./structure"
 import type { HandReach } from "../characters/player";
 import { createChapelKey, staffLounge } from "./chapel-key";
 import { createStickyNote } from "./sticky-note";
+import { beginPull, drawerPrompt } from "./drawer-pull";
 
 const unlockDuration = .85;
 type RoomEntry = {
@@ -40,6 +41,9 @@ export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number
     createStickyNote(floors[1].group,"Laboratory","QQH7F4",new Vector3(8.12,.8,-3.664),Math.PI),
   ];
   return { group, floors, obstacles, key, openedRooms, entry: null as RoomEntry | null,
+    pull: null as ReturnType<typeof beginPull> | null,
+    get handling() { return !!this.pull || key.busy; },
+    get handReach() { return this.pull?.reach ?? key.reach; },
     get activeNote() { return notes.find(note=>note.active); },
     nearbyNote(p: WalkPose) { return notes.find(note=>note.nearby(p)); },
     show(level: Level, height = elevation(level)) {
@@ -74,14 +78,35 @@ export function nearbyDoor(model: Building, p: WalkPose) {
   });
 }
 
+export function drawerAction(model: Building,p: WalkPose) {
+  if (model.handling) return;
+  const room=roomAt(model,p);
+  if (room?.number===staffLounge) return model.key.prompt(p);
+  if (room?.drawer) return drawerPrompt(room.drawer,p);
+}
+
+export function interactDrawer(model: Building,p: WalkPose,side?: number) {
+  const drawer=roomAt(model,p)?.drawer;
+  const action=drawerAction(model,p);
+  if (!drawer || !action) return false;
+  if (action==="Open drawer") {
+    if (side) model.pull=beginPull(drawer,p,side);
+    else {
+      drawer.travel=.56;
+      drawer.duration=.72;
+    }
+  } else if (action==="Take key") model.key.interact(p,side);
+  return true;
+}
+
 export function hospitalAction(model: Building, p: WalkPose) {
-  if (model.entry || p.onSteps) return "";
+  if (model.entry || model.handling || p.onSteps) return "";
   if (model.nearbyNote(p)) return "Pick up note";
   const door = nearbyDoor(model,p);
   if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";
   if (nearElevator(p)) return "Elevator";
-  return model.key.prompt(p) ?? "";
+  return drawerAction(model,p) ?? "";
 }
 
 export function beginRoomEntry(model: Building, p: WalkPose, preferredHand?: number) {
@@ -180,11 +205,15 @@ export function updateRoomDoors(model: Building, p: WalkPose, dt: number, reduce
   if (pushed && entry) model.openedRooms.add(entry.room.number);
   const level = levelAt(p.floor ?? 0);
   const inside = roomAt(model,p);
+  const pulling=model.pull?.drawer;
+  if (model.pull?.advance(p,dt,reduced)) model.pull=null;
+  if (model.key.busy) model.key.advance(p,dt,reduced);
   for (const [i,floor] of model.floors.entries()) for (const room of floor.rooms) {
     const { z } = room;
     const distance = Math.abs(p.z-z);
     const here = level===i+1;
-    if (room.drawer) updateDrawer(room.drawer,p,inside===room,dt,reduced,random,room.number===staffLounge);
+    if (room.drawer && room.drawer!==pulling)
+      updateDrawer(room.drawer,p,inside===room,dt,reduced,random,room.number===staffLounge);
     // Count down in the corridor only. The chapel and service doors stay quiet.
     if (here && !reduced && entry?.room!==room && !room.opening && room.progress===0 && Math.abs(p.x)<2 && distance<8 &&
         (room.number===202 || room.number===409 || room.number===501)) {

@@ -12,7 +12,7 @@ import { chapel, type HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { tornPaperMask } from "@/lib/ammons-interior-textures";
-import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
+import { drawerAction, interactDrawer, advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalInteriorLighting, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { softRadialTexture, structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
@@ -201,7 +201,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       }
       if (Math.abs(p.x)>=2) {
         const drawer = roomAt(model,p)?.drawer;
-        if (!drawer || !model.key.prompt(p)) return null;
+        if (!drawer || !drawerAction(model,p)) return null;
         const center = drawer.group.localToWorld(new Vector3(0,.76,-.08));
         const box = new Box3().setFromCenterAndSize(center,new Vector3(drawer.width,.3,.44));
         return ray.ray.intersectsBox(box.expandByScalar(touch ? .13 : .04)) ? "drawer" : null;
@@ -227,11 +227,12 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     }
     function stop() { walking.stop(); gesture.cancel(); }
     const interact = () => {
-      if (riding.current || model.entry) return;
+      if (riding.current || model.entry || model.handling || model.activeNote) return;
       const p = pose.current;
       if (model.nearbyNote(p)?.take(p)) { stop(); return; }
-      if (model.key.prompt(p)) {
-        model.key.interact(p);
+      const handForDrawer=model.key.status==="carried" ? player.current?.otherHand : player.current?.carryHand;
+      if (interactDrawer(model,p,handForDrawer?.side)) {
+        if (model.handling) stop();
         return;
       }
       const unlocking = model.key.status==="carried" && nearbyDoor(model,p)?.number===chapel;
@@ -241,13 +242,13 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     selectDoor.current = pressed => {
       const p = pose.current;
       const target = model.nearbyNote(p) ? "note" :
-        model.key.prompt(p)==="Open drawer" ? "drawer" :
+        drawerAction(model,p)==="Open drawer" ? "drawer" :
         nearbyDoor(model,p) ?? (nearElevator(p) ? "elevator" : null);
       gesture.select(target, pressed);
     };
     walkRef.current = {
       stop,
-      press(key) { if (!riding.current && !model.entry && !model.activeNote) walking.press(key); },
+      press(key) { if (!riding.current && !model.entry && !model.activeNote && !model.handling) walking.press(key); },
       release: walking.release,
       interact,
       ride(to) {
@@ -262,6 +263,9 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
         if (riding.current) return;
         stop();
         model.activeNote?.reset();
+        model.key.finishAction();
+        model.pull?.finish();
+        model.pull=null;
         onReadNote(null);
         cancelRoomEntry(model);
         pose.current = { ...hospitalArrivals[room], floor: elevation(levelAt(pose.current.floor ?? 0)) };
@@ -294,12 +298,12 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     if (!model || !visible) return;
     const dt = Math.min(delta, .07);
     const ride = riding.current;
-    const pad = ride || model.entry || model.activeNote ? undefined : readController(true);
+    const pad = ride || model.entry || model.activeNote || model.handling ? undefined : readController(true);
     selectDoor.current?.(pad?.menu ? undefined : pad?.open);
     const now = performance.now();
-    if (ride || model.entry || model.activeNote || pad?.open) walking.jump.reset();
+    if (ride || model.entry || model.activeNote || model.handling || pad?.open) walking.jump.reset();
     else if (walking.jump.poll(pad?.menu ? undefined : pad?.select, now)) {
-      if (model.key.prompt(pose.current)==="Take key") model.key.interact(pose.current);
+      if (model.key.prompt(pose.current)==="Take key") walkRef.current?.interact();
     }
     const jump = walking.jump.arc(now);
     if (ride) {
@@ -321,7 +325,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       onRiding(false);
     }
     const p = pose.current;
-    if (!model.entry && !model.activeNote) walking.update(dt);
+    if (!model.entry && !model.activeNote && !model.handling) walking.update(dt);
     const current = levelAt(p.floor ?? 0);
     model.show(current,p.floor);
     if (current!==level) onLevel(current);
@@ -334,9 +338,12 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     const room = inside ? "hall" : hospitalRoom(p);
     if (room !== view) onRoomChange(room);
     if (player.current && follow.current) {
-      const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} : p;
+      const hand=model.key.status==="carried" ? player.current.otherHand : player.current.carryHand;
+      const pickup=model.handReach ?? (!reduced.current ? model.activeNote?.approach(p,hand.side,dt) : undefined);
+      const viewPose = model.entry ? {...p,yaw:p.yaw+model.entry.cameraOffset} :
+        pickup ? {...p,yaw:p.yaw+pickup.side*.52*pickup.weight} : p;
       const opacity = follow.current.place(camera,viewPose,dt,reduced.current);
-      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach,jump,model.obstacles[current-1]);
+      const landed = player.current.update(p,now/1000,dt,reduced.current,opacity,undefined,model.entry?.reach ?? pickup,jump,model.obstacles[current-1]);
       if (landed) onStep();
     } else {
       camera.position.set(p.x,1.51+(p.floor ?? 0)+(reduced.current ? 0 : .32*jump),p.z);

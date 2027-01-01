@@ -92,7 +92,7 @@ const { createHospitalEntry, streetTarget } = require("../src/lib/st-marys/entry
 const { hospitalExteriorPlan } = require("../src/lib/st-marys/exterior.ts");
 const { hospitalInteriorPlan } = require("../src/lib/st-marys/interior.ts");
 const { floorPlan, hospitalSurface } = require("../src/lib/st-marys/plan.ts");
-const { advanceHospital, beginRoomEntry, buildHospital, createRide, hospitalAction, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
+const { advanceHospital, beginRoomEntry, buildHospital, createRide, hospitalAction, interactDrawer, nearElevator, nearbyDoor, roomAt, updateRoomDoors } = require("../src/lib/st-marys/building.ts");
 const { elevation, levels, levelAt, directory } = require("../src/lib/st-marys/layout.ts");
 const { createHospitalGhost } = require("../src/lib/st-marys/roaming.ts");
 const { structure } = require("../src/lib/st-marys/structure.ts");
@@ -903,6 +903,57 @@ test("haunted doors only crack open until manually pushed and stay quiet with re
     p.z=room.z;
     tick(25);
     assert.equal(room.progress,1);
+  }
+});
+
+test("409 hand closes on the lever before the pull, clears the tray and lifts the key", t => {
+  const model=buildHospital(interiorPlans), ghost=createPlayerGhost(399);
+  t.after(()=>{ ghost.dispose(); model.dispose(); });
+  const drawer=model.floors[3].rooms.find(room=>room.number===409).drawer;
+  const p={x:drawer.x-.4,z:drawer.z+1.16,floor:elevation(4),yaw:0,pitch:0};
+  const camera=new PerspectiveCamera(), hand=ghost.carryHand;
+  function frame(i) {
+    updateRoomDoors(model,p,1/60,false);
+    ghost.update(p,i/60,1/60,false,1,undefined,model.handReach);
+    model.key.update(1/60,false,ghost,camera);
+    assert.ok(!blocks(drawer.barrier,p.x,p.z));
+    return hand.arm.localToWorld(hand.palm.clone());
+  }
+  interactDrawer(model,p,hand.side);
+  for (let i=0;i<105;i++) {
+    const grip=frame(i);
+    if (i<39) assert.equal(drawer.progress,0);
+    if (drawer.progress>0 && drawer.progress<1) {
+      assert.ok(grip.distanceTo(drawer.group.localToWorld(new Vector3(0,.75,.112)))<.03);
+      assert.ok(hand.arm.morphTargetInfluences[0]>.95);
+    }
+  }
+  assert.equal(hand.arm.morphTargetInfluences[0],0);
+  assert.equal(hospitalAction(model,p),"Take key");
+  const home=model.key.mesh.getWorldPosition(new Vector3());
+  interactDrawer(model,p,hand.side);
+  for (let i=0;i<65;i++) {
+    const grip=frame(i);
+    if (i<24) assert.ok(home.distanceTo(model.key.mesh.position)<.001);
+    if (i>30) assert.ok(grip.distanceTo(model.key.mesh.position)<.001);
+  }
+  assert.equal(hand.arm.morphTargetInfluences[0],1);
+});
+
+test("every drawer can be pulled along its own axis without stepping through furniture", t => {
+  const model=buildHospital(interiorPlans);
+  t.after(()=>model.dispose());
+  for (const [i,floor] of model.floors.entries()) for (const {drawer,number} of floor.rooms) {
+    if (!drawer) continue;
+    const {x,z,dx,dz}=drawer;
+    const p={x:x+dx*1.1,z:z+dz*1.1,floor:elevation(i+1),yaw:0,pitch:0};
+    assert.equal(hospitalAction(model,p),"Open drawer");
+    interactDrawer(model,p,-1);
+    for (let j=0;j<105;j++) {
+      updateRoomDoors(model,p,1/60,false);
+      assert.ok(!floor.obstacles.some(o=>blocks(o,p.x,p.z)),String(number));
+    }
+    assert.equal(drawer.progress,1);
   }
 });
 

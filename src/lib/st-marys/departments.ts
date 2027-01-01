@@ -19,8 +19,20 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
   function chairs(x: number,z: number,n: number,side: number) {
     for (let i=0;i<n;i++) {
       const at = z+i*.86;
-      box(x,.46,at,.63,.14,.76,accent,"roundedSolid",0,"fabric");
-      box(x+side*.27,.81,at,.11,.64,.75,accent,"rounded",0,"fabric");
+      const faded=level===1 && (i+side)%3===0;
+      box(x,.46,at,.63,.14,.76,faded ? "#915e4e" : accent,"roundedSolid",0,"fabric");
+      box(x+side*.27,.81,at,.11,.64,.75,faded ? "#835142" : accent,"rounded",0,"fabric");
+      if (level===1 && i%2===0) {
+        // Split vinyl, exposed batting and a few mismatched repair stitches.
+        const seam=at+.12*Math.sin(i*7+side);
+        const tilt=side*(i%4 ? .32 : -.46);
+        box(x+side*.214,.85,seam,.005,.23,.037,black,"rounded",tilt,"fabric");
+        box(x+side*.21,.85,seam,.005,.156,.018,"#cda876","rounded",tilt,"fabric");
+        for (const n of [-2,-1,1,2])
+          box(x+side*.206,.85+n*.033,seam+Math.tan(tilt)*n*.033,.005,.007,.06,white,"detail",tilt+.13,"fabric");
+        box(x-side*.13,.531,seam,.19,.004,.035,"#553127","rounded",0,"fabric",tilt);
+        box(x-side*.13,.534,seam,.13,.003,.014,"#bd9363","rounded",0,"fabric",tilt);
+      }
       for (const end of [-1,1]) {
         box(x,.493,at+end*.351,.51,.012,.013,black,"rounded",0,"fabric");
         box(x+side*.207,.81,at+end*.32,.012,.49,.014,black,"rounded",0,"fabric");
@@ -50,6 +62,26 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     }
     box(x,y,z+.124,.092,.97,.036,white);
   }
+  function supplies(x:number, y:number, z:number) {
+    // Unsealed gauze carton with raised flaps, rolled dressings and iodine.
+    const kraft="#b28a5a";
+    box(x,y+.012,z,.42,.024,.32,kraft);
+    for (const side of [-1,1]) {
+      box(x+side*.2,y+.1,z,.02,.2,.32,kraft);
+      box(x,y+.1,z+side*.15,.39,.2,.02,kraft);
+      box(x,y+.237,z+side*.206,.39,.014,.14,kraft,"detail",-side*.58);
+      box(x+side*.09,y+.15,z,.15,.26,.15,white,"round");
+      box(x+side*.09,y+.281,z,.058,.004,.058,"#785839","round");
+    }
+    box(x,y+.106,z+.162,.19,.1,.006,white);
+    box(x,y+.106,z+.167,.075,.025,.006,"#98392b");
+    box(x,y+.106,z+.171,.025,.075,.006,"#98392b");
+    box(x,y+.107,z+.403,.117,.214,.117,"#784121","round");
+    box(x,y+.103,z+.403,.12,.09,.12,white,"round");
+    box(x,y+.238,z+.403,.083,.048,.083,black,"round");
+    for (let i=0;i<3;i++) box(x-.06+i*.04,y+.008+i*.012,z-.43,.29,.014,.17,
+      i===1 ? "#819f9a" : white,"detail",0,"fabric",i*.25-.3);
+  }
   if (level===1) {
     // Admissions counter with a service bell, ledgers and a mail sorter.
     box(-6.24,.52,0,1,1.04,4.6,wood,"solid",0,"wood");
@@ -76,6 +108,26 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     for(let i=0;i<6;i++) box(-6.321,2.12+i*.053,0,.016,.021,.43,black);
     box(-6.7,1.88,0,.42,.18,.42,black,"round");
     for (const x of [-7.65,-5.65]) lightBox(x,1.96,-4.835);
+    // Chart boards beside the illuminated viewers.
+    for (const x of [-4.36,-3.73]) {
+      box(x,1.66,-4.837,.51,.72,.055,wood);
+      box(x,1.65,-4.803,.444,.631,.016,white);
+      box(x,1.97,-4.78,.18,.07,.034,steel,"metal");
+      box(x,1.88,-4.79,.38,.042,.008,accent);
+      for (let row=0;row<7;row++) {
+        const y=1.81-row*.062;
+        box(x,y,-4.79,.384,.006,.006,"#998d78");
+        box(x-.07+.06*Math.sin(x*8+row),y-.022,-4.79,.14,.012,.007,row===3 ? "#993630" : "#536072");
+      }
+    }
+    // Manila sleeves with dark film and indexing tabs protruding at the foot.
+    for (let i=0;i<3;i++) {
+      const x=-6.86+i*.104, y=1.07+i*.026, z=1.07-i*.045;
+      box(x,y,z,.56,.016,.61,i===1 ? "#ac804d" : "#c9a46c");
+      box(x,y+.003,z+.34,.491,.008,.133,"#25373e","detail",0,"glass");
+      box(x-.135,y+.011,z+.18,.203,.008,.095,white);
+      box(x+.2,y+.004,z+.321,.115,.009,.05,i===1 ? accent : "#994235");
+    }
     counter(8.3);
     desk(6.34,2.55,2.1);
     for (let i=0;i<6;i++) {
@@ -149,6 +201,8 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
       }
     }
     cart(-9.92,.14,.78,1.42,.94);
+    supplies(-9.92,.318,.14);
+    supplies(-11.92,1.088,2.46);
     box(-9.92,1,.14,.69,.034,1.31,teal);
     for (let i=0;i<5;i++) {
       const z=-.32+i*.17;
@@ -176,6 +230,7 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
       box(-11.47,.27+j*.31,i*1.1,.063,.036,.35,chrome);
     }
     counter(8.27);
+    supplies(8.26,1.04,-2.92);
     for (const z of [-2,0,2]) {
       box(8.24,1.045,z,.64,.034,1.19,black);
       box(8.24,1.067,z,.55,.023,1.11,steel);
@@ -194,6 +249,7 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     for (let i=0;i<10;i++) box(-8.62,.3+i*.245,0,.097,.077,1.52,wood);
     for (const s of [-1,1]) {
       desk(6.7,s*2.7,3.24);
+      if (s===1) supplies(5.63,.97,2.68);
       box(6.66,1.23,s*2.7,.84,.53,.52,steel);
       box(6.66,1.23,s*2.43,.72,.4,.04,black);
       box(7.68,1.03,s*2.7,.5,.1,.71,white);
