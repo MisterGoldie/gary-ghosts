@@ -131,11 +131,12 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
-    color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0, surface?: Surface) {
+    color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0, surface?: Surface, yaw = 0) {
     const batch = kind === "rounded" || kind === "roundedSolid" ? rounded :
       kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
     const matrix = new Matrix4().makeScale(w,h,d);
     if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
+    if (yaw) matrix.premultiply(new Matrix4().makeRotationY(yaw));
     const finish = surface ?? hospitalSurface(color,kind);
     const response = surfaceResponse[finish];
     batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color),
@@ -181,17 +182,17 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     cleanup.push(() => { map.dispose(); plate.material.dispose(); plate.geometry.dispose(); });
   }
 
-  for (const [x,y,z,w,h,d,color,kind,tilt,surface] of plan.boxes) {
-    if (kind === "window") box(x,y,z,w,h,d,night ? "#efc487" : color,night ? "light" : "detail");
-    else box(x,y,z,w,h,d,color,kind,tilt,surface);
+  for (const [x,y,z,w,h,d,color,kind,tilt,surface,yaw] of plan.boxes) {
+    if (kind === "window") box(x,y,z,w,h,d,night ? "#efc487" : color,night ? "light" : "detail",tilt,surface,yaw);
+    else box(x,y,z,w,h,d,color,kind,tilt,surface,yaw);
   }
   for (const args of plan.signs) sign(...args);
 
   for (const batch of [solids, lights, rounds, foliage, metals, rounded]) {
     if (!batch.length) continue;
-    const shape = batch === rounded ? new RoundedBoxGeometry(1,1,1,2,.09) : batch === foliage ? new DodecahedronGeometry(.5)
+    const shape = batch === rounded ? new RoundedBoxGeometry(1,1,1,2,.09) : batch === foliage ? new DodecahedronGeometry(.5,1)
       : batch === rounds ? new CylinderGeometry(0.5, 0.5, 1, 12) : new BoxGeometry();
-    const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9, flatShading: batch === foliage });
+    const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9 });
     if (material instanceof MeshStandardMaterial && batch !== foliage) {
       const metal = batch === metals || (batch === rounds && !!plan.ceilingHeight);
       weather([material], metal ? .8 : 1, metal ? .68 : 0, "instance");

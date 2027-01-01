@@ -175,13 +175,14 @@ const { createPlayerGhost } = require("../src/lib/characters/player.ts");
 test("hospital street trees have exposed branching and layered canopy foliage", () => {
   const boxes = hospitalExteriorPlan().boxes;
   const trunks = boxes.filter(([, , , width, , depth, color, kind]) =>
-    kind === "round" && color === "#3d3027" && width === .42 && depth === .42);
+    kind === "round" && color === "#3d3027" && width === .36 && depth === .36);
   const branches = boxes.filter(([, , , width, , depth, color, kind]) =>
-    kind === "round" && color === "#3d3027" && width === .18 && depth === .18);
+    kind === "round" && color === "#3d3027" && width === .16 && depth === .16);
   const foliage = boxes.filter(([, , , , , , , kind]) => kind === "foliage");
   assert.ok(trunks.length > 0);
   assert.ok(branches.length >= trunks.length * 2);
   assert.ok(foliage.length >= trunks.length * 10);
+  assert.ok(new Set(branches.map(branch => branch[10])).size > 3);
   assert.ok(new Set(foliage.map(([, , , width, height, depth]) =>
     [width, height, depth].map(value => value.toFixed(2)).join(":"))).size > 10);
 });
@@ -189,7 +190,8 @@ test("hospital street trees have exposed branching and layered canopy foliage", 
 test("hospital meshes are batched, finite and released when switching locations", () => {
   for (const model of [createHospitalExterior(false),createHospitalExterior(true),createHospitalInterior()]) {
     const batches = model.group.children.filter(m => m.isInstancedMesh && m.name !== "Hospital furniture contact shadows");
-    assert.ok(batches.length >= 3 && batches.length <= 4);
+    // Rounded furniture shares one additional geometry batch.
+    assert.ok(batches.length >= 3 && batches.length <= 5);
     for (const mesh of batches) {
       assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
       assert.ok(mesh.instanceColor.array.every(Number.isFinite));

@@ -13,6 +13,7 @@ const finishes: Partial<Record<Surface, string[]>> = {
   masonry: ["#b8ae95","#b3ac92","#c3bda8","#c6bda3","#9b947f","#484745","#bcb7a0"],
 };
 export function hospitalSurface(color: string, kind?: string): Surface {
+  if (color.toLowerCase()==="#3d3027") return "wood";
   if (kind==="foliage") return "fabric";
   if (kind==="window") return "glass";
   if (kind==="metal") return "steel";
@@ -23,7 +24,7 @@ export function hospitalSurface(color: string, kind?: string): Surface {
 }
 type Box = [x: number, y: number, z: number, width: number, height: number, depth: number,
   color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal" | "rounded" | "roundedSolid",
-  tilt?: number, surface?: Surface];
+  tilt?: number, surface?: Surface, yaw?: number];
 export const interiorSignGreen = "#406354";
 export const chapel = 509;
 export const chapelEnd = 12.5;

@@ -153,27 +153,47 @@ export function hospitalExteriorPlan() {
       const x = side*(i<3 ? 10+i*9 : 34+random()*15);
       const z = i<3 ? 9.8 : 10-random()*42;
       const h = 3.1+random()*3;
-      box(x,h/2,z,.42,h,.42,"#3d3027","round");
-      for (const direction of [-1,1]) {
-        const length=1.6+random()*.35, tilt=direction*(.38+random()*.2);
-        box(x,h*.78,z+direction*.48,.18,length,.18,"#3d3027","round",tilt);
+      const bark="#3d3027", trunkHeight=h+2.2;
+      box(x,trunkHeight/2,z,.36,trunkHeight,.36,bark,"round");
+      // Flared root collar and narrower upper leader break the pole silhouette.
+      for(let segment=0;segment<5;segment++) {
+        const width=.58-segment*.045;
+        box(x,.1+segment*.16,z,width,.22,width,bark,"round",0,"wood");
       }
-      const canopyLayers = [
-        { count:6, radius:1.35, height:1.05 },
-        { count:5, radius:.95, height:2.05 },
-        { count:3, radius:.45, height:2.95 },
-      ];
+      box(x+.04,trunkHeight+.35,z,.19,.9,.19,bark,"round",.09,"wood");
       const foliageColors=["#41472a","#71602e","#68532d","#525131","#69643a"];
-      for (const [layer, canopy] of canopyLayers.entries()) {
-        for (let j=0;j<canopy.count;j++) {
-          const angle=(j/canopy.count)*Math.PI*2+layer*.37+(random()-.5)*.4;
-          const radius=canopy.radius+(random()-.5)*.45;
-          const width=1.55+random()*.75, depth=1.45+random()*.7;
-          box(x+Math.cos(angle)*radius,h+canopy.height+(random()-.5)*.48,
-            z+Math.sin(angle)*radius,width,1.8+random()*.85,depth,
-            foliageColors[Math.floor(random()*foliageColors.length)],"foliage");
+      const leaf = (cx: number, cy: number, cz: number, width: number, height: number, depth: number) => {
+        // Overlapping small sprays leave gaps around the twigs instead of a solid ball.
+        for(let spray=0;spray<9;spray++) {
+          const angle=random()*Math.PI*2, radius=Math.sqrt(random())*.68;
+          const dy=(random()-.5)*height*.85;
+          const size=.36+random()*.39;
+          box(cx+Math.cos(angle)*radius*width,cy+dy,cz+Math.sin(angle)*radius*depth,
+            width*size,height*(.26+random()*.23),depth*size,
+            foliageColors[Math.floor(random()*foliageColors.length)],"foliage",
+            (random()-.5)*.8,undefined,angle);
         }
+      };
+      for (let branch=0;branch<5;branch++) {
+        const yaw=branch*Math.PI*2/5+(random()-.5)*.24;
+        const tilt=.65+random()*.42, length=1.85+random()*1.35, baseY=h*(.53+branch*.055);
+        const spread=Math.sin(tilt)*length, rise=Math.cos(tilt)*length;
+        const dx=Math.sin(yaw)*spread, dz=Math.cos(yaw)*spread;
+        box(x+dx/2,baseY+rise/2,z+dz/2,.16,length,.16,bark,"round",tilt,undefined,yaw);
+        const tipX=x+dx, tipY=baseY+rise, tipZ=z+dz;
+        leaf(tipX,tipY,tipZ,1.15+random()*.25,1.45+random()*.3,1.05+random()*.25);
+
+        const forkYaw=yaw+(branch%2 ? 1 : -1)*(.38+random()*.2);
+        const forkTilt=.78+random()*.14, forkLength=1.05+random()*.3;
+        const forkSpread=Math.sin(forkTilt)*forkLength, forkRise=Math.cos(forkTilt)*forkLength;
+        const forkStartX=x+dx*.62, forkStartY=baseY+rise*.62, forkStartZ=z+dz*.62;
+        const forkX=Math.sin(forkYaw)*forkSpread, forkZ=Math.cos(forkYaw)*forkSpread;
+        box(forkStartX+forkX/2,forkStartY+forkRise/2,forkStartZ+forkZ/2,
+          .1,forkLength,.1,bark,"round",forkTilt,undefined,forkYaw);
+        leaf(forkStartX+forkX,forkStartY+forkRise,forkStartZ+forkZ,
+          .85+random()*.2,1.15+random()*.25,.8+random()*.2);
       }
+      leaf(x,h+1.8,z,.95,1.7,.95);
     }
   }
   return { ...finish(), doors };
