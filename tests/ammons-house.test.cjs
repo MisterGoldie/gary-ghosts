@@ -1524,7 +1524,8 @@ test("V2 back items and paired shoes use the matching artwork on moving meshes",
     if (!["Shoe Color", "Back Item"].includes(trait.category)) continue;
     const shoes = trait.category === "Shoe Color";
     const avatar = createPlayerGhost(ghosts.find(g => g.traits.includes(index)).id);
-    const url = (shoes ? "/ghost-shoes/" : "/ghost-backs/") + trait.value.toLowerCase().replaceAll(" ", "-") + ".webp";
+    const url = trait.value === "Backpack" ? "/ghost-backs/backpack-front.webp" :
+      (shoes ? "/ghost-shoes/" : "/ghost-backs/") + trait.value.toLowerCase().replaceAll(" ", "-") + ".webp";
     const layer = avatar.layers.find(item => item.url === url);
     assert.ok(layer, url);
     const art = await sharp(path.join(__dirname, "../public", url)).metadata();
@@ -1549,7 +1550,7 @@ test("the backpack front uses solid tanks, aerials, hoses and jets without mirro
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const avatar = createPlayerGhost(292);
   const pack = avatar.group.getObjectByName("Backpack");
-  const front = avatar.layers.find(item => item.url === "/ghost-backs/backpack.webp").material;
+  const front = avatar.layers.find(item => item.url === "/ghost-backs/backpack-front.webp").material;
   const rear = avatar.layers.find(item => item.url === "/ghost-backs/backpack-back.webp").material;
   const shell = pack.children.find(child => child.material === front);
   assert.ok(shell.geometry.attributes.position.array.every(Number.isFinite));
@@ -1562,6 +1563,35 @@ test("the backpack front uses solid tanks, aerials, hoses and jets without mirro
     assert.ok(hits.at(-1).distance - hits[0].distance > 0.005);
   }
   avatar.dispose();
+});
+
+test("backpack straps and buckle use the complete front artwork and share the rear rim", async t => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(292);
+  t.after(()=>avatar.dispose());
+  const pack = avatar.group.getObjectByName("Backpack");
+  const front = pack.getObjectByName("Backpack front artwork");
+  const rear = pack.getObjectByName("Backpack rear artwork");
+  const layer = avatar.layers.find(item=>item.material===front.material);
+  const art = await require("sharp")(require("node:path").join(__dirname,"../public",layer.url)).metadata();
+  assert.deepEqual([art.width,art.height,art.hasAlpha],[2048,2048,true]);
+  for (const [u,v] of [[863,900],[1000,995],[1130,890],[1000,1140]]) {
+    const origin = new THREE.Vector3((u-990)*.00078,1.127-(v-280)*.00065,1);
+    const hit = new THREE.Raycaster(origin,new THREE.Vector3(0,0,-1)).intersectObject(pack)[0];
+    assert.equal(hit.object,front);
+    assert.ok(hit.uv.distanceTo(new THREE.Vector2(u/2000,1-v/2000))<.014);
+  }
+  const rim = mesh => {
+    const p = mesh.geometry.attributes.position;
+    const points = new Set();
+    for (let i=0;i<p.count;i++) if (Math.abs(p.getZ(i)+.24)<1e-7)
+      points.add([p.getX(i),p.getY(i)].join(","));
+    return points;
+  };
+  const edges = rim(front);
+  const shared = rim(rear);
+  assert.ok(shared.size>60);
+  for (const point of shared) assert.ok(edges.has(point));
 });
 
 test("the backpack rear wraps the supplied art around both tanks with the dial facing out", async () => {

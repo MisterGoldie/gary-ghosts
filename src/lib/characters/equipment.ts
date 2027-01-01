@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CatmullRomCurve3, Quaternion, TubeGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  ExtrudeGeometry, LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3,
+  ExtrudeGeometry, FrontSide, LatheGeometry, MathUtils, Mesh, MeshPhongMaterial, PlaneGeometry, Shape, SphereGeometry, Vector2, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { applyInkOutline } from "./ink";
@@ -717,18 +717,6 @@ function guitar(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   return group;
 }
 
-function backpackArt() {
-  // The two drawings have different silhouettes. Only show each from its own side.
-  const material = new MeshPhongMaterial({
-    alphaTest: 0.36, visible: false, emissive: "#ffffff", emissiveIntensity: 0.35,
-  });
-  material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>",
-      "totalEmissiveRadiance *= diffuseColor.rgb;");
-  };
-  return material;
-}
-
 function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   const group = new Group();
   group.name = "Backpack";
@@ -739,32 +727,79 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   const point = (u: number, v: number, z: number): Point =>
     [(990-u)*0.00078, 1.127-(v-280)*0.00065, z];
   const { box, loft, mesh, ball, rod, add } = builder();
-  box("#233980", point(990,1010,-0.244), [0.227,0.272,0.118]);
-  ball("#273c85",point(993,858,-0.298),[0.064,0.056,0.04]);
-  const tanks = [[768,-0.072],[1202,0.099]];
-  // The generator front layer is cropped at (200,300). Project it on the
-  // solid tanks, with blue paint filling the areas hidden by the 2D sheet.
-  const frontUV: UV = (x,y) => [(x/0.00082+770)/1500,((1.127-y)/0.00065-20)/1400];
-  for (const [cx, tilt] of tanks) {
-    const s = Math.sign(990-cx);
-    const ring = (v: number, radius: number, depth: number, x: number, z: number) =>
-      point(cx + (v-940)*tilt + radius*x, v, -0.24 + depth*z);
-    const rows = [[1390,0,0],[1385,72,0.049],[1300,58,0.045],[1260,81,0.059],
-      [1200,107,0.07],[760,95,0.07],[690,81,0.06],[653,52,0.04],[645,0,0]];
-    loft("#293e91",rows.length,(i,x,z) => ring(rows[i][0],rows[i][1],rows[i][2],x,z),frontUV);
-    for (const v of [940,1090,1280]) {
-      const r = v===1280 ? 73 : 108;
-      loft("#78777e",4,(i,x,z) => ring(v+[25,20,-20,-25][i],i===0||i===3?r-14:r,
-        (i===0||i===3?0.064:0.074)*r/108,x,z));
+  // Ring measurements in the two drawings' common 2000-unit artboard.
+  // Each tank shares its rim with its opposite face. Reverse the tank order
+  // for the front UVs so lettering, buckles and the dial keep their handedness.
+  const left = [
+    [1268,730,730,0],[1250,678,826,.038],[1220,663,850,.059],
+    [1190,654,855,.071],[1080,647,867,.076],[1040,640,870,.078],
+    [990,656,876,.075],[930,655,880,.078],[890,670,885,.074],
+    [810,676,889,.073],[750,678,889,.071],[700,668,880,.064],
+    [670,685,858,.05],[650,711,829,.033],[641,773,773,0],
+  ];
+  const right = [
+    [1251,1250,1250,0],[1232,1165,1304,.038],[1213,1150,1316,.059],
+    [1185,1141,1326,.071],[1105,1130,1328,.076],[1070,1126,1332,.078],
+    [1010,1120,1311,.075],[932,1113,1311,.078],[884,1108,1291,.074],
+    [805,1100,1282,.073],[743,1096,1274,.071],[685,1094,1268,.064],
+    [658,1108,1260,.05],[637,1125,1243,.033],[627,1180,1180,0],
+  ];
+  const pad = [
+    [1261,923,1070,0],[1252,905,1099,.039],[1215,867,1121,.052],
+    [1140,869,1121,.054],[1040,875,1119,.055],[955,878,1114,.055],
+    [880,884,1109,.056],[814,891,1093,.052],[785,922,1064,.035],[777,963,1022,0],
+  ];
+  const rearBuilder = builder();
+  function shell(profile: number[][], opposite: number[][], center = false) {
+    const segments = 28;
+    for (const face of [1,-1]) {
+      const vertices: number[] = [], indices: number[] = [], coords: number[] = [];
+      for (let j=0;j<profile.length;j++) {
+        const [v,a,b,depth] = profile[j];
+        const [frontV,lo,hi] = opposite[j];
+        for (let i=0;i<=segments;i++) {
+          const theta = Math.PI*i/segments;
+          const t = (1-Math.cos(theta))/2;
+          const u = MathUtils.lerp(a,b,t);
+          const artX = face===1 ? MathUtils.lerp(hi,lo,t) : u;
+          const artY = face===1 ? frontV : v;
+          const rim = i===0 || i===segments;
+          let rise = rim ? 0 : depth*Math.sin(theta)**(center ? .36 : .8);
+          if (center && face<0) {
+            rise += .043*(1-MathUtils.smoothstep(Math.hypot(u-993,v-858),45,74));
+          }
+          if (center && face>0) rise *= .92 + .08*Math.cos((v-855)*Math.PI/45);
+          vertices.push(...point(u,v,-.24+face*rise));
+          coords.push(artX/2000,artY/2000);
+          if (!i || !j) continue;
+          const k=j*(segments+1)+i, p=k-segments-1;
+          if (face===1) indices.push(p-1,k-1,p,p,k-1,k);
+          else indices.push(p-1,p,k-1,p,k,k-1);
+        }
+      }
+      const geo = new BufferGeometry();
+      geo.setAttribute("position",new Float32BufferAttribute(vertices,3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      (face===1 ? add : rearBuilder.add)(geo,"#293e91",(_x,_y,_z,i)=>[coords[i*2],coords[i*2+1]]);
     }
-
+  }
+  shell(left,right);
+  shell(right,left);
+  shell(pad,pad,true);
+  // Recessed frame behind the cushion connects both tanks at the strap seams.
+  box("#182554",point(990,1005,-.24),[.248,.264,.048]);
+  for (const s of [-1,1]) {
     // Connect the aerial, coiled tubing and sparks to the same tank in every view.
     const at = (x:number,v:number,z=-0.24):Point => [s*x,point(990,v,z)[1],z];
-    const base = s>0 ? 0.168 : 0.19;
+    const inlet = [at(.074,790),at(.079,746),at(.102,722),at(.143,722)];
+    const tube = new CatmullRomCurve3(inlet.map(p=>new Vector3(...p)));
+    add(new TubeGeometry(tube,16,.013,8,false),"#535563");
+    const base = s>0 ? .178 : .19;
     const top = s>0 ? 470 : 510;
-    box("#243981",at(base,661),[0.066,0.048,0.062]);
-    const wire = [at(base,646),at(base+0.008,604),at(base-0.005,587),
-      at(base+0.014,566),at(base+0.022,top)];
+    box("#243981",at(base,649),[0.066,0.048,0.062]);
+    const wire = [at(base,635),at(base+0.008,604),at(base-0.005,587),
+      at(base+0.014,566),at(s>0 ? .19 : .212,top)];
     for(let i=1;i<wire.length;i++) rod("#525865",wire[i-1],wire[i],0.009);
     ball("#626977",wire[4],[0.014,0.017,0.014]);
     const bolt = (path:Point[]) => {
@@ -784,53 +819,43 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
     }
 
     // Ribbed nozzles and tapered, swept jets stay attached in profile.
-    const start = Math.abs(ring(1380,0,0,0,0)[0]);
-    const nozzle = [[1450,0],[1445,0.051],[1429,0.055],[1380,0.057],[1340,0.041],[1338,0]];
+    const start = .194;
+    // A metal collar overlaps the tapered end of each tank.
+    const collar = [[1300,.045],[1270,.052],[1242,.057],[1220,.05],[1215,0]];
+    loft("#777884",collar.length,(i,x,z)=>{
+      const [v,r] = collar[i];
+      return at(start+.009+r*x,v,-.24+r*z);
+    });
+    const nozzle = [[1408,0],[1400,.049],[1380,.055],[1320,.057],[1280,.045],[1268,0]];
     loft("#253d8d",nozzle.length,(i,x,z)=>{
       const [v,r]=nozzle[i];
-      return at(start+(v-1340)*0.00031+r*x,v,-0.24+r*z);
+      return at(start+(v-1260)*.00023+r*x,v,-.24+r*z);
     });
-    for(let i=0;i<14;i++){
-      const a=i*Math.PI/7;
-      rod(ink,at(start+0.014+0.057*Math.cos(a),1384,-0.24+0.057*Math.sin(a)),
-        at(start+0.03+0.054*Math.cos(a),1437,-0.24+0.054*Math.sin(a)),0.0028);
+    for(let i=0;i<18;i++){
+      const a=i*Math.PI/9;
+      rod(ink,at(start+.014+.057*Math.cos(a),1320,-.24+.057*Math.sin(a)),
+        at(start+.028+.055*Math.cos(a),1380,-.24+.055*Math.sin(a)),.0028);
     }
-    const tip = s<0 ? 1750 : 1650;
+    const tip = s<0 ? 1630 : 1550;
+    const sweep = s<0 ? .054 : .045;
     const jet = [[1,0],[0.56,0.02],[0.34,0.033],[0,0.039],[-0.08,0]];
     loft("#ff881f",jet.length,(i,x,z)=>{
       const [t,r]=jet[i];
-      return at(start+0.03+0.078*t+r*x,1440+t*(tip-1440),-0.24+r*z);
+      return at(start+.03+sweep*t+r*x,1390+t*(tip-1390),-.24+r*z);
     },(x,y)=>{
-      const t=((1.127-y)/0.00065+280-1440)/(tip-1440);
-      const dx=(Math.abs(x)-start-0.03-0.078*t)*1150;
-      return [((s<0 ? 695-59*t : 1313+71*t)+s*dx-200)/1500,(1100+t*(s<0?214:120))/1400];
-    });
+      const t = ((1.127-y)/.00065+280-1390)/(tip-1390);
+      const u = (s<0 ? 705-70*t : 1300+87*t) + (x-s*(start+.03+sweep*t))/.00078;
+      return [u/2000,(1395+t*(s<0 ? 217 : 114))/2000];
+    },36,true);
     bolt([at(start+0.076,1460),at(start+0.096,1488),at(start+0.08,1500),
       at(start+0.105,1532),at(start+0.117,1600),at(start+0.099,1585),
       at(start+0.128,1640),at(start+0.115,1628)]);
   }
-  group.add(mesh(front));
-
-  // Fit the illustration over both cylinders and the raised pressure dial.
-  const wrap = new PlaneGeometry(1,1,80,96);
-  const { position, uv } = wrap.attributes;
-  for (let i=0; i<position.count; i++) {
-    const u = 640 + uv.getX(i)*690, v = 1370 - uv.getY(i)*735;
-    const dial = Math.hypot(u-993,v-858);
-    let depth = (0.065 + 0.035 * (1-MathUtils.smoothstep(dial,50,65)))
-      * (1-MathUtils.smoothstep(Math.abs(u-990),114,180));
-    for (const [cx, tilt] of tanks) {
-      const dx = (u-cx-(v-940)*tilt)/116;
-      depth = Math.max(depth, 0.084*Math.sqrt(Math.max(0,1-dx*dx)));
-    }
-    const edge = Math.min(v-615,1390-v,u-640,1330-u);
-    position.setXYZ(i,...point(u,v,-0.24-depth*MathUtils.smoothstep(edge,0,75)));
-    uv.setXY(i,u/2000,1-v/2000);
-  }
-  wrap.computeVertexNormals();
-  const cover = new Mesh(wrap,rear);
+  const shellFront = mesh(front);
+  shellFront.name = "Backpack front artwork";
+  const cover = rearBuilder.mesh(rear);
   cover.name = "Backpack rear artwork";
-  group.add(cover);
+  group.add(shellFront, cover);
   return group;
 }
 
@@ -846,13 +871,14 @@ export function createEquipment(shoe: string, color: string, back?: string) {
   const group = new Group();
   if (back) {
     const material = paint();
-    layers.push({ material, url: "/ghost-backs/"+slug(back)+".webp" });
+    layers.push({ material, url: "/ghost-backs/"+slug(back)+(back==="Backpack" ? "-front" : "")+".webp" });
     if (back === "Skateboard") {
       const grip = paint(1, true);
       layers.push({ material: grip, url: "/ghost-backs/skateboard-back.webp" });
       group.add(skateboard(material, grip));
     } else if (back === "Backpack") {
-      const rear = backpackArt();
+      const rear = paint();
+      rear.side = FrontSide;
       layers.push({ material: rear, url: "/ghost-backs/backpack-back.webp" });
       group.add(backpack(material, rear));
     } else if (back === "Guitar") {
