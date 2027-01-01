@@ -8,15 +8,24 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
   sign(rooms.records.toUpperCase(),8.87,2,0,2.3,.44,-Math.PI/2,interiorSignGreen);
   function desk(x: number,z: number,width: number) {
     box(x,.45,z,width,.9,.86,wood,"solid",0,"wood");
-    box(x,.935,z,width+.08,.07,.96,white,"detail",0,"enamel");
+    box(x,.935,z,width+.08,.07,.96,white,"rounded",0,"enamel");
     for (const s of [-1,1]) box(x+s*width*.25,.55,z,width*.42,.49,.88,accent);
     box(x,.18,z,width,.06,.88,black);
+    for (const s of [-1,1]) {
+      box(x+s*width*.25,.55,z-.452,width*.34,.026,.028,steel,"metal");
+      for (const y of [.34,.59,.78]) box(x+s*width*.25,y,z-.447,width*.38,.009,.012,black);
+    }
   }
   function chairs(x: number,z: number,n: number,side: number) {
     for (let i=0;i<n;i++) {
       const at = z+i*.86;
-      box(x,.46,at,.63,.14,.76,accent,"solid",0,"fabric");
-      box(x+side*.27,.81,at,.11,.64,.75,accent,"detail",0,"fabric");
+      box(x,.46,at,.63,.14,.76,accent,"roundedSolid",0,"fabric");
+      box(x+side*.27,.81,at,.11,.64,.75,accent,"rounded",0,"fabric");
+      for (const end of [-1,1]) {
+        box(x,.493,at+end*.351,.51,.012,.013,black,"rounded",0,"fabric");
+        box(x+side*.207,.81,at+end*.32,.012,.49,.014,black,"rounded",0,"fabric");
+        for (const leg of [-1,1]) box(x+leg*.22,.026,at+end*.29,.075,.052,.075,black,"rounded",0,"rubber");
+      }
       for (const s of [-1,1]) {
         box(x,.23,at+s*.29,.53,.46,.047,steel,"metal");
         box(x,.702,at+s*.36,.6,.06,.052,steel);
@@ -25,10 +34,11 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
   }
   function counter(x: number) {
     box(x,.49,0,.93,.98,7.3,steel,"solid",0,"steel");
-    box(x,1,0,1.03,.08,7.4,white,"detail",0,"enamel");
+    box(x,1,0,1.03,.08,7.4,white,"rounded",0,"enamel");
     for (let i=-3;i<=3;i++) {
       box(x-.47,.5,i,.04,.82,.94,accent);
       box(x-.51,.77,i,.055,.06,.32,steel,"metal");
+      for (const hinge of [-.3,.3]) box(x-.498,.5+hinge,i+.37,.022,.09,.035,steel,"metal");
     }
   }
   function lightBox(x: number, y: number, z: number) {
@@ -62,7 +72,8 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     box(-6.7,.97,0,1.22,.18,3.22,white);
     box(-7.7,1.44,0,.3,2.88,.39,steel,"solid");
     box(-6.93,2.69,0,1.28,.23,.31,steel);
-    box(-6.7,2.28,0,.74,.73,.81,white);
+    box(-6.7,2.28,0,.74,.73,.81,white,"rounded");
+    for(let i=0;i<6;i++) box(-6.321,2.12+i*.053,0,.016,.021,.43,black);
     box(-6.7,1.88,0,.42,.18,.42,black,"round");
     for (const x of [-7.65,-5.65]) lightBox(x,1.96,-4.835);
     counter(8.3);
@@ -81,8 +92,11 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     box(-7.2,.11,0,.95,.22,1.6,black);
     box(-7.2,.51,0,.52,.8,.52,chrome,"round");
     box(-7.2,.96,0,1.12,.13,2.72,steel,"solid",0,"steel");
-    for (const z of [-.91,0,.91]) box(-7.2,1.1,z,1,.16,.88,teal,"detail",0,"fabric");
-    box(-7.2,1.25,-1,.76,.14,.41,white,"detail",0,"fabric");
+    for (const z of [-.91,0,.91]) {
+      box(-7.2,1.1,z,1,.16,.88,teal,"rounded",0,"fabric");
+      for(const s of [-1,1]) box(-7.2+s*.474,1.12,z,.012,.018,.71,black,"rounded",0,"fabric");
+    }
+    box(-7.2,1.25,-1,.76,.14,.41,white,"rounded",0,"fabric");
     box(-7.2,3.16,0,.2,.45,.2,steel,"round");
     for (const s of [-1,1]) {
       const z=s*.84;
@@ -102,7 +116,12 @@ export function furnishDepartment({box,sign}: ReturnType<typeof plan>, level: Ex
     // Anaesthesia machine, paired gas bottles and illuminated ECG trace.
     box(-8.62,.52,-3.35,1.05,1.04,.78,steel,"solid");
     box(-8.62,1.08,-3.35,1.16,.08,.91,chrome);
-    box(-8.62,1.5,-3.34,.98,.76,.48,white);
+    box(-8.62,1.5,-3.34,.98,.76,.48,white,"rounded");
+    for(let i=0;i<7;i++) box(-9.117,1.31+i*.054,-3.34,.016,.024,.24,black);
+    for(const x of [-8.94,-8.3]) {
+      box(x,1.26,-3.086,.1,.1,.026,chrome,"rounded");
+      box(x,1.26,-3.067,.014,.064,.016,black);
+    }
     box(-8.62,1.54,-3.09,.83,.48,.04,black);
     const wave = [0,0,1,0,0,-1,5,-3,0,0,1,1,0,0];
     wave.forEach((v,i) => box(-8.98+i*.055,1.53+v*.035,-3.064,.054,.026,.012,"#6cffad","light"));

@@ -97,20 +97,20 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
       return;
     }
     part(x,.45,dz,w,.9,.93,steel,"solid");
-    part(x,.94,dz,w+.11,.08,1.04,cream);
+    part(x,.94,dz,w+.11,.08,1.04,cream,"rounded");
     for (const s of [-1,1]) {
       part(x+s*w*.25,.52,dz,w*.46,.62,.95,accent);
       part(x+s*w*.25,.72,dz,w*.16,.038,1.04,steel,"metal");
     }
   }
   function bench(x: number,dz: number,depth: number,color: string, facing=1) {
-    part(x,.46,dz,.67,.14,depth,color,"solid");
-    part(x-facing*.29,.78,dz,.11,.65,depth,color);
+    part(x,.46,dz,.67,.14,depth,color,"roundedSolid");
+    part(x-facing*.29,.78,dz,.11,.65,depth,color,"rounded");
     for (const s of [-1,1]) part(x,.21,dz+s*(depth/2-.1),.55,.42,.1,oak);
   }
   function deskChair(x: number,dz: number) {
-    part(x,.46,dz,.68,.14,.65,accent,"solid");
-    part(x,.78,dz-Math.sign(dz)*.28,.68,.7,.09,accent);
+    part(x,.46,dz,.68,.14,.65,accent,"roundedSolid");
+    part(x,.78,dz-Math.sign(dz)*.28,.68,.7,.09,accent,"rounded");
     for (const s of [-1,1]) for (const t of [-1,1]) part(x+s*.26,.21,dz+t*.23,.065,.42,.065,steel);
   }
 
@@ -164,9 +164,9 @@ export function addSideRoom(builder: ReturnType<typeof plan>, number: number, si
     bench(7.4,1.02,1.94,accent,-1);
   } else if (number===501) {
     part(6.97,.42,.06,3.09,.2,1.44,steel,"solid");
-    part(6.97,.66,.06,2.99,.3,1.39,cream);
-    part(6.62,.84,.06,2.26,.14,1.43,"#526f67");
-    part(8.05,.89,.06,.55,.19,.99,"#eee4c8");
+    part(6.97,.66,.06,2.99,.3,1.39,cream,"rounded");
+    part(6.62,.84,.06,2.26,.14,1.43,"#526f67","rounded");
+    part(8.05,.89,.06,.55,.19,.99,"#eee4c8","rounded");
     for (const x of [5.48,8.46]) {
       part(x,1.14,.06,.08,.085,1.48,steel,"metal");
       for (let i=-2;i<=2;i++) part(x,.57,.06+i*.34,.055,1.14,.055,steel,"round");

@@ -4,6 +4,7 @@ import {
   RGBAFormat, SRGBColorSpace, UnsignedByteType, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { chapel, hospitalSurface, type DrawerPlan, type Plan, type RoomPlan, type Surface } from "./plan";
 import { addChapelGlass } from "./chapel-glass";
 import type { Bounds } from "../exploration/movement";
@@ -113,20 +114,22 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const obstacles: Bounds[] = [];
   type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
+  const rounded: Piece[] = [];
   const contactShadows: Matrix4[] = [];
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
     color: string, kind: Plan["boxes"][number][7] = "detail", tilt = 0, surface?: Surface) {
-    const batch = kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
+    const batch = kind === "rounded" || kind === "roundedSolid" ? rounded :
+      kind === "light" ? lights : kind === "round" ? rounds : kind === "foliage" ? foliage : kind === "metal" ? metals : solids;
     const matrix = new Matrix4().makeScale(w,h,d);
     if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
     const response = surfaceResponse[surface ?? hospitalSurface(color,kind)];
     batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color),
       roughness: response[0], metalness: response[1] });
-    if (kind === "solid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
+    if (kind === "solid" || kind === "roundedSolid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
     const bottom = y - h / 2;
-    if (plan.ceilingHeight && (kind === "solid" || kind === "metal") &&
+    if (plan.ceilingHeight && (kind === "solid" || kind === "roundedSolid" || kind === "metal") &&
         bottom >= -.035 && bottom <= .025 && h >= .08 && h <= 2.5 &&
         w <= 5.2 && d <= 5.2 && w * d <= 12) {
       contactShadows.push(new Matrix4().makeScale(Math.max(.3, w * 1.35), 1, Math.max(.3, d * 1.35))
@@ -171,9 +174,9 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   }
   for (const args of plan.signs) sign(...args);
 
-  for (const batch of [solids, lights, rounds, foliage, metals]) {
+  for (const batch of [solids, lights, rounds, foliage, metals, rounded]) {
     if (!batch.length) continue;
-    const shape = batch === foliage ? new DodecahedronGeometry(.5)
+    const shape = batch === rounded ? new RoundedBoxGeometry(1,1,1,2,.09) : batch === foliage ? new DodecahedronGeometry(.5)
       : batch === rounds ? new CylinderGeometry(0.5, 0.5, 1, 12) : new BoxGeometry();
     const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9, flatShading: batch === foliage });
     if (material instanceof MeshStandardMaterial && batch !== foliage) {

@@ -22,7 +22,7 @@ export function hospitalSurface(color: string, kind?: string): Surface {
   return "enamel";
 }
 type Box = [x: number, y: number, z: number, width: number, height: number, depth: number,
-  color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal",
+  color: string, kind?: "solid" | "light" | "round" | "foliage" | "detail" | "window" | "metal" | "rounded" | "roundedSolid",
   tilt?: number, surface?: Surface];
 export const interiorSignGreen = "#406354";
 export const chapel = 509;
