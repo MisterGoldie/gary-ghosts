@@ -1,11 +1,29 @@
 import {
-  BoxGeometry, CanvasTexture, Color, CylinderGeometry, DodecahedronGeometry, Group, InstancedMesh, Matrix4,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type Texture,
+  BoxGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, DodecahedronGeometry, Group, InstancedMesh,
+  LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace,
+  UnsignedByteType, type Texture,
 } from "three";
 import { weatherSurfaces } from "../exploration/weather";
 import { chapel, type DrawerPlan, type Plan, type RoomPlan } from "./plan";
 import { addChapelGlass } from "./chapel-glass";
 import type { Bounds } from "../exploration/movement";
+
+function contactShadowTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = (x + .5 - size / 2) / (size / 2);
+    const dy = (y + .5 - size / 2) / (size / 2);
+    const edge = Math.max(0, 1 - dx * dx - dy * dy);
+    data[(y * size + x) * 4 + 3] = Math.round(edge * edge * 255);
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 // Batch by shape and finish. Only solid walls and furniture block a walker.
 export function structure(plan: Plan, night = false) {
@@ -25,6 +43,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   const obstacles: Bounds[] = [];
   type Piece = { matrix: Matrix4; color: Color };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
+  const contactShadows: Matrix4[] = [];
   const cleanup: (() => void)[] = [];
 
   function box(x: number, y: number, z: number, w: number, h: number, d: number,
@@ -34,6 +53,13 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     if (tilt) matrix.premultiply(new Matrix4().makeRotationX(tilt));
     batch.push({ matrix: matrix.setPosition(x,y,z), color: new Color(color) });
     if (kind === "solid") obstacles.push({ left: x-w/2, right: x+w/2, back: z-d/2, front: z+d/2 });
+    const bottom = y - h / 2;
+    if (plan.ceilingHeight && (kind === "solid" || kind === "metal") &&
+        bottom >= -.035 && bottom <= .025 && h >= .08 && h <= 2.5 &&
+        w <= 5.2 && d <= 5.2 && w * d <= 12) {
+      contactShadows.push(new Matrix4().makeScale(Math.max(.3, w * 1.35), 1, Math.max(.3, d * 1.35))
+        .setPosition(x, .014, z));
+    }
   }
 
   function sign(text: string, x: number, y: number, z: number, width: number, height: number,
@@ -89,6 +115,20 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     mesh.castShadow = mesh.receiveShadow = batch !== lights;
     group.add(mesh);
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
+  }
+  if (contactShadows.length) {
+    const texture = contactShadowTexture();
+    const shape = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const material = new MeshBasicMaterial({
+      color: "#171316", map: texture, transparent: true, opacity: .28,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false,
+    });
+    const mesh = new InstancedMesh(shape, material, contactShadows.length);
+    mesh.name = "Hospital furniture contact shadows";
+    contactShadows.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+    cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); texture.dispose(); });
   }
   const doors: Group[] = [];
   for (const { x, z, leaf } of plan.doors ?? []) {

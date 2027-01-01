@@ -15,6 +15,20 @@ const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture } = require("../src/lib/exploration/gesture.ts");
 const { hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
+test("the third-person player uses a soft contact shadow suitable for both interiors", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(399);
+  const shadow = avatar.group.getObjectByName("Player contact shadow");
+  assert.ok(shadow instanceof THREE.Mesh);
+  assert.ok(shadow.material.map instanceof THREE.DataTexture);
+  const { data, width, height } = shadow.material.map.image;
+  const alphaAt = (x, y) => data[(y * width + x) * 4 + 3];
+  assert.ok(alphaAt(width >> 1, height >> 1) > alphaAt(width >> 1, 0));
+  assert.equal(alphaAt(0, 0), 0);
+  assert.ok(shadow.material.transparent && !shadow.material.depthWrite);
+  avatar.dispose();
+});
+
 test("V2 boxing gloves replace both hands and keep the wristwatch on the moving arm", t => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   const { ghosts, traits } = require("../src/data/v2-rarity.json");

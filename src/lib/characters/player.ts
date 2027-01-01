@@ -1,6 +1,7 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, PlaneGeometry,
-  DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, LinearFilter,
+  PlaneGeometry, RGBAFormat, UnsignedByteType, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, Object3D, SphereGeometry,
   Quaternion, TorusGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -22,6 +23,26 @@ type Point = [number, number, number];
 export type HandReach = { side: number; facing: number; point: Vector3; weight: number };
 const pi = Math.PI, ink = "#211929", red = "#d02b32";
 const { ghosts, traits } = rarity;
+function contactShadowTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x + 0.5 - size / 2) / (size / 2);
+      const dy = (y + 0.5 - size / 2) / (size / 2);
+      const edge = Math.max(0, 1 - dx * dx - dy * dy);
+      const alpha = Math.round(edge * edge * 255);
+      const offset = (y * size + x) * 4;
+      data[offset + 3] = alpha;
+    }
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+}
 const colors: Record<string, string> = {
   Yellow: "#ffde26", Green: "#3fb650", Red: red, Blue: "#394be8", Brown: "#854022", Pink: "#ff60ae", Purple: "#913cd1", Multicolor: "#66e2a3",
   "Light Brown": "#c27d39", White: "#fff8ee", Distressed: "#595365", Black: ink,
@@ -256,11 +277,14 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   if (petMaterial) accessories.push(petMaterial);
   const paint = limbs[1].paint;
   if (paint) accessories.push(paint.material);
-  const shade = new Mesh(new SphereGeometry(1, 24, 8), new MeshBasicMaterial({
-    color: "#160d22", transparent: true, opacity: 0.38, depthWrite: false,
+  const shadowTexture = contactShadowTexture();
+  const shade = new Mesh(new PlaneGeometry(1, 1).rotateX(-pi / 2), new MeshBasicMaterial({
+    color: "#160d22", map: shadowTexture, transparent: true, opacity: 0.38,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, toneMapped: false,
   }));
-  shade.scale.set(0.277, 0.003, 0.212);
-  shade.position.y = 0.012;
+  shade.name = "Player contact shadow";
+  shade.scale.set(0.554, 1, 0.424);
+  shade.position.y = 0.014;
   shade.visible = floorShadow;
   group.add(shade);
   const { last } = motion;
@@ -452,6 +476,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
       accessories.forEach(part => part.dispose());
       sheet.material.dispose();
       material.dispose();
+      shadowTexture.dispose();
       shade.material.dispose();
     },
   };

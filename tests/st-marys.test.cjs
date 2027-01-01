@@ -114,7 +114,7 @@ const { createPlayerGhost } = require("../src/lib/characters/player.ts");
 
 test("hospital meshes are batched, finite and released when switching locations", () => {
   for (const model of [createHospitalExterior(false),createHospitalExterior(true),createHospitalInterior()]) {
-    const batches = model.group.children.filter(m => m.isInstancedMesh);
+    const batches = model.group.children.filter(m => m.isInstancedMesh && m.name !== "Hospital furniture contact shadows");
     assert.ok(batches.length >= 3 && batches.length <= 4);
     for (const mesh of batches) {
       assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
@@ -124,6 +124,18 @@ test("hospital meshes are batched, finite and released when switching locations"
     assert.equal(model.group.children.length,0);
   }
   assert.ok(hospitalStreetView(.75).length() > hospitalStreetView(2).length());
+});
+
+test("soft furniture contact shadows are batched for hospital interiors only", t => {
+  const interior = createHospitalInterior();
+  const exterior = createHospitalExterior(false);
+  t.after(() => { interior.dispose(); exterior.dispose(); });
+  const shadows = interior.group.getObjectByName("Hospital furniture contact shadows");
+  assert.ok(shadows?.isInstancedMesh);
+  assert.ok(shadows.count > 0);
+  assert.equal(shadows.material.transparent, true);
+  assert.ok(shadows.material.opacity > 0 && shadows.material.opacity < 1);
+  assert.equal(exterior.group.getObjectByName("Hospital furniture contact shadows"), undefined);
 });
 
 test("Tyler Street cars pass in opposing lanes and recycle beyond the building", () => {
