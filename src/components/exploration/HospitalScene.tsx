@@ -122,7 +122,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
   const { camera, gl } = useThree();
   const shadowLight = useRef<DirectionalLight | null>(null);
   const [model, setModel] = useState<Building | null>(null);
-  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
+  const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions, true);
   const spirit = useRef<ReturnType<typeof createHospitalGhost> | null>(null);
   const eye = useRef(new Vector3());
   const pose = useRef<WalkPose>({ ...hospitalArrivals.hall, floor: 0 });

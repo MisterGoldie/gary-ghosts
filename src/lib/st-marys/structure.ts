@@ -37,6 +37,64 @@ function contactShadowTexture() {
   return texture;
 }
 
+function weatherSign(ctx: CanvasRenderingContext2D, width: number, height: number, text: string) {
+  let seed = 2166136261;
+  for (const char of text) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619) >>> 0;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  ctx.save();
+  const grime = ctx.createLinearGradient(0, 0, 0, height);
+  grime.addColorStop(0, "rgba(16, 18, 14, 0.7)");
+  grime.addColorStop(.24, "rgba(33, 27, 18, 0.22)");
+  grime.addColorStop(.65, "rgba(196, 182, 138, 0.12)");
+  grime.addColorStop(1, "rgba(19, 20, 14, 0.62)");
+  ctx.fillStyle = grime;
+  ctx.fillRect(0, 0, width, height);
+
+  // Broad, uneven stains remain visible at the actual in-world sign size.
+  for (let i=0;i<Math.max(5,Math.round(width/65));i++) {
+    const x=random()*width, y=random()*height, radius=14+random()*32;
+    const stain=ctx.createRadialGradient(x,y,0,x,y,radius);
+    stain.addColorStop(0, i%3===0 ? "rgba(177,145,91,.27)" : "rgba(13,20,13,.46)");
+    stain.addColorStop(.55,"rgba(51,43,25,.16)");
+    stain.addColorStop(1,"rgba(51,43,25,0)");
+    ctx.fillStyle=stain;
+    ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+  }
+  const flecks = Math.min(240, Math.max(48, Math.round(width / 4)));
+  for (let i = 0; i < flecks; i++) {
+    const side = Math.floor(random() * 4);
+    const x = side < 2 ? random() * width : side === 2 ? random() * height * .12 : width - random() * height * .12;
+    const y = side < 2 ? (side === 0 ? random() * height * .14 : height - random() * height * .14) : random() * height;
+    ctx.fillStyle = random() < .58 ? "rgba(30, 23, 15, 0.72)" : "rgba(196, 167, 119, 0.64)";
+    const w=2+random()*10, h=2+random()*7;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x+w*.7,y-1);
+    ctx.lineTo(x+w,y+h*.4);
+    ctx.lineTo(x+w*.45,y+h);
+    ctx.lineTo(x-1,y+h*.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const streaks = Math.max(4, Math.round(width / 65));
+  for (let i = 0; i < streaks; i++) {
+    const x = random() * width;
+    const y = random() < .7 ? 0 : height * (.74 + random() * .1);
+    const length=height*(.14+random()*.42);
+    const runoff=ctx.createLinearGradient(0,y,0,y+length);
+    runoff.addColorStop(0,"rgba(108,63,28,.65)");
+    runoff.addColorStop(.35,"rgba(30,29,17,.4)");
+    runoff.addColorStop(1,"rgba(30,29,17,0)");
+    ctx.fillStyle = runoff;
+    ctx.fillRect(x, y, 2 + random()*4, length);
+  }
+  ctx.restore();
+}
+
 // Batch by shape and finish. Only solid walls and furniture block a walker.
 export function structure(plan: Plan, night = false) {
   // Share one noise field, anchored to each wing or moving door leaf.
@@ -88,6 +146,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2;
     ctx.strokeRect(6, 6, canvas.width-12, 108);
+    weatherSign(ctx, canvas.width, canvas.height, text);
     // Georgia's old-style digits dip below the uppercase baseline.
     ctx.font = /\d/.test(text) ? 'bold 65px "Times New Roman", Times, serif' : "bold 65px Georgia, serif";
     ctx.fillStyle = ink;

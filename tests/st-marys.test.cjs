@@ -106,6 +106,55 @@ test("all hospital floors and room doors use the same green signs", () => {
     for (const sign of signs) assert.equal(sign[7], "#406354", sign[0]);
   }
 });
+
+test("hospital signs get repeatable edge weathering before crisp legible lettering", t => {
+  const originalDocument = global.document;
+  const contexts = [];
+  global.document = {
+    createElement() {
+      const operations = [];
+      const context = {
+        fillStyle: "",
+        strokeStyle: "",
+        save() {},
+        restore() {},
+        createLinearGradient() { return { addColorStop() {} }; },
+        createRadialGradient() { return { addColorStop() {} }; },
+        beginPath() { this.path = []; },
+        moveTo(...point) { this.path.push(point); },
+        lineTo(...point) { this.path.push(point); },
+        closePath() {},
+        fill() { operations.push({type:"fill",fillStyle:this.fillStyle,path:this.path}); },
+        fillRect(...rect) { operations.push({ type:"fill", fillStyle:this.fillStyle, rect }); },
+        strokeRect(...rect) { operations.push({ type:"stroke", rect }); },
+        measureText() { return { actualBoundingBoxAscent:50, actualBoundingBoxDescent:10 }; },
+        fillText(text) { operations.push({ type:"text", text, fillStyle:this.fillStyle }); },
+      };
+      contexts.push(operations);
+      return { width:0, height:0, getContext() { return context; } };
+    },
+  };
+  t.after(() => {
+    if (originalDocument === undefined) delete global.document;
+    else global.document = originalDocument;
+  });
+  const plan = { name:"Sign test", boxes:[], signs:[["WARD",0,1,0,2,.4]] };
+  const first = structure(plan);
+  const second = structure(plan);
+  t.after(() => { first.dispose(); second.dispose(); });
+  const marks = operations => operations.filter(call =>
+    call.type==="fill" && typeof call.fillStyle==="string" && call.fillStyle.startsWith("rgba("));
+  assert.ok(marks(contexts[0]).length > 10);
+  assert.deepEqual(marks(contexts[0]), marks(contexts[1]));
+  const lettering = contexts[0].findIndex(call => call.type==="text");
+  assert.ok(lettering > 0);
+  assert.equal(contexts[0][lettering].text, "WARD");
+  assert.equal(contexts[0][lettering].fillStyle, "#f3e4bd");
+  assert.ok(contexts[0].slice(0,lettering).some(call => call.type==="stroke"));
+  assert.ok(contexts[0].slice(0,lettering).some(call =>
+    call.type==="fill" && typeof call.fillStyle==="string" && call.fillStyle.startsWith("rgba(")));
+});
+
 const createHospitalInterior = () => structure(floorPlan(interiorPlans,5));
 const { hospitalArrivals, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
 const { blocks, walk } = require("../src/lib/exploration/movement.ts");
