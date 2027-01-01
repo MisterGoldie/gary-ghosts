@@ -1296,7 +1296,7 @@ test("sheet material uses a restrained clean contour", () => {
   const avatar = createPlayerGhost(146);
   const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
   avatar.sheet.material.onBeforeCompile(shader);
-  assert.match(shader.fragmentShader, /float inkOutline = 1\.0 - smoothstep\(0\.16, 0\.46, inkFacing\)/);
+  assert.match(shader.fragmentShader, /float inkOutline = 1\.0 - smoothstep\(0\.08, 0\.24, inkFacing\)/);
   assert.match(shader.fragmentShader, /inkOutline \*= step\(0\.2, clothPosition\.y\)/);
   assert.doesNotMatch(shader.fragmentShader, /varying vec3 vInkPosition|float inkWobble|float retrace/);
   avatar.dispose();

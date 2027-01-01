@@ -471,11 +471,11 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     `).replace("#include <opaque_fragment>", `
       outgoingLight = outgoingLight * 0.88 + diffuseColor.rgb * 0.18;
       float rim = abs(dot(normal, normalize(vViewPosition)));
-      outgoingLight *= mix(0.58, 1.0, smoothstep(0.035, 0.23, rim));
-      if (!gl_FrontFacing) outgoingLight *= 0.72;
+      outgoingLight *= mix(0.88, 1.0, smoothstep(0.035, 0.23, rim));
+      if (!gl_FrontFacing) outgoingLight *= 0.9;
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0007, 0.0015), max(foldLines(), sketchMarks()));
       float inkFacing = abs(dot(normalize(normal), normalize(vViewPosition)));
-      float inkOutline = 1.0 - smoothstep(0.16, 0.46, inkFacing);
+      float inkOutline = 1.0 - smoothstep(0.08, 0.24, inkFacing);
       // The sleeves already have drawn edges; outlining them again darkens the overlaps.
       inkOutline *= step(0.2, clothPosition.y);
       outgoingLight = mix(outgoingLight, vec3(0.001, 0.0008, 0.001), inkOutline);
