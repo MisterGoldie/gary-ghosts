@@ -604,7 +604,12 @@ export function createHeadwear(look: Record<string, string>) {
       part.position.copy(pivot).negate();
       santaHatFlop.add(part);
     }
-    group.add(santaHatFlop);
+    // Seat the cuff lower on the brow, moving the swing pivot with the crown.
+    const santaHat = new Group();
+    santaHat.name = "Santa Hat";
+    santaHat.position.y = -0.029;
+    santaHat.add(band, fabric, santaHatFlop);
+    group.add(santaHat);
   }
   if (head === "Baseball Cap") {
     const cap = finish("#315d85", head);
