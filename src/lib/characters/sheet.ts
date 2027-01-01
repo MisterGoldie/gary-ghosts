@@ -63,6 +63,11 @@ export function crownRadiusAt(y: number) {
   return crownRadius * Math.sqrt(Math.max(0, 1 - ((y - 0.84) / 0.306) ** 2));
 }
 
+// The drawing's center moves from pixel 965 at the temples to 981 at the tip.
+export function crownOffsetAt(y: number) {
+  return 0.018 * MathUtils.clamp((y - 0.87) / 0.276, 0, 1) ** 2;
+}
+
 const cloakSides = 96;
 
 function cloak(junior: boolean) {
@@ -107,14 +112,29 @@ function cloak(junior: boolean) {
     const edge = row <= 4 ? 1 : 1 - MathUtils.smoothstep(height, 0.32, 0.55);
     const phase = 9 * a + height * 2.1;
     const crease = Math.cos(phase) + 0.54 * Math.sin(5 * a);
-    const r = radius * (1 + drape * (0.056 * crease - 0.014 * Math.cos(18 * a + height * 4.2)));
+    // Two uneven gathers frame the face and release into the shoulders.
+    // Fade before the headband and keep the separate hood profile intact.
+    const gather = junior ? 0 : MathUtils.smoothstep(height, 0.505, 0.78)
+      * (1 - MathUtils.smoothstep(height, 0.82, 0.965));
+    const leftFold = a + 1.04 + 0.14 * Math.sin(13 * height);
+    const rightFold = a - 1.16 + 0.11 * Math.sin(17 * height);
+    const fold = gather * (
+      0.011 * Math.exp(24 * (Math.cos(leftFold - 0.29) - 1))
+      - 0.016 * Math.exp(65 * (Math.cos(leftFold) - 1))
+      + 0.007 * Math.exp(19 * (Math.cos(rightFold + 0.34) - 1))
+      - 0.012 * Math.exp(46 * (Math.cos(rightFold) - 1))
+      + 0.006 * Math.sin(5 * a + 6 * height) * (1 - z) * 0.5
+    );
+    const r = radius * (1 + drape * (0.056 * crease - 0.014 * Math.cos(18 * a + height * 4.2))) + fold;
     const tear = 0.017 * Math.sin(12 * a) + 0.011 * Math.cos(23 * a) - 0.035 * Math.max(0, Math.sin(7 * a)) ** 8;
     const hem = 0.071 * x + tear - 0.027 * Math.max(0, -z);
     // Keep dark outer ink from wrapping around the cloak's front/back seams.
     const artX = (x + 1) / 2;
     const px = MathUtils.lerp(left, right, MathUtils.lerp(0.06, 0.94, artX));
     return [
-      x * r * (1 + 0.1 * drape), junior ? height - 0.205 * edge + edge * (tear * 1.7 + 0.023 * Math.cos(16*a)) : height + edge * hem, z * r * 0.87 - drape * 0.034,
+      x * r * (1 + 0.1 * drape) + crownOffsetAt(height),
+      junior ? height - 0.205 * edge + edge * (tear * 1.7 + 0.023 * Math.cos(16*a)) : height + edge * hem,
+      z * r * 0.87 - drape * 0.034,
       px, py - edge * (92 * x + 18 * Math.sin(3 * x)),
       shade * (1 + drape * 0.11 * crease),
       phase, row < 4 ? -0.01 : height - 0.329,

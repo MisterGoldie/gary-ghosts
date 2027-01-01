@@ -10,6 +10,7 @@ export const houseChapters = [
 ] as const;
 
 export type HouseSceneProps = {
+  wallet: string;
   inside: boolean;
   thirdPerson: boolean;
   avatarId?: number;

@@ -47,6 +47,8 @@ export function createAmmonsHouseModel() {
     pavement: material("#4a504c"),
     concrete: material("#aaa594"),
   };
+  palette.glass.name = "Ammons exterior glass";
+  palette.curtain.name = "Ammons exterior curtain";
 
   const weather = weatherSurfaces(textures);
   weather([palette.siding, palette.sidingLight, palette.sidingDark, palette.wood, palette.fence], 1, 0);
@@ -233,6 +235,7 @@ export function createAmmonsHouseModel() {
   for (let step = 0; step < 3; step++) box("Front steps", [-0.59, 0.65 - step * 0.13, 4.05 + step * 0.29], [1.48, 0.3, 0.45], palette.stone);
   box("Porch light", [-0.59, 2.97, 3.88], [0.15, 0.2, 0.12], palette.brass);
   const porchLight = new THREE.PointLight("#f1b768", 3.2, 4, 2);
+  porchLight.name = "Ammons exterior porch light";
   porchLight.position.set(-0.59, 2.91, 4.02);
   group.add(porchLight);
 

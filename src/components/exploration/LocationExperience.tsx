@@ -541,7 +541,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
                 level={level} onLevel={setLevel} onElevator={callElevator} onCabin={onCabin} onRecordsNoise={onRecordsNoise} onPrompt={setHospitalPrompt} onRoomLabel={setRoomLabel} onRiding={setRiding} />
-            ) : <HouseScene night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
+            ) : <HouseScene wallet={connectedWallet ?? ""} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady} onUnavailable={onUnavailable}
               thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions}
               passage={passage} entryShade={entryShade} onThreshold={onThreshold} onDoorOpen={onDoorOpen} onStep={onStep} onCoffeeSip={onCoffeeSip}
               inside={inside} walkRef={walkRef} onRoomChange={setRoom} onControllerPrompt={setControllerPrompt} onNearCouch={setNearCouch} onSeatChange={setSeated} onReadNote={setNoteText} onReadBook={readShelfBook} onInspectShoe={setShoe} />}

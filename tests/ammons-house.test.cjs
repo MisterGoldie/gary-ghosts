@@ -2090,6 +2090,16 @@ test("the crown curves smoothly into a shared upward normal at the top", () => {
   }
   const points = [...rows];
   assert.ok(points.length >= 24);
+  const tipX = points.at(-1)[1];
+  assert.ok(tipX > 0.015 && tipX < 0.021, "crown leans toward the artwork's offset tip");
+  const cheek = [];
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getY(i) - 0.81) < 0.0001 && position.getZ(i) > 0) {
+      cheek.push(position.getX(i));
+    }
+  }
+  assert.ok(cheek.some(x => cheek.every(other => Math.abs(x + other) > 0.003)),
+    "left and right cheek folds are not mirrored");
   let previous = 0;
   for (let j = 1; j < points.length; j++) {
     const [y, radius] = points[j], [lastY, lastRadius] = points[j - 1];

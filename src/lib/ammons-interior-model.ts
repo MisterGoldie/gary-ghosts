@@ -43,6 +43,7 @@ function makeKit() {
     shadow: new THREE.MeshBasicMaterial({ color: "#120d11", map: patterns.spot, transparent: true, opacity: 0.92, depthWrite: false }),
     glow: new THREE.SpriteMaterial({ map: patterns.spot, color: "#ffab4c", opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }),
   };
+  for (const [name, surface] of Object.entries(surfaces)) surface.name = `Ammons ${name}`;
   const shapes = {
     box: new THREE.BoxGeometry(),
     soft: new RoundedBoxGeometry(1, 1, 1, 2, 0.16),
@@ -153,6 +154,7 @@ export function createAmmonsInteriorModel() {
   const chair = basementChair(kit);
   const bookcase = bindShelfBooks(kit, books);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
+  ambient.name = "Ammons ambient light";
   const characterShadow = new THREE.DirectionalLight("#fff0d6", 0.65);
   characterShadow.name = "Ammons dynamic character shadow";
   characterShadow.position.set(3.4, 8, 4.2);
@@ -171,13 +173,19 @@ export function createAmmonsInteriorModel() {
   group.add(ambient);
   group.add(characterShadow, characterShadow.target);
   const lamp = point(-2.74, 1.52, -0.41, "#ffad57", 5.4, 4.2);
+  lamp.name = "Ammons lamp";
   const hearth = point(0.36, 1.57, -0.37, "#ffb15e", 1.9, 3);
+  hearth.name = "Ammons hearth";
   const windowLight = point(3, 1.95, 1.3, "#99ceff", 3.5, 4.8);
+  windowLight.name = "Ammons window light";
   const porch = point(-0.74, 2.26, 4.34, "#ffbc76", 3.2, 3.5);
+  porch.name = "Ammons porch light";
   const pendant = point(-0.58, 1.95, -2.94, "#ffdc9b", 5.1, 3.9);
+  pendant.name = "Ammons pendant light";
   point(2.82, 0.04, -2.99, "#e9a05e", 2.5, 3.5);
   const livingLight = overhead(-0.46, 2.69, 1.08, 6.5);
   const kitchenLight = overhead(-0.58, 2.72, -2.94, 3.2);
+  kitchenLight.name = "Ammons kitchen light";
   const cellarLight = overhead(-0.58, -0.94, 0.28, 8);
   for (const { parent, shape, material, matrices, colors } of batches.values()) {
     const mesh = new THREE.InstancedMesh(shapes[shape], material, matrices.length);
@@ -197,7 +205,7 @@ export function createAmmonsInteriorModel() {
   let hold = 4 + Math.random() * 6;
   let fade = 0;
   return {
-    group, obstacles, frontDoor, bookLift, bookcase, coffee, recordBounds, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies,
+    group, obstacles, frontDoor, bookLift, bookcase, coffee, recordBounds, updateKitchenDoors, refrigerator, groceryBounds, updateChair, flies, chairObstacle: chair.obstacle,
     updateFootprints(seconds: number) {
       hold -= seconds;
       if (hold > 0) return false;

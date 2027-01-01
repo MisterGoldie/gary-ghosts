@@ -29,7 +29,7 @@ export function usePlayer(model: Object3D | null, thirdPerson: boolean, avatarId
             (material instanceof MeshPhongMaterial || material instanceof MeshLambertMaterial || material instanceof MeshStandardMaterial) &&
             (!material.transparent || material.alphaTest > 0));
           object.castShadow = solid;
-          object.receiveShadow = solid && !materials.includes(avatar.sheet.material);
+          object.receiveShadow = solid;
         });
         if (traitFill) addTraitFill(avatar.group);
         scene.add(avatar.group);

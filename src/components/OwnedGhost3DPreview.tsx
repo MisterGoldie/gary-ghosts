@@ -66,7 +66,7 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
       // Exclude glow cards, floor shading and animated face overlays.
       const solid = materials.every(m=>m instanceof MeshPhongMaterial && (!m.transparent || m.alphaTest>0));
       object.castShadow = solid;
-      object.receiveShadow = solid && !materials.includes(avatar.sheet.material);
+      object.receiveShadow = solid;
     });
 
     const controls = new OrbitControls(camera, canvas);

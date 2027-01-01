@@ -1,6 +1,6 @@
 import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshPhongMaterial, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from "three";
 
-import { crownRadiusAt } from "./sheet";
+import { crownOffsetAt, crownRadiusAt } from "./sheet";
 import { applyInkOutline } from "./ink";
 import { spring } from "./motion";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -632,7 +632,7 @@ export function createHeadwear(look: Record<string, string>) {
       const x = Math.sin(a), z = Math.cos(a);
       const y = rim(z) - j * 0.005;
       const inner = crownRadiusAt(y) - 0.003;
-      return [x * (j ? inner : 0.174), y, z * (j ? inner * 0.87 : 0.154), t, j];
+      return [j ? x * inner + crownOffsetAt(y) : x * 0.174, y, z * (j ? inner * 0.87 : 0.154), t, j];
     }), finish("#203a54"));
     add(new SphereGeometry(0.017, 20, 12), finish("#345b7c"), [0,1.206,0]).scale.y = 0.47;
 
@@ -729,7 +729,7 @@ export function createHeadwear(look: Record<string, string>) {
         [0.96,0.0025],[1,0.002],[1,-0.001]][j];
       const y = 1.01 - 0.034*v - 0.005*z + 0.004*x;
       const radius = crownRadiusAt(y) + clearance;
-      return [radius*x,y,radius*z*0.87,0.5+0.41*x,0.19+0.32*v+0.085*x*x-0.065*x];
+      return [radius*x+crownOffsetAt(y),y,radius*z*0.87,0.5+0.41*x,0.19+0.32*v+0.085*x*x-0.065*x];
     });
     const edgeShade = [0.84,0.92,0.98,1,0.98,0.9,0.78];
     const colors = new Float32Array(edgeShade.length*97*3);

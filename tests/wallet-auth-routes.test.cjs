@@ -155,6 +155,68 @@ test("model downloads require the signed wallet to still own the requested V2 to
   assert.equal(calls,6);
 });
 
+test("house scenes require a matching session and fresh house ownership before serialization", async () => {
+  let session = null, accessResult = { canAccessHouse: false }, accessCalls = 0, builds = 0, disposed = 0, limited = false;
+  const route = loadRoute("src/app/api/explore/ammons-house/route.ts", {
+    "@/lib/api-protection": { checkApiRateLimit: () => limited ? Response.json({}, { status: 429 }) : undefined },
+    "@/lib/ammons-house-model": { createAmmonsHouseModel: () => {
+      builds++;
+      return { group: { toJSON: () => ({ object: { type: "Group" } }) }, door: { name: "Front door" }, dispose: () => disposed++ };
+    } },
+    "@/lib/ammons-interior-model": { createAmmonsInteriorModel: () => {
+      builds++;
+      return {
+        group: { toJSON: () => ({ object: { type: "Group" } }) },
+        frontDoor: { name: "Porch door" }, refrigerator: { name: "Refrigerator door" },
+        obstacles: [], chairObstacle: { left: 0, right: 1, back: 0, front: 1, downstairs: true },
+        recordBounds: { min: { toArray: () => [0, 0, 0] }, max: { toArray: () => [1, 1, 1] } },
+        groceryBounds: { min: { toArray: () => [0, 0, 0] }, max: { toArray: () => [1, 1, 1] } },
+        coffee: { bounds: { min: { toArray: () => [0, 0, 0] }, max: { toArray: () => [1, 1, 1] } } },
+        bookcase: { books: [] }, dispose: () => disposed++,
+      };
+    } },
+    "@/lib/exploration/access": access,
+    "@/lib/wallet-auth": {
+      AUTH_COOKIE: "session",
+      getWalletSession: async () => session,
+      walletLocationAccess: async () => { accessCalls++; if (accessResult instanceof Error) throw accessResult; return accessResult; },
+    },
+  }).exports;
+  function request(scene = "exterior", wallet = address) {
+    const req = new Request(`https://garyghosts.xyz/api/explore/ammons-house?scene=${scene}`, {
+      headers: { "X-Wallet-Address": wallet },
+    });
+    req.cookies = { get: () => ({ value: "session" }) };
+    return route.GET(req);
+  }
+
+  assert.equal((await request("unknown")).status, 400);
+  assert.equal((await request()).status, 401);
+  session = { address };
+  assert.equal((await request("exterior", "0x2222222222222222222222222222222222222222")).status, 401);
+  assert.equal(accessCalls, 0);
+  assert.equal(builds, 0);
+  assert.equal((await request()).status, 403);
+  assert.equal(builds, 0);
+  accessResult = new Error("RPC unavailable");
+  assert.equal((await request()).status, 503);
+  assert.equal(builds, 0);
+  accessResult = { canAccessHouse: true };
+  const exterior = await request();
+  assert.equal(exterior.status, 200);
+  assert.match(exterior.headers.get("Cache-Control"), /private, no-store/);
+  assert.equal((await exterior.json()).metadata.door, "Front door");
+  assert.equal(disposed, 1);
+  const interior = await request("interior");
+  assert.equal(interior.status, 200);
+  assert.deepEqual((await interior.json()).metadata.frontDoor, "Porch door");
+  assert.equal(disposed, 2);
+  limited = true;
+  assert.equal((await request()).status, 429);
+  assert.equal(accessCalls, 4);
+  assert.equal(builds, 2);
+});
+
 test("the house sign-in message passes SIWE validation, expires after five minutes and works only once", async () => {
   const records = new Map();
   const redis = {

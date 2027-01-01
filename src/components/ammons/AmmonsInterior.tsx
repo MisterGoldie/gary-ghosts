@@ -16,7 +16,8 @@ import { look } from "@/lib/exploration/movement";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import type { HouseSceneProps } from "@/lib/ammons-house";
 import { advance, atRoom, housePose, couchSeat, currentRoom, floorHeight, frontDoorArrival, stairs, viewPitch, walk, type Walker } from "@/lib/ammons-interior";
-import { createAmmonsInteriorModel } from "@/lib/ammons-interior-model";
+import { createAmmonsInteriorRuntime } from "@/lib/ammons-interior-runtime";
+import { disposeAmmonsScene, fetchAmmonsScene } from "@/lib/ammons-house-model-client";
 import { createPorchExit } from "@/lib/ammons-entry";
 import { createSeatMotion } from "@/lib/ammons-seat";
 import { handwriting } from "./book-handwriting";
@@ -48,7 +49,7 @@ function disposeModel(root: Object3D) {
   geometries.forEach(geometry => geometry.dispose());
 }
 
-function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorModel> }) {
+function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorRuntime> }) {
   const { invalidate } = useThree();
 
   useEffect(() => {
@@ -119,10 +120,10 @@ function PorchShoes({ model }: { model: ReturnType<typeof createAmmonsInteriorMo
   return null;
 }
 
-export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, avatarOptions, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
-  passage, entryShade, onThreshold, onControllerPrompt, onNearCouch, onSeatChange, onStep, onDoorOpen, onCoffeeSip }: HouseSceneProps) {
+export default function AmmonsInterior({ wallet, night, visible, thirdPerson, avatarId, avatarOptions, walkRef, onRoomChange, onReady, onReadNote, onReadBook, onInspectShoe,
+  passage, entryShade, onThreshold, onControllerPrompt, onNearCouch, onSeatChange, onStep, onDoorOpen, onCoffeeSip, onUnavailable }: HouseSceneProps) {
   const { camera, scene, gl, invalidate, size } = useThree();
-  const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorModel> | null>(null);
+  const [model, setModel] = useState<ReturnType<typeof createAmmonsInteriorRuntime> | null>(null);
   const walker = useRef({ ...frontDoorArrival });
   const standing = useRef<Walker | null>(null);
   const seatMotion = useRef<ReturnType<typeof createSeatMotion> | null>(null);
@@ -139,27 +140,50 @@ export default function AmmonsInterior({ night, visible, thirdPerson, avatarId, 
   const walking = useWalking(walker, model?.obstacles, advance, onStep, player);
 
   useLayoutEffect(() => {
-    const interior = createAmmonsInteriorModel();
     let disposed = false;
-    const poster = new TextureLoader().load("/ammonposter.webp", art => {
-      if (disposed) return;
-      interior.setPoster(art);
-      invalidate();
-    });
-    const texture = new TextureLoader().load("/livingroom.webp", art => {
-      if (disposed) return;
-      interior.setPainting(art);
-      setModel(interior);
-    }, undefined, () => {
-      if (!disposed) setModel(interior);
+    let root: Group | undefined;
+    let interior: ReturnType<typeof createAmmonsInteriorRuntime> | undefined;
+    let poster: Texture | undefined;
+    let painting: Texture | undefined;
+    const controller = new AbortController();
+    setModel(null);
+    void fetchAmmonsScene("interior", wallet, controller.signal).then(result => {
+      root = result.group;
+      interior = createAmmonsInteriorRuntime(result.group, result.metadata);
+      const loader = new TextureLoader();
+      poster = loader.load("/ammonposter.webp", art => {
+        if (disposed) { art.dispose(); return; }
+        interior?.setPoster(art);
+        invalidate();
+      }, undefined, error => {
+        if (!disposed) console.error("Unable to load the Ammons basement poster.", error);
+      });
+      painting = loader.load("/livingroom.webp", art => {
+        if (disposed) { art.dispose(); return; }
+        interior?.setPainting(art);
+        setModel(interior ?? null);
+      }, undefined, error => {
+        if (!disposed) {
+          console.error("Unable to load the Ammons living room painting.", error);
+          setModel(interior ?? null);
+        }
+      });
+    }).catch(error => {
+      if (!disposed && !controller.signal.aborted) {
+        console.error("Unable to load the authorized Ammons house interior.", error);
+        if (root) disposeAmmonsScene(root);
+        onUnavailable();
+      }
     });
     return () => {
       disposed = true;
-      poster.dispose();
-      texture.dispose();
-      interior.dispose();
+      controller.abort();
+      if (interior) interior.dispose();
+      else if (root) disposeAmmonsScene(root);
+      poster?.dispose();
+      painting?.dispose();
     };
-  }, [invalidate]);
+  }, [wallet, invalidate, onUnavailable]);
 
   useLayoutEffect(() => {
     if (!(camera instanceof PerspectiveCamera)) return;
