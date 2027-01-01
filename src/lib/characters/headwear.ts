@@ -3,10 +3,35 @@ import { BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttri
 import { crownRadiusAt } from "./sheet";
 import { applyInkOutline } from "./ink";
 import { spring } from "./motion";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 type Point = [number, number, number];
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 type Section = [row: number, left: number, right: number, radius: number];
+
+// A tapered ink stroke with a round cross-section stays visible from either side.
+function fineStrands(paths: Point[][], radius: number) {
+  const tubes = paths.map(points => {
+    const curve = new CatmullRomCurve3(points.map(p => new Vector3(...p)));
+    const segments = 12, sides = 5;
+    const tube = new TubeGeometry(curve,segments,radius,sides);
+    const pos = tube.attributes.position;
+    const center = new Vector3(), vertex = new Vector3();
+    for (let row=0;row<=segments;row++) {
+      const t = row/segments;
+      curve.getPointAt(t,center);
+      for (let j=0;j<=sides;j++) {
+        const i = row*(sides+1)+j;
+        vertex.fromBufferAttribute(pos,i).lerp(center,.9*t*t);
+        pos.setXYZ(i,vertex.x,vertex.y,vertex.z);
+      }
+    }
+    return tube;
+  });
+  const geometry = mergeGeometries(tubes);
+  tubes.forEach(tube => tube.dispose());
+  return geometry;
+}
 
 // Round the traced contours between samples without moving the original landmarks.
 function contour(rows: number[][], j: number) {
@@ -361,6 +386,26 @@ export function createHeadwear(look: Record<string, string>) {
       tail.geometry.scale(1,0.00079/0.00095,1);
       tail.position.set(...tie);
       tail.name = "Pigtail";
+      // Trace wisps from the same crop as the hair, in the swinging tail's frame.
+      const wisp = (row: number, depth: number, ...offsets: Point[]): Point[] => {
+        const [y,left,right] = sections[row];
+        const x = side<0 ? left : right;
+        return [[-10,0,0] as Point,...offsets].map(([dx,dy,dz]): Point => [
+          (x-bandX+side*dx)*.00095,(bandY-y-dy)*.00079,(depth+dz)*.00095,
+        ]);
+      };
+      const hairs = new Mesh(fineStrands([
+        wisp(1,3,[14,-22,4],[45,-25,9],[64,-11,7]),
+        wisp(2,-11,[24,-17,-5],[42,-8,-8],[56,17,1]),
+        wisp(4,14,[22,25,7],[17,60,12],[27,83,6]),
+        wisp(6,-12,[15,35,-6],[17,71,-4],[42,96,5],[55,94,8]),
+        wisp(9,9,[19,22,7],[45,36,1],[58,33,-4]),
+        wisp(10,-6,[16,20,-6],[36,33,-2],[47,51,4]),
+        ...(side<0 ? [wisp(5,8,[13,12,4],[8,39,6],[16,52,9])] :
+          [wisp(3,-4,[28,4,-6],[40,20,0],[50,18,4])]),
+      ],.00145),finish("#1b0d06"));
+      hairs.name = "Pigtail flyaways";
+      tail.add(hairs);
       hairPivot(side,tie)(tail);
     }
     pigtail(-1,240,115,[
@@ -510,6 +555,24 @@ export function createHeadwear(look: Record<string, string>) {
       return [x+radius*Math.sin(a), y, z+radius*Math.cos(a), u, v];
     }),cap);
     edge.name = "Cap Edge";
+    // Start inside the rolled lip and follow the local outward direction.
+    const frays = [.09,.31,.34,.68,.88].map((t,i) => {
+      const [x,y,z] = bill(t,1,.5);
+      const a = turn+(2*t-1)*1.09;
+      const point = (out: number, up: number, across: number): Point => [
+        x+out*Math.sin(a)+across*Math.cos(a), y+up, z+out*Math.cos(a)-across*Math.sin(a),
+      ];
+      const sign = i%2 ? -1 : 1;
+      return [point(0,0,0),point(.009,.003*sign,.003),
+        point(.014,-.004,sign*.008),point(.016+i*.002,-.011-i*.002,sign*.005)];
+    });
+    for (const a of [-1.68,1.91,2.63]) {
+      const x=Math.sin(a), z=Math.cos(a), y=rim(z);
+      frays.push([[.172*x,y,.152*z],[.181*x,y-.003,.161*z],
+        [.184*x,y-.015,.167*z],[.19*x,y-.021,.161*z]]);
+    }
+    const threads = add(fineStrands(frays,.00115),finish("#0a1420"));
+    threads.name = "Loose cap threads";
     // The bill converges to a single point at each temple. Carry the
     // neighboring face normal through those tips and around the rolled lip.
     for (const face of [top, under]) {
