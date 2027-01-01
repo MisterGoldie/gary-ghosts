@@ -173,7 +173,7 @@ function goldChain(stretch: number, sheet: Mesh, pivot: Group) {
   if (chainTemplate?.stretch!==stretch) chainTemplate = chainShape(stretch);
   const {path,geometry} = chainTemplate;
   const material = new MeshPhongMaterial({
-    color: "#bb9131", specular: "#efdaa4", shininess: 24, emissive: "#86651e",
+    color: "#bb9131", specular: "#ffe2a1", shininess: 62, emissive: "#76581a",
   });
   const chain = new Mesh(geometry.clone(), material);
   chain.name = "Gold Chain";

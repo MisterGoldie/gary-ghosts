@@ -333,8 +333,8 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     : "";
   const material = new MeshPhongMaterial({
     color: new Color(finish ? sheetColors[finish] : "#383540"),
-    side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 8,
-    specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#0c0a0a",
+    side: DoubleSide, vertexColors: true, shininess: sheen ? 72 : 10,
+    specular: gold ? "#edb453" : sheen ? "#b9c6dc" : "#191713",
   });
   material.customProgramCacheKey = () => `sheet-${finish}-${eyes}-${mouth}`;
   material.onBeforeCompile = shader => {
@@ -464,6 +464,41 @@ export function createSheet(name?: string, id?: number, eyes?: string, mouth?: s
     ` + shader.fragmentShader;
     // Preserve ink and paint in dim rooms. Source transparency belongs to
     // the flat layer, not the 3D silhouette or the camera's close-up fade.
+    // Resolve yarn only when it spans several pixels. The integer number of
+    // threads around a ring keeps the weave continuous across the rear seam.
+    if (!sheen) shader.fragmentShader = shader.fragmentShader
+      .replace("#include <normal_fragment_maps>", `
+        #include <normal_fragment_maps>
+        vec3 clothNormal = normal;
+        float sleeve = 1.0 - step(0.2, clothPosition.y);
+        float circumference = mix(156.0, 50.0, sleeve);
+        float azimuth = atan(clothPosition.x, clothPosition.z + 0.000001);
+        vec2 yarn = vec2(azimuth * circumference, clothPosition.y * 880.0);
+        vec3 clothPixel = fwidth(clothPosition);
+        float footprint = max(clothPixel.y * 140.0, length(clothPixel.xz) * circumference /
+          (6.2831853 * max(length(clothPosition.xz), 0.02)));
+        float detail = 1.0 - smoothstep(0.21, 0.47, footprint);
+        float warp = cos(yarn.x + 0.18*sin(yarn.y));
+        float weft = cos(yarn.y + 0.18*sin(yarn.x));
+        float grain = (warp + weft + 0.5*warp*weft) * detail;
+        float crease = (1.0 - smoothstep(-0.97, -0.25, ink.y))
+          * (1.0 - smoothstep(0.0, ink.w, max(ink.z,0.0)));
+        float relief = 0.000085 * grain - 0.0028 * crease;
+        // Surface gradient of the height field in view space. Preserve the
+        // smooth silhouette normal for the hand-drawn ink pass.
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        vec3 bx = cross(dy,normal), by = cross(normal,dx);
+        float det = dot(dx,bx);
+        vec3 slope = bx*dFdx(relief) + by*dFdy(relief);
+        normal = normalize(normal - sign(det)*slope/max(abs(det),1e-10));
+        diffuseColor.rgb *= 1.0 + grain*0.022 - crease*0.115;
+      `)
+      .replace("#include <opaque_fragment>", `
+        normal = clothNormal;
+        float nap = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+        outgoingLight += diffuseColor.rgb * 0.12 * nap * nap;
+        #include <opaque_fragment>
+      `);
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
       #ifdef USE_MAP
         vec2 paintUv = vMapUv;

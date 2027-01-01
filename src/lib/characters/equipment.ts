@@ -14,9 +14,13 @@ const slug = (value: string) => value.toLowerCase().replaceAll(" ", "-");
 
 // The generator paints only exposed parts. Use the artwork wherever it has
 // coverage, and the sculpt's own colors for surfaces hidden in the original.
-function paint(wobbleScale = 1, gripTape = false) {
-  const material = new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, specular: "#202020" });
-  if (gripTape) material.defines = { GRIP_TAPE: 1 };
+function paint(finish: string, wobbleScale = 1) {
+  const [specular, shininess] = finishes[finish] ?? ["#202020", 18];
+  const material = new MeshPhongMaterial({ vertexColors: true, side: DoubleSide, specular, shininess });
+  material.customProgramCacheKey = () => "equipment-" + wobbleScale;
+  if (finish === "grip") material.defines = { GRIP_TAPE: 1 };
+  if (finish === "leather") material.defines = { LEATHER_UPPER: 1 };
+  if (finish === "denim") material.defines = { TROUSERS: 1 };
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "")
       .replace("#include <color_fragment>", `
@@ -35,11 +39,29 @@ function paint(wobbleScale = 1, gripTape = false) {
           vec4 art = texture2D(map, vMapUv);
           if (vMapUv.x > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, art.rgb, art.a);
         #endif
+      `).replace("#include <lights_phong_fragment>", `
+        #include <lights_phong_fragment>
+        #ifdef LEATHER_UPPER
+          // The upper and rubber welt share one mesh. vInkPosition includes
+          // the boot's uniform 0.855 scale, applied about the hip.
+          float upper = smoothstep(-0.297, -0.281, vInkPosition.y);
+          float pores = inkNoise((vInkPosition.xy + vInkPosition.z * vec2(.64,.87))*325.0);
+          float closeUp = 1.0 - smoothstep(.003,.008,length(fwidth(vInkPosition)));
+          material.specularColor *= mix(.055, 1.0, upper);
+          material.specularShininess = mix(7.0, shininess + (pores-.5)*17.0*closeUp, upper);
+          material.diffuseColor *= 1.0 + (pores-.5)*.09*upper*closeUp;
+        #endif
       `).replace("#include <opaque_fragment>", `
         outgoingLight = outgoingLight * 0.9 + diffuseColor.rgb * 0.19;
         #ifdef BOOT_ART
           // Keep the illustrated midtones stable across the gallery and house lights.
-          outgoingLight = mix(diffuseColor.rgb, outgoingLight, 0.22);
+          outgoingLight = mix(diffuseColor.rgb, outgoingLight, 0.22)
+            + reflectedLight.directSpecular * 0.48;
+        #endif
+        #ifdef TROUSERS
+          // Soft occlusion inside the boot collar and beneath the sheet.
+          outgoingLight *= 0.78 + 0.22 * smoothstep(-0.005,0.045,vInkPosition.y)
+            * (1.0 - smoothstep(0.16,0.29,vInkPosition.y));
         #endif
         outgoingLight *= mix(0.23, 1.0, smoothstep(0.02, 0.18, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
@@ -48,6 +70,12 @@ function paint(wobbleScale = 1, gripTape = false) {
   };
   return material;
 }
+
+const finishes: Record<string, [string, number]> = {
+  denim: ["#171619", 8], leather: ["#47413e", 32], rubber: ["#141313", 7],
+  grip: ["#111111", 6], Skateboard: ["#363028", 24], Guitar: ["#58514c", 64],
+  Backpack: ["#4b5060", 39], Wings: ["#272329", 13], Swords: ["#858994", 73],
+};
 
 // Batch the detailed parts of each rigid object into one draw call.
 function builder() {
@@ -131,7 +159,7 @@ function pantsFoldOverlay(color: string) {
 }
 
 export function createPants(name: string | undefined, color: string, addFoldLines = false) {
-  const material = paint();
+  const material = paint("denim");
   const url = name ? "/ghost-pants/" + slug(name) + ".webp" : addFoldLines ? pantsFoldOverlay(color) : undefined;
   // From inside the boot to under the sheet. The wider rings bunch at the
   // ankles and knees. Last three columns locate each leg in the 280x310 crop.
@@ -943,7 +971,7 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
 }
 
 export function createEquipment(shoe: string, color: string, back?: string) {
-  const footwear = paint(0.65);
+  const footwear = paint("leather", 0.65);
   const detailed = shoe === "Outside Clothes" || shoe === "All Hallows Eve";
   const leather = bootLeather(shoe);
   const glow = shoe === "Light Ups" ? new MeshBasicMaterial({
@@ -953,26 +981,26 @@ export function createEquipment(shoe: string, color: string, back?: string) {
   const lightsMaterial = shoe === "Light Ups" ? new MeshBasicMaterial({
     vertexColors: true, toneMapped: false,
   }) : undefined;
-  if (leather) footwear.defines = { BOOT_ART: 1 };
+  if (leather) footwear.defines = { ...footwear.defines, BOOT_ART: 1 };
   const base = "/ghost-shoes/"+slug(shoe);
   const layers = [{ material: footwear, url: leather?.url ?? base+(detailed ? "-boot.svg" : ".webp") }];
-  const tread = detailed ? paint(0.35) : undefined;
+  const tread = detailed ? paint("rubber", 0.35) : undefined;
   if (tread) layers.push({ material: tread, url: base+"-tread.webp" });
   const group = new Group();
   if (back) {
-    const material = paint();
+    const material = paint(back);
     layers.push({ material, url: "/ghost-backs/"+slug(back)+(back==="Backpack" ? "-front" : "")+".webp" });
     if (back === "Skateboard") {
-      const grip = paint(1, true);
+      const grip = paint("grip");
       layers.push({ material: grip, url: "/ghost-backs/skateboard-back.webp" });
       group.add(skateboard(material, grip));
     } else if (back === "Backpack") {
-      const rear = paint();
+      const rear = paint(back);
       rear.side = FrontSide;
       layers.push({ material: rear, url: "/ghost-backs/backpack-back.webp" });
       group.add(backpack(material, rear));
     } else if (back === "Guitar") {
-      const rear = paint();
+      const rear = paint(back);
       layers.push({ material: rear, url: "/ghost-backs/guitar-back.webp" });
       group.add(guitar(material,rear));
     } else group.add(backItem(back, material));

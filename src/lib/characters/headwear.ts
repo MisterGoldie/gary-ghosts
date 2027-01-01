@@ -229,10 +229,17 @@ export function createHeadwear(look: Record<string, string>) {
     const key = name ?? color;
     const cached = materials.get(key);
     if (cached) return cached;
+    const hair = key === "Afro Puffs" || key === "Pigtails";
+    const metal = key === "Halo" || key === "Antennae" || key === "#4b4d51";
+    const fabric = key === "Santa Hat" || key === "Ski Mask" || key === "Baseball Cap" || key.endsWith("Headband");
     const material = new MeshPhongMaterial({
-      color, side: DoubleSide, specular: "#141414", shininess: 18,
+      color, side: DoubleSide,
+      specular: metal ? "#86847d" : hair ? "#463328" : fabric ? "#161311" : "#282422",
+      shininess: metal ? 68 : hair ? 25 : fabric ? 7 : 18,
       alphaTest: name === "Santa Hat" ? 0.25 : 0,
     });
+    if (hair) material.defines = { HAIR_FIBERS: 1 };
+    if (fabric || key === "#fffaf2") material.defines = { SOFT_FABRIC: 1 };
     const curls = name === "Afro Puffs";
     const smooth = curls || ["Dumbo Ears", "Dumbo Ears Back", "Pigtails", "Santa Hat", "Baseball Cap"].includes(key);
     material.customProgramCacheKey = () => curls ? "curl-profile" : name === "Santa Hat" ? "santa-profile" : smooth ? "round-profile" : "headwear";
@@ -255,6 +262,16 @@ export function createHeadwear(look: Record<string, string>) {
         #endif
       `).replace("#include <opaque_fragment>", `
         outgoingLight = outgoingLight * 0.76 + diffuseColor.rgb * 0.4;
+        #ifdef HAIR_FIBERS
+          // Break the sheen into locks along the original strand direction.
+          vec2 flow = vec2(vInkPosition.x + .028*sin(19.0*vInkPosition.y), vInkPosition.z);
+          float locks = inkNoise(flow * 83.0);
+          outgoingLight += reflectedLight.directSpecular * locks * 0.65;
+        #endif
+        #ifdef SOFT_FABRIC
+          float fuzz = 1.0 - abs(dot(normal,normalize(vViewPosition)));
+          outgoingLight += diffuseColor.rgb * .16 * fuzz * fuzz;
+        #endif
         outgoingLight *= mix(0.15, 1.0, smoothstep(0.03, 0.21, abs(dot(normal, normalize(vViewPosition)))));
         #include <opaque_fragment>
       `);

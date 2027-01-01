@@ -15,6 +15,7 @@ import { attachPet, hasPetGhost } from "./pet";
 import { attachBrushPaint, painterTool, sculptPainterTool } from "./painter";
 import { createJunior } from "./junior";
 import { createSheet } from "./sheet";
+import { bakeCharacterOcclusion } from "./occlusion";
 import rarity from "@/data/v2-rarity.json";
 import type { Bounds, WalkPose } from "../exploration/movement";
 import type { GalleryPose } from "./gallery-poses";
@@ -52,7 +53,7 @@ const colors: Record<string, string> = {
 };
 
 // One draw call per articulated part, including the stitches, fingers and boot laces.
-function sculpt(material: MeshLambertMaterial, build: (part: ReturnType<typeof tools>) => void) {
+function sculpt(material: MeshLambertMaterial | MeshPhongMaterial, build: (part: ReturnType<typeof tools>) => void) {
   const parts: BufferGeometry[] = [];
   const form = new Object3D();
   function tools() {
@@ -82,7 +83,7 @@ function sculpt(material: MeshLambertMaterial, build: (part: ReturnType<typeof t
   return parts.length ? new Mesh(mergeGeometries(parts), material) : new Group();
 }
 
-function wristwatch(material: MeshLambertMaterial) {
+function wristwatch(material: MeshPhongMaterial) {
   const watch = sculpt(material, ({ add }) => {
     // Wrap the elliptical forearm and leave narrow ink gaps between links.
     add(new CylinderGeometry(0.019, 0.018, 0.024, 32), ink, [0,0,0], [1,1,0.94]);
@@ -137,6 +138,23 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   const group = new Group();
   group.name = id ? "Gary Ghost #" + id : "Gary Ghost";
   const material = new MeshLambertMaterial({ vertexColors: true });
+  const watchMetal = look.Wristwatch ? new MeshPhongMaterial({
+    vertexColors: true, specular: "#99918b", shininess: 86,
+  }) : undefined;
+  if (watchMetal) watchMetal.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      // The crystal sits just above the bezel on the front of the case.
+      float crystal = smoothstep(.025,.026,vInkPosition.z);
+      float glint = 1.0 - abs(dot(normal,normalize(vViewPosition)));
+      outgoingLight += vec3(.34,.41,.47) * crystal * glint * glint;
+      #include <opaque_fragment>
+    `);
+    applyInkOutline(shader, "handDrawn", 0.5);
+  };
+  const gloves = look["Arm Color"] ? new MeshPhongMaterial({
+    vertexColors: true, specular: "#54403c", shininess: 30,
+  }) : undefined;
+  if (gloves) gloves.onBeforeCompile = shader => applyInkOutline(shader, "handDrawn");
   // A little fill keeps the sheet readable in the unlit corners of the cellar.
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>",
@@ -207,7 +225,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
     const pose = look["Arm Color"] ? undefined :
       handPose(s, gesture, stretch, angle, palmY, material);
     yield;
-    const arm = sculpt(material, ({ add, ball }) => {
+    const arm = sculpt(gloves ?? material, ({ add, ball }) => {
       ball(hand, [0, -0.243, 0], [0.017, 0.085, 0.016]);
       // Only the Boxing orientation uses Arm Color in the final 750.
       if (look["Arm Color"]) return sculptBoxingGlove(s, palmY, add);
@@ -226,7 +244,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
       }
     }
     arm.add(sheet.sleeve(s));
-    if (look.Wristwatch && s === -1) arm.add(wristwatch(material));
+    if (watchMetal && s === -1) arm.add(wristwatch(watchMetal));
     arm.scale.y = 1 / stretch;
     arm.position.set(s * 0.174, 0.741, 0);
     arm.rotation.z = angle;
@@ -270,6 +288,8 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
     ...gear.materials, ...items.layers.map(layer => layer.material), ...items.materials, ...glitchMaterials];
   if (junior) accessories.push(junior.green, ...junior.layers.map(layer => layer.material));
   if (items.chain) accessories.push(items.chain.material);
+  if (watchMetal) accessories.push(watchMetal);
+  if (gloves) accessories.push(gloves);
   const petMaterial = hasPetGhost(id) ? material.clone() : undefined;
   const updatePet = petMaterial ? attachPet(group, body, limbs[1].arm,
     sculpt(material, ({ ball }) => {
@@ -304,6 +324,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
     object.castShadow = solid && !object.userData.lightEffect;
     object.receiveShadow = solid && !object.userData.lightEffect;
   });
+  if (castShadow) yield* bakeCharacterOcclusion(group);
   const { last } = motion;
   const direction = new Vector3(), resting = new Vector3(), rotation = new Quaternion();
   const armLength = look["Arm Color"] ? .49 : .32;

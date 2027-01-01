@@ -1334,6 +1334,53 @@ test("sheet material uses a restrained clean contour", () => {
   avatar.dispose();
 });
 
+test("contact shading follows fitted gear and stays off light effects and the floor", t => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(110, undefined, { castShadow: true });
+  t.after(() => avatar.dispose());
+  const { mesh, material } = avatar.sheet;
+  const { contactAO, position } = mesh.geometry.attributes;
+  assert.equal(contactAO.count, position.count);
+  assert.ok(contactAO.normalized);
+  const cap = [], chest = [];
+  for (let i=0; i<position.count; i++) {
+    const h = position.getY(i);
+    if (h > 1.03) cap.push(contactAO.getX(i));
+    if (h > .55 && h < .66 && position.getZ(i) > .14) chest.push(contactAO.getX(i));
+  }
+  const mean = values => values.reduce((a,b) => a+b,0)/values.length;
+  assert.ok(mean(cap) > mean(chest) + .05);
+  assert.ok(Math.max(...contactAO.array) <= 96);
+  const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /outgoingLight \*= 1.0 - vContactAO/);
+  assert.equal(avatar.group.getObjectByName("Player contact shadow").geometry.attributes.contactAO, undefined);
+  const pack = createPlayerGhost(292, undefined, { castShadow: true });
+  t.after(() => pack.dispose());
+  assert.equal(pack.group.getObjectByName("Backpack sparks and flames").geometry.attributes.contactAO, undefined);
+});
+
+test("cloth has filtered woven relief, metal keeps its gloss and boots have a matte tread", () => {
+  const { createSheet } = require("../src/lib/characters/sheet.ts");
+  for (const name of ["Cool Blue", "24K", "Metallic"]) {
+    const sheet = createSheet(name);
+    const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+    sheet.material.onBeforeCompile(shader);
+    assert.equal(shader.fragmentShader.includes("float relief"), name === "Cool Blue");
+    if (name === "Cool Blue") assert.match(shader.fragmentShader, /fwidth\(clothPosition\)/);
+    else assert.ok(sheet.material.shininess >= 60);
+    sheet.mesh.geometry.dispose();
+    sheet.material.dispose();
+    sheet.threads.geometry.dispose();
+    sheet.threads.material.dispose();
+  }
+  const { createEquipment } = require("../src/lib/characters/equipment.ts");
+  const { layers } = createEquipment("Outside Clothes", "#ffffff", "Guitar");
+  const [upper, tread, guitar] = layers.map(layer => layer.material);
+  assert.ok(tread.shininess < upper.shininess && upper.shininess < guitar.shininess);
+  layers.forEach(layer => layer.material.dispose());
+});
+
 test("Orange Patch keeps its light-blue patch on the front, not the sides or back", () => {
   const { createSheet } = require("../src/lib/characters/sheet.ts");
   const sheet = createSheet("Orange Patch", 86);
@@ -1388,7 +1435,8 @@ test("hand-drawn outlines thicken limbs and gear", () => {
     const equipment = createPlayerGhost(token.id);
     const prefix = category === "Pants Color" ? "/ghost-pants/" :
       category === "Shoe Color" ? "/ghost-shoes/" : "/ghost-backs/";
-    const layer = equipment.layers.find(item => item.url?.startsWith(prefix));
+    const layer = equipment.layers.find(item => item.url?.startsWith(prefix) ||
+      (category === "Shoe Color" && item.material.defines?.BOOT_ART));
     assert.ok(layer, prefix);
     const shader = assertHandDrawn(layer.material);
     if (category === "Shoe Color") {
