@@ -47,6 +47,20 @@ function tour(t) {
   return { select, idle, drain, drainIdle, shown, requests, finish };
 }
 
+test("wardrobe avatars cast dynamic shadows without turning their contact plane into a caster", async t => {
+  const { select, drain, shown, finish } = tour(t);
+  select(415);
+  drain();
+  await finish();
+  const avatar = shown[0];
+  const contact = avatar.group.getObjectByName("Player contact shadow");
+  let casters = 0;
+  avatar.group.traverse(object => { if (object.isMesh && object.castShadow) casters++; });
+  assert.ok(casters > 0);
+  assert.equal(contact.visible, true);
+  assert.equal(contact.castShadow, false);
+});
+
 test("a prepared next ghost and a quick switch back require no builds or requests", async t => {
   const { select, drain, drainIdle, idle, shown, requests, finish } = tour(t);
   select(415);

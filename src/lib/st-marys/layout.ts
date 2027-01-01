@@ -32,7 +32,7 @@ export function hospitalInteriorLighting(night: boolean) {
       ground: "#666b64",
       intensity: night ? .45 : 1.1,
     },
-    key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .22 : .82 },
+    key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .5 : .9 },
     corridor: {
       color: night ? "#ffd4a0" : "#dcefe5",
       center: night ? 7.2 : 5.5,

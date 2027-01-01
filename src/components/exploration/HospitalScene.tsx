@@ -359,7 +359,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <color attach="background" args={[haze]} />
     <fog attach="fog" args={[haze, night ? 4 : 9, night ? 25 : 38]} />
     <hemisphereLight args={[lighting.hemisphere.sky,lighting.hemisphere.ground,lighting.hemisphere.intensity]} />
-    <directionalLight ref={shadowLight} name="Hospital interior key shadow" position={[3,6,2]}
+    <directionalLight ref={shadowLight} name="Hospital interior key shadow" position={[3,elevation(level)+6,2]}
       color={lighting.key.color} intensity={lighting.key.intensity} castShadow shadow-mapSize={[512,512]}
       shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14}
       shadow-camera-near={.1} shadow-camera-far={22} shadow-normalBias={.04} shadow-bias={-.0002} />

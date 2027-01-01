@@ -15,9 +15,9 @@ const { garyStories } = require("../src/lib/gary-stories.ts");
 const { createInteriorGesture } = require("../src/lib/exploration/gesture.ts");
 const { hitsClue, hitsLivingRoomBook } = require("../src/lib/ammons-book.ts");
 
-test("the third-person player uses a soft contact shadow suitable for both interiors", () => {
+test("the third-person player combines a soft contact shadow with dynamic shadow casting", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
-  const avatar = createPlayerGhost(399);
+  const avatar = createPlayerGhost(399, undefined, { castShadow: true });
   const shadow = avatar.group.getObjectByName("Player contact shadow");
   assert.ok(shadow instanceof THREE.Mesh);
   assert.ok(shadow.material.map instanceof THREE.DataTexture);
@@ -26,6 +26,10 @@ test("the third-person player uses a soft contact shadow suitable for both inter
   assert.ok(alphaAt(width >> 1, height >> 1) > alphaAt(width >> 1, 0));
   assert.equal(alphaAt(0, 0), 0);
   assert.ok(shadow.material.transparent && !shadow.material.depthWrite);
+  assert.equal(shadow.castShadow, false);
+  let casters = 0;
+  avatar.group.traverse(object => { if (object.isMesh && object.castShadow) casters++; });
+  assert.ok(casters > 0);
   avatar.dispose();
 });
 
@@ -893,14 +897,19 @@ test("indoor rendering batches props, changes with daylight and disposes its res
     item.isPointLight && item.position.x === 3 && item.position.z === 1.3);
   const lamp = model.group.children.find(item =>
     item.isPointLight && item.position.x === -2.74 && item.position.z === -0.41);
-  assert.ok(windowLight && lamp);
+  const characterShadow = model.group.getObjectByName("Ammons dynamic character shadow");
+  assert.ok(windowLight && lamp && characterShadow?.isDirectionalLight && characterShadow.castShadow);
   model.setNight(true);
   const night = light.intensity;
+  assert.equal(characterShadow.intensity, 0.5);
+  assert.equal(characterShadow.color.getHexString(), "b8c5e0");
   assert.equal(windowLight.intensity, 2.4);
   assert.equal(windowLight.color.getHexString(), "91addb");
   assert.equal(lamp.intensity, 5.4);
   model.setNight(false);
   assert.ok(light.intensity > night);
+  assert.equal(characterShadow.intensity, 0.65);
+  assert.equal(characterShadow.color.getHexString(), "fff0d6");
   assert.equal(windowLight.intensity, 6.8);
   assert.equal(windowLight.color.getHexString(), "c9e2ff");
   assert.equal(lamp.intensity, 1.4);
@@ -1035,9 +1044,12 @@ test("the textured ghost has depth, bounded geometry and releases its GPU resour
   for (const name of ["Tattered robe", "Pleated collar", "Recessed hood"]) {
     const part = ghost.group.getObjectByName(name);
     assert.equal(part.material.map, art);
+    assert.equal(part.castShadow, true);
     const bounds = new THREE.Box3().setFromObject(part, true);
     assert.ok(bounds.max.z - bounds.min.z > 0.12, name);
   }
+  assert.equal(ghost.group.getObjectByName("Curled hood tip").castShadow, true);
+  assert.equal(ghost.group.getObjectByName("Ghost contact shadow").castShadow, false);
   assert.ok(triangles < 35000);
   const disposed = new Set();
   for (const resource of resources) resource.addEventListener("dispose", () => disposed.add(resource));

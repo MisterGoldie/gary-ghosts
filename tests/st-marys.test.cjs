@@ -1023,6 +1023,8 @@ test("the roaming ghost visits all three areas without crossing closed walls", t
   let seed = 540;
   const ghost = createHospitalGhost(texture, () => (seed = seed*16807 % 2147483647) / 2147483647);
   t.after(() => { ghost.dispose(); texture.dispose(); floor.dispose(); });
+  assert.equal(ghost.group.getObjectByName("Tattered robe").castShadow, true);
+  assert.equal(ghost.group.getObjectByName("Ghost contact shadow").castShadow, false);
   const eye = new Vector3(0,1.51,8);
   const seen = new Set();
   for (let frame=0;frame<2400;frame++) {

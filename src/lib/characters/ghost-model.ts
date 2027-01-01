@@ -191,6 +191,7 @@ export function createGhostModel(art: THREE.Texture) {
   const cloth = new THREE.Mesh(robe(), fabric);
   cloth.name = "Tattered robe";
   const { face, tip, collar } = ghostHood(fabric);
+  for (const mesh of [cloth, face, tip, collar]) mesh.castShadow = true;
   body.add(cloth, collar);
   head.add(face, tip);
   const glow = new THREE.MeshBasicMaterial({
@@ -205,8 +206,10 @@ export function createGhostModel(art: THREE.Texture) {
   }
   const shadow = new THREE.MeshBasicMaterial({ map: radial, color: "#100c12", transparent: true, depthWrite: false });
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.74), shadow);
+  pool.name = "Ghost contact shadow";
   pool.rotation.x = -PI / 2;
   pool.position.y = 0.022;
+  pool.receiveShadow = false;
   group.add(pool);
   const geometries = new Set<THREE.BufferGeometry>();
   group.traverse(child => { if (child instanceof THREE.Mesh) geometries.add(child.geometry); });
@@ -222,7 +225,7 @@ export function createGhostModel(art: THREE.Texture) {
       cloth.morphTargetInfluences![0] = cos(time * 2.24);
       cloth.morphTargetInfluences![1] = sin(time * 2.24);
       glow.opacity = opacity * (0.46 + 0.13 * sin(time * 2.15));
-      shadow.opacity = onStairs ? 0 : opacity * (0.64 - 0.08 * bob);
+      shadow.opacity = onStairs ? 0 : opacity * (0.28 - 0.04 * bob);
       fabric.opacity = opacity;
       if (fabric.transparent !== (opacity < 1)) {
         fabric.transparent = opacity < 1;

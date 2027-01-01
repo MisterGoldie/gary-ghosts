@@ -124,7 +124,7 @@ export function createWardrobe(show: (avatar: Avatar | null) => void, redraw: ()
 
   function prepare(id: Choice) {
     const slot: Slot = { id, ready: false, disposed: false, cancel: () => {}, urls: new Set() };
-    const build = buildPlayerGhost(id, motion, { floorShadow: false });
+    const build = buildPlayerGhost(id, motion, { floorShadow: true, castShadow: true });
     const step = () => {
       if (slot.disposed) return;
       const start = performance.now();

@@ -153,7 +153,23 @@ export function createAmmonsInteriorModel() {
   const chair = basementChair(kit);
   const bookcase = bindShelfBooks(kit, books);
   const ambient = new THREE.HemisphereLight("#b8d7fa", "#a8998d", 1);
+  const characterShadow = new THREE.DirectionalLight("#fff0d6", 0.65);
+  characterShadow.name = "Ammons dynamic character shadow";
+  characterShadow.position.set(3.4, 8, 4.2);
+  characterShadow.castShadow = true;
+  characterShadow.shadow.mapSize.set(512, 512);
+  characterShadow.shadow.camera.left = -6;
+  characterShadow.shadow.camera.right = 6;
+  characterShadow.shadow.camera.top = 6;
+  characterShadow.shadow.camera.bottom = -6;
+  characterShadow.shadow.camera.near = 0.1;
+  characterShadow.shadow.camera.far = 22;
+  characterShadow.shadow.camera.updateProjectionMatrix();
+  characterShadow.shadow.normalBias = 0.04;
+  characterShadow.shadow.bias = -0.0002;
+  characterShadow.shadow.autoUpdate = true;
   group.add(ambient);
+  group.add(characterShadow, characterShadow.target);
   const lamp = point(-2.74, 1.52, -0.41, "#ffad57", 5.4, 4.2);
   const hearth = point(0.36, 1.57, -0.37, "#ffb15e", 1.9, 3);
   const windowLight = point(3, 1.95, 1.3, "#99ceff", 3.5, 4.8);
@@ -224,6 +240,8 @@ export function createAmmonsInteriorModel() {
     setNight(night: boolean) {
       ambient.intensity = night ? 0.55 : 1.3;
       ambient.color.set(night ? "#b4d1f9" : "#fff0d6");
+      characterShadow.intensity = night ? 0.5 : 0.65;
+      characterShadow.color.set(night ? "#b8c5e0" : "#fff0d6");
       surfaces.glass.color.set(night ? "#759bd1" : "#fffbe3");
       surfaces.shade.color.set(night ? "#ffb665" : "#ffe2ac");
       surfaces.glow.opacity = night ? 0.48 : 0.23;
@@ -243,6 +261,7 @@ export function createAmmonsInteriorModel() {
       livingLight.dispose();
       kitchenLight.dispose();
       cellarLight.dispose();
+      characterShadow.dispose();
       Object.values(shapes).forEach(shape => shape.dispose());
       Object.values(surfaces).forEach(surface => surface.dispose());
       Object.values(patterns).forEach(texture => texture?.dispose());

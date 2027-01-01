@@ -105,7 +105,9 @@ export function createPlayerMotion() {
   return { last: new Vector3(), facing: 0, heading: 0, phase: 0, clothTravel: 0, stride: 0, run: 0, initialized: false };
 }
 
-export function createPlayerGhost(id?: number, motion = createPlayerMotion(), options: {floorShadow?: boolean} = {}) {
+type PlayerGhostOptions = { floorShadow?: boolean; castShadow?: boolean };
+
+export function createPlayerGhost(id?: number, motion = createPlayerMotion(), options: PlayerGhostOptions = {}) {
   const build = buildPlayerGhost(id,motion,options);
   let part = build.next();
   while (!part.done) part = build.next();
@@ -114,7 +116,8 @@ export function createPlayerGhost(id?: number, motion = createPlayerMotion(), op
 
 // Tours can yield between expensive parts or abandon a superseded selection.
 // The gallery and GLB exporter still consume the same build synchronously.
-export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { floorShadow = true } = {}) {
+export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
+  { floorShadow = true, castShadow = false }: PlayerGhostOptions = {}) {
   const token = ghosts.find(item => item.id === id);
   const look: Record<string, string> = {};
   for (const key of token?.traits ?? []) look[traits[key].category] = traits[key].value;
@@ -284,9 +287,13 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
   }));
   shade.name = "Player contact shadow";
   shade.scale.set(0.554, 1, 0.424);
+  shade.material.opacity = 0.3;
   shade.position.y = 0.014;
   shade.visible = floorShadow;
   group.add(shade);
+  if (castShadow) group.traverse(object => {
+    if (object instanceof Mesh && object !== shade) object.castShadow = true;
+  });
   const { last } = motion;
   const direction = new Vector3(), resting = new Vector3(), rotation = new Quaternion();
   const armLength = look["Arm Color"] ? .49 : .32;
@@ -373,7 +380,7 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(), { 
         part.opacity = opacity;
       }
       shade.visible = floorShadow && !onSteps;
-      shade.material.opacity = 0.38 * opacity;
+      shade.material.opacity = 0.3 * opacity;
       body.position.y = 0.018 + (reduced ? 0 : 0.018 * Math.sin(time * 2.35) * (1-walking)
         + passing * passing * (.017 * walking - .033 * running) + .016 * running);
       if (!gallery) {
