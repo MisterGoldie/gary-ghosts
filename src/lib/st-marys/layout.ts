@@ -25,6 +25,31 @@ export const storey = 3.6;
 export const stairs = { start: 12, run: 3.1, landing: 2.2, steps: 10 };
 export const elevatorZ = 8;
 export const elevation = (level: Level) => (level-1)*storey;
+export function hospitalInteriorLighting(night: boolean) {
+  return {
+    hemisphere: {
+      sky: night ? "#bfd6dc" : "#fff5df",
+      ground: "#666b64",
+      intensity: night ? .45 : 1.1,
+    },
+    key: { color: night ? "#9fb8d5" : "#ffe3bd", intensity: night ? .22 : .82 },
+    corridor: {
+      color: night ? "#ffd4a0" : "#dcefe5",
+      center: night ? 7.2 : 5.5,
+      end: night ? 3.6 : 2.7,
+    },
+    coolWing: { color: night ? "#9fb9dc" : "#bcdfff", intensity: night ? 4.4 : 7.5 },
+    warmWing: { color: night ? "#ffc779" : "#ffe3bd", intensity: night ? 5.2 : 4.5 },
+    elevator: { color: night ? "#ffc47c" : "#ffe2ac", intensity: night ? 4.2 : 3.2 },
+    rooms: {
+      chapel: night ? "#ffc17b" : "#ffd297",
+      general: night ? "#ffe1b4" : "#e4f3dc",
+      intensity: night ? 8 : 6.5,
+    },
+    fifthFloor: { color: night ? "#ffb66d" : "#ffe2b7", intensity: night ? 5.5 : 4 },
+    surgery: { color: night ? "#b4cde5" : "#d6fff8", intensity: night ? 6.5 : 8 },
+  };
+}
 export function levelAt(height: number): Level {
   return levels[Math.max(0,Math.min(4, Math.round(height/storey)))];
 }

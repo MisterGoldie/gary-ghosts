@@ -870,10 +870,21 @@ test("indoor rendering batches props, changes with daylight and disposes its res
   const bounds = new THREE.Box3().setFromObject(model.group);
   assert.ok([...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite));
   const light = model.group.children.find(item => item.isHemisphereLight);
+  const windowLight = model.group.children.find(item =>
+    item.isPointLight && item.position.x === 3 && item.position.z === 1.3);
+  const lamp = model.group.children.find(item =>
+    item.isPointLight && item.position.x === -2.74 && item.position.z === -0.41);
+  assert.ok(windowLight && lamp);
   model.setNight(true);
   const night = light.intensity;
+  assert.equal(windowLight.intensity, 2.4);
+  assert.equal(windowLight.color.getHexString(), "91addb");
+  assert.equal(lamp.intensity, 5.4);
   model.setNight(false);
   assert.ok(light.intensity > night);
+  assert.equal(windowLight.intensity, 6.8);
+  assert.equal(windowLight.color.getHexString(), "c9e2ff");
+  assert.equal(lamp.intensity, 1.4);
   const resources = new Set(meshes.flatMap(mesh => [mesh, mesh.material, mesh.geometry]));
   const disposed = new Set();
   for (const resource of resources) resource.addEventListener("dispose", () => disposed.add(resource));

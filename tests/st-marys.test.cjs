@@ -107,6 +107,17 @@ test("all hospital floors and room doors use the same green signs", () => {
   }
 });
 
+test("hospital interior lighting shifts from cool daylight fill to warm night practicals", () => {
+  const day = hospitalInteriorLighting(false);
+  const night = hospitalInteriorLighting(true);
+  assert.ok(day.hemisphere.intensity > night.hemisphere.intensity);
+  assert.ok(day.coolWing.intensity > night.coolWing.intensity);
+  assert.ok(night.corridor.center > day.corridor.center);
+  assert.ok(night.warmWing.intensity > day.warmWing.intensity);
+  assert.notEqual(day.coolWing.color, night.coolWing.color);
+  assert.notEqual(day.warmWing.color, night.warmWing.color);
+});
+
 test("hospital signs get repeatable edge weathering before crisp legible lettering", t => {
   const originalDocument = global.document;
   const contexts = [];
@@ -156,7 +167,7 @@ test("hospital signs get repeatable edge weathering before crisp legible letteri
 });
 
 const createHospitalInterior = () => structure(floorPlan(interiorPlans,5));
-const { hospitalArrivals, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
+const { hospitalArrivals, hospitalInteriorLighting, hospitalRoom, hospitalStreetView } = require("../src/lib/st-marys/layout.ts");
 const { blocks, walk } = require("../src/lib/exploration/movement.ts");
 const { createFollowCamera } = require("../src/lib/exploration/follow.ts");
 const { createPlayerGhost } = require("../src/lib/characters/player.ts");

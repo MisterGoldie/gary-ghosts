@@ -221,18 +221,18 @@ export function createAmmonsInteriorModel() {
       surfaces.painting.needsUpdate = true;
     },
     setNight(night: boolean) {
-      ambient.intensity = night ? 0.58 : 1.45;
-      ambient.color.set(night ? "#b4d1f9" : "#ffebc6");
+      ambient.intensity = night ? 0.55 : 1.3;
+      ambient.color.set(night ? "#b4d1f9" : "#fff0d6");
       surfaces.glass.color.set(night ? "#759bd1" : "#fffbe3");
       surfaces.shade.color.set(night ? "#ffb665" : "#ffe2ac");
       surfaces.glow.opacity = night ? 0.48 : 0.23;
-      windowLight.intensity = night ? 3.5 : 8;
-      windowLight.color.set(night ? "#99ceff" : "#fff0cc");
+      windowLight.intensity = night ? 2.4 : 6.8;
+      windowLight.color.set(night ? "#91addb" : "#c9e2ff");
       lamp.intensity = night ? 5.4 : 1.4;
-      porch.intensity = night ? 3.2 : 1.6;
-      hearth.intensity = night ? 1.9 : 0.65;
-      pendant.intensity = night ? 5.1 : 2.4;
-      kitchenLight.intensity = night ? 3.2 : 1.2;
+      porch.intensity = night ? 3.2 : 1.1;
+      hearth.intensity = night ? 1.9 : 0.5;
+      pendant.intensity = night ? 4.6 : 1.5;
+      kitchenLight.intensity = night ? 2.8 : 0.8;
     },
     dispose() {
       bookcase.reset();

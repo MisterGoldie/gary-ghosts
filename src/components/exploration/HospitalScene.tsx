@@ -11,7 +11,7 @@ import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { tornPaperMask } from "@/lib/ammons-interior-textures";
 import { advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
-import { elevation, elevatorZ, hospitalArrivals, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
+import { elevation, elevatorZ, hospitalArrivals, hospitalInteriorLighting, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
 import { ExteriorOrbit } from "./ExteriorOrbit";
@@ -353,28 +353,37 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     }
   });
   const haze = night ? "#192627" : "#989782";
+  const lighting = hospitalInteriorLighting(night);
   return <>
     <color attach="background" args={[haze]} />
     <fog attach="fog" args={[haze, night ? 4 : 9, night ? 25 : 38]} />
-    <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#666b64",night ? .5 : 1.05]} />
+    <hemisphereLight args={[lighting.hemisphere.sky,lighting.hemisphere.ground,lighting.hemisphere.intensity]} />
     <directionalLight ref={shadowLight} name="Hospital interior key shadow" position={[3,6,2]}
-      intensity={night ? .25 : .75} castShadow shadow-mapSize={[512,512]}
+      color={lighting.key.color} intensity={lighting.key.intensity} castShadow shadow-mapSize={[512,512]}
       shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14}
       shadow-camera-near={.1} shadow-camera-far={22} shadow-normalBias={.04} shadow-bias={-.0002} />
     <group position-y={elevation(level)}>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
-    {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}
-    <pointLight position={[-6,2.9,1]} color="#afdeff" intensity={12} distance={7} />
-    <pointLight position={[6,2.9,-1]} color="#ffdda5" intensity={12} distance={7} />
-    <pointLight position={[3.4,2.35,elevatorZ]} color="#ffdf9d" intensity={5} distance={4} />
+    {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]}
+      intensity={z === -8 ? lighting.corridor.end : lighting.corridor.center}
+      color={lighting.corridor.color} distance={7} />)}
+    <pointLight position={[-6,2.9,1]} color={lighting.coolWing.color}
+      intensity={lighting.coolWing.intensity} distance={7} />
+    <pointLight position={[6,2.9,-1]} color={lighting.warmWing.color}
+      intensity={lighting.warmWing.intensity} distance={7} />
+    <pointLight position={[3.4,2.35,elevatorZ]} color={lighting.elevator.color}
+      intensity={lighting.elevator.intensity} distance={4} />
     {/* Changing the light count forces new shader variants at the landing. */}
     {Array.from({length: model ? Math.max(...model.floors.map(f=>f.rooms.length)) : 0}, (_,i) => {
       const room = model!.floors[level-1].rooms[i];
       return <pointLight key={`room-${i}`} position={room ? [room.side*5.6,2.94,room.z] : [0,0,0]}
-        color={room?.number===chapel?"#ffc881":"#e4f3dc"} intensity={room ? 11 : 0} distance={5} />;
+        color={room?.number===chapel ? lighting.rooms.chapel : lighting.rooms.general}
+        intensity={room ? lighting.rooms.intensity : 0} distance={5} />;
     })}
     <pointLight position={level===5 ? [-10.18,2.22,8.6] : [-7.2,2.34,0]}
-      color={level===5 ? "#ffbc72" : "#d6fff8"} intensity={level===5 ? 6 : level===3 ? 8 : 0} distance={level===5 ? 5 : 6} />
+      color={level===5 ? lighting.fifthFloor.color : lighting.surgery.color}
+      intensity={level===5 ? lighting.fifthFloor.intensity : level===3 ? lighting.surgery.intensity : 0}
+      distance={level===5 ? 5 : 6} />
     </group>
     {model && <primitive object={model.group} dispose={null} />}
   </>;
