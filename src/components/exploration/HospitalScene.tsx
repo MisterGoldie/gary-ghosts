@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Box3, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
+import { Box3, DirectionalLight, PerspectiveCamera, Raycaster, TextureLoader, Vector2, Vector3 } from "three";
 import { createInteriorGesture } from "@/lib/exploration/gesture";
 import { look, readController, type MovementControls, type WalkPose } from "@/lib/exploration/movement";
 import type { ViewControls } from "@/lib/exploration/view";
@@ -120,6 +120,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans, openedRooms,
   level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps & {openedRooms: Set<number>}) {
   const { camera, gl } = useThree();
+  const shadowLight = useRef<DirectionalLight | null>(null);
   const [model, setModel] = useState<Building | null>(null);
   const { player, follow } = usePlayer(model?.group ?? null, thirdPerson, avatarId, avatarOptions);
   const spirit = useRef<ReturnType<typeof createHospitalGhost> | null>(null);
@@ -144,6 +145,14 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       camera.updateProjectionMatrix();
     };
   }, [camera, thirdPerson]);
+
+  useLayoutEffect(() => {
+    const light = shadowLight.current;
+    if (!light) return;
+    light.target.position.set(0, elevation(level), 0);
+    light.target.updateMatrixWorld();
+    light.shadow.needsUpdate = true;
+  }, [level]);
 
   useLayoutEffect(() => {
     const building = buildHospital(plans.floor,openedRooms);
@@ -348,7 +357,10 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     <color attach="background" args={[haze]} />
     <fog attach="fog" args={[haze, night ? 4 : 9, night ? 25 : 38]} />
     <hemisphereLight args={[night ? "#bfd6dc" : "#fff9dc","#666b64",night ? .5 : 1.05]} />
-    <directionalLight position={[3,6,2]} intensity={night ? .25 : .75} />
+    <directionalLight ref={shadowLight} name="Hospital interior key shadow" position={[3,6,2]}
+      intensity={night ? .25 : .75} castShadow shadow-mapSize={[512,512]}
+      shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14}
+      shadow-camera-near={.1} shadow-camera-far={22} shadow-normalBias={.04} shadow-bias={-.0002} />
     <group position-y={elevation(level)}>
     <FifthFloor active={level===5 && visible && !!model} reduced={reduced} noise={onRecordsNoise}/>
     {[-8,0,8].map(z => <pointLight key={z} position={[0,3,z]} intensity={z === -8 ? 4 : 10} color="#dcffec" distance={7} />)}
@@ -393,7 +405,7 @@ export default function HospitalScene(props: Props & {
 
   if (!plans) return null;
   const street = props.view === "street";
-  return <Canvas shadows={street} dpr={[1,1.5]} camera={camera} aria-hidden="true"
+  return <Canvas shadows dpr={[1,1.5]} camera={camera} aria-hidden="true"
     frameloop={!props.visible ? "never" : street ? "demand" : "always"}>
     <RendererLifecycle onUnavailable={props.onUnavailable} />
     {street ? <Street {...props} plans={plans} /> : <Interior {...props} plans={plans} openedRooms={openedRooms} />}
