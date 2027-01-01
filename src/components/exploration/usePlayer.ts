@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useLayoutEffect, useRef } from "react";
-import { Mesh, MeshPhongMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D } from "three";
+import type { Object3D } from "three";
 import { createFollowCamera } from "@/lib/exploration/follow";
 import type { createPlayerGhost } from "@/lib/characters/player";
 import { createWardrobe } from "@/lib/characters/wardrobe";
@@ -22,15 +22,6 @@ export function usePlayer(model: Object3D | null, thirdPerson: boolean, avatarId
       player.current = avatar;
       // A sibling of the room so the player's sheet cannot block clue raycasts.
       if (avatar) {
-        avatar.group.traverse(object => {
-          if (!(object instanceof Mesh)) return;
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          const solid = materials.every(material =>
-            (material instanceof MeshPhongMaterial || material instanceof MeshLambertMaterial || material instanceof MeshStandardMaterial) &&
-            (!material.transparent || material.alphaTest > 0));
-          object.castShadow = solid;
-          object.receiveShadow = solid;
-        });
         if (traitFill) addTraitFill(avatar.group);
         scene.add(avatar.group);
       }

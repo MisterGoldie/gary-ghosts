@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DataTexture, Float32BufferAttribute, LinearFilter,
   PlaneGeometry, RGBAFormat, UnsignedByteType, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, Object3D, SphereGeometry,
+  MeshLambertMaterial, MeshPhongMaterial, MeshStandardMaterial, Object3D, SphereGeometry,
   Quaternion, TorusGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -294,7 +294,15 @@ export function* buildPlayerGhost(id?: number, motion = createPlayerMotion(),
   shade.visible = floorShadow;
   group.add(shade);
   if (castShadow) group.traverse(object => {
-    if (object instanceof Mesh && object !== shade) object.castShadow = true;
+    if (!(object instanceof Mesh)) return;
+    // Shared by My Ghosts and both worlds. Three's depth pass uses the
+    // artwork's alphaTest for cutouts such as the moving clip-on tie.
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    const solid = materials.every(m =>
+      (m instanceof MeshPhongMaterial || m instanceof MeshLambertMaterial || m instanceof MeshStandardMaterial)
+      && (!m.transparent || m.alphaTest > 0));
+    object.castShadow = solid && !object.userData.lightEffect;
+    object.receiveShadow = solid && !object.userData.lightEffect;
   });
   const { last } = motion;
   const direction = new Vector3(), resting = new Vector3(), rotation = new Quaternion();

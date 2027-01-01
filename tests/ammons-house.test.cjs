@@ -2138,6 +2138,52 @@ test("Gold Chain wraps around the shoulders and back only for its 16 holders", (
   }
 });
 
+test("all head and back traits cast onto the sheet, excluding backpack light effects", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const { ghosts, traits } = require("../src/data/v2-rarity.json");
+  const seen = new Set();
+  for (const [index, trait] of traits.entries()) {
+    if (!["Head Item", "Back Item", "Headband", "Antennae"].includes(trait.category)) continue;
+    const id = ghosts.find(g => g.traits.includes(index)).id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const avatar = createPlayerGhost(id, undefined, { castShadow: true });
+    assert.ok(avatar.sheet.mesh.receiveShadow);
+    const sheet = avatar.sheet.mesh;
+    for (const group of sheet.parent.children.slice(1, 3)) {
+      group.traverse(part => {
+        if (!part.isMesh) return;
+        const solid = part.name !== "Backpack sparks and flames";
+        assert.equal(part.castShadow, solid, trait.value + " " + part.name);
+        assert.equal(part.receiveShadow, solid);
+      });
+    }
+    avatar.dispose();
+  }
+});
+
+test("clip-on tie casts through its cutout and the contact shadow follows its swing", () => {
+  const { createPlayerGhost } = require("../src/lib/characters/player.ts");
+  const avatar = createPlayerGhost(633, undefined, { castShadow: true });
+  const tie = avatar.group.getObjectByName("Clip On Tie");
+  assert.ok(tie.castShadow && tie.material.alphaTest > 0);
+  const shader = { ...THREE.ShaderLib.phong, uniforms: {} };
+  avatar.sheet.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.tiePrint.value, null);
+  tie.material.map = new THREE.Texture();
+  tie.material.visible = true;
+  assert.equal(shader.uniforms.tiePrint.value, tie.material.map);
+  const pose = atRoom("living");
+  avatar.update(pose, 0, 0.016, false, 1);
+  pose.x += 0.05;
+  avatar.update(pose, 0.016, 0.016, false, 1);
+  assert.ok(shader.uniforms.tieMotion.value.length() > 0);
+  avatar.update(pose, 0.032, 0.016, true, 1);
+  assert.equal(shader.uniforms.tieMotion.value.length(), 0);
+  tie.material.map.dispose();
+  avatar.dispose();
+});
+
 test("Gold Chain contact shadow follows the pivot on the cloth and is absent without the trait", () => {
   const { createPlayerGhost } = require("../src/lib/characters/player.ts");
   for (const id of [626, 168]) {

@@ -194,7 +194,44 @@ function clipOnTie(sheet: Mesh, material: MeshLambertMaterial, stretch: number) 
     return { y, length: Math.max(0, y-685)*pixel };
   });
   let angle = 0, speed = 0, lift = 0, liftSpeed = 0;
+  // The world shadow maps can be wider than the knot per texel. Project
+  // the actual print onto the chest for close contact, fading as it lifts.
+  const cloth = sheet.material as MeshPhongMaterial;
+  const compile = cloth.onBeforeCompile;
+  const key = cloth.customProgramCacheKey();
+  const swing = new Vector2();
+  cloth.customProgramCacheKey = () => key + "-tie";
+  cloth.onBeforeCompile = (shader, renderer) => {
+    compile.call(cloth, shader, renderer);
+    shader.uniforms.tiePrint = { get value() { return material.visible ? material.map : null; } };
+    shader.uniforms.tieMotion = { value: swing };
+    shader.uniforms.tieStretch = { value: stretch };
+    shader.fragmentShader = `
+      uniform sampler2D tiePrint;
+      uniform vec2 tieMotion;
+      uniform float tieStretch;
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      if (clothPosition.z > 0.09 && clothPosition.y < 0.74 && clothPosition.y > 0.30) {
+        float down = (0.715 - clothPosition.y) * tieStretch - 0.006;
+        float knot = 135.0 * 0.00083;
+        float turn = tieMotion.x * smoothstep(0.0, 0.09, down - knot);
+        float across = clothPosition.x * cos(turn) - (down - knot) * sin(turn);
+        float along = clothPosition.x * sin(turn) + (down - knot) * cos(turn);
+        along /= cos(tieMotion.y);
+        vec2 px = vec2(480.0 + across / 0.00083, 685.0 + along / 0.00083);
+        if (abs(across) < 0.083 && px.y > 535.0 && px.y < 1051.0) {
+          float gap = 0.179 + 0.15 * down + max(along, 0.0) * sin(tieMotion.y)
+            - 1.25 * across * across - clothPosition.z;
+          vec2 uvTie = vec2(px.x / 960.0, 1.0 - px.y / 1344.0);
+          float mask = texture2D(tiePrint, uvTie, 2.0).a;
+          outgoingLight *= 1.0 - 0.34 * mask * (1.0 - smoothstep(0.015, 0.115, gap));
+        }
+      }
+      #include <opaque_fragment>
+    `);
+  };
   function pose() {
+    swing.set(angle, lift);
     rows.forEach(({ y, length }, i) => {
       const bend = MathUtils.smoothstep(length, 0, 0.09);
       const swing = angle * bend;

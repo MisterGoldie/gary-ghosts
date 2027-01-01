@@ -806,6 +806,7 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   const point = (u: number, v: number, z: number): Point =>
     [(990-u)*0.00078, 1.127-(v-280)*0.00065, z];
   const { box, loft, mesh, ball, rod, add } = builder();
+  const exhaust = builder();
   // Ring measurements in the two drawings' common 2000-unit artboard.
   // Each tank shares its rim with its opposite face. Reverse the tank order
   // for the front UVs so lettering, buckles and the dial keep their handedness.
@@ -882,7 +883,7 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
     for(let i=1;i<wire.length;i++) rod("#525865",wire[i-1],wire[i],0.009);
     ball("#626977",wire[4],[0.014,0.017,0.014]);
     const bolt = (path:Point[]) => {
-      for(let i=1;i<path.length;i++) rod("#ffe52d",path[i-1],path[i],0.0045);
+      for(let i=1;i<path.length;i++) exhaust.rod("#ffe52d",path[i-1],path[i],0.0045);
     };
     bolt([wire[4],at(base+0.001,top-12),at(base-0.009,top-66),
       at(base-0.025,top-25),at(base-0.039,top-79),at(base-0.059,top-56),at(base-0.078,top-82)]);
@@ -918,7 +919,7 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
     const tip = s<0 ? 1630 : 1550;
     const sweep = s<0 ? .054 : .045;
     const jet = [[1,0],[0.56,0.02],[0.34,0.033],[0,0.039],[-0.08,0]];
-    loft("#ff881f",jet.length,(i,x,z)=>{
+    exhaust.loft("#ff881f",jet.length,(i,x,z)=>{
       const [t,r]=jet[i];
       return at(start+.03+sweep*t+r*x,1390+t*(tip-1390),-.24+r*z);
     },(x,y)=>{
@@ -934,7 +935,10 @@ function backpack(front: MeshPhongMaterial, rear: MeshPhongMaterial) {
   shellFront.name = "Backpack front artwork";
   const cover = rearBuilder.mesh(rear);
   cover.name = "Backpack rear artwork";
-  group.add(shellFront, cover);
+  const effects = exhaust.mesh(front);
+  effects.name = "Backpack sparks and flames";
+  effects.userData.lightEffect = true;
+  group.add(shellFront, cover, effects);
   return group;
 }
 

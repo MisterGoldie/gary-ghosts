@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   HemisphereLight, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace,
-  Mesh, MeshPhongMaterial, PCFSoftShadowMap,
+  PCFSoftShadowMap,
   TextureLoader, WebGLRenderer, type Texture,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -52,7 +52,7 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
     fillLight.position.set(-3, 2.2, -2);
     scene.add(fillLight);
 
-    const avatar = createPlayerGhost(tokenId);
+    const avatar = createPlayerGhost(tokenId, undefined, { castShadow: true });
     if (avatar.group.name !== `Gary Ghost #${tokenId}`) {
       avatar.dispose();
       renderer.dispose();
@@ -60,14 +60,6 @@ export default function OwnedGhost3DPreview({ tokenId, name, rearView = false, p
       return;
     }
     scene.add(avatar.group);
-    avatar.group.traverse(object=>{
-      if (!(object instanceof Mesh)) return;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      // Exclude glow cards, floor shading and animated face overlays.
-      const solid = materials.every(m=>m instanceof MeshPhongMaterial && (!m.transparent || m.alphaTest>0));
-      object.castShadow = solid;
-      object.receiveShadow = solid;
-    });
 
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 0.81, 0);
