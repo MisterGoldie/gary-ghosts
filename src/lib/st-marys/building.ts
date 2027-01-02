@@ -31,6 +31,9 @@ export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number
     return floor;
   });
   const obstacles = floors.map(floor => floor.obstacles);
+  // Measure this device's actual frame delivery. Ignore tab resumes and
+  // isolated loading stalls, and require sustained headroom before restoring.
+  let reduced = false, frames = 0, seconds = 0, streak = 0;
   for (const floor of floors) for (const room of floor.rooms) {
     room.opening = openedRooms.has(room.number);
     if (room.opening) placeDoor(room,1);
@@ -46,6 +49,22 @@ export function buildHospital(plans: InteriorPlans, openedRooms = new Set<number
     get handReach() { return this.pull?.reach ?? key.reach; },
     get activeNote() { return notes.find(note=>note.active); },
     nearbyNote(p: WalkPose) { return notes.find(note=>note.nearby(p)); },
+    sampleFrame(delta: number) {
+      if (delta <= 0 || delta > .25) {
+        frames = seconds = streak = 0;
+        return;
+      }
+      frames++;
+      seconds += delta;
+      if (seconds < 1) return;
+      const fps = frames / seconds;
+      frames = seconds = 0;
+      streak = (reduced ? fps > 50 : fps < 28) ? streak + 1 : 0;
+      if (streak < (reduced ? 10 : 2)) return;
+      streak = 0;
+      reduced = !reduced;
+      for (const floor of floors) floor.reduceEquipmentDetail(reduced);
+    },
     show(level: Level, height = elevation(level)) {
       // Keep the same pair of storeys across the half-landing. Restore the
       // opposite stair flight as we approach the next corridor.

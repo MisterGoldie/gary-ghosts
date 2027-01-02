@@ -1134,3 +1134,34 @@ test("the roaming ghost visits all three areas without crossing closed walls", t
   }
   assert.deepEqual(seen,new Set(["hall","ward","records"]));
 });
+
+test("hospital adapts equipment only after sustained frame pressure and restores the original meshes", () => {
+  const model = buildHospital(interiorPlans);
+  try {
+    const meshes = model.floors.flatMap(f => f.group.children.filter(m => m.isInstancedMesh));
+    const originals = meshes.map(m=>m.geometry);
+    const sample = (frames,dt) => { for(let i=0;i<frames;i++) model.sampleFrame(dt); };
+    sample(20,.05);
+    sample(1,1);
+    sample(20,.05);
+    assert.ok(meshes.every((m,i)=>m.geometry===originals[i]));
+    sample(20,.05);
+    let saved=0;
+    meshes.forEach((m,i)=>{
+      const geo=originals[i];
+      if (geo===m.geometry) return;
+      assert.ok(["RoundedBoxGeometry","CylinderGeometry"].includes(geo.type));
+      for (const key of ["instanceRoughness","instanceMetalness","instanceSurface"]) {
+        assert.ok(geo.attributes[key]);
+        assert.equal(m.geometry.attributes[key],geo.attributes[key]);
+      }
+      const triangles=g=>(g.index?.count ?? g.attributes.position.count)/3;
+      saved+=(triangles(geo)-triangles(m.geometry))*m.count;
+    });
+    assert.ok(saved>0);
+    sample(300,1/60);
+    assert.ok(meshes.some((m,i)=>m.geometry!==originals[i]));
+    sample(320,1/60);
+    assert.ok(meshes.every((m,i)=>m.geometry===originals[i]));
+  } finally { model.dispose(); }
+});

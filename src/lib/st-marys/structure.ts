@@ -130,6 +130,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number; relief: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const rounded: Piece[] = [];
+  const equipmentDetail: ((reduced: boolean) => void)[] = [];
   const tubes: {mesh: InstancedMesh; slot: number; fixture: number; tint: Color}[] = [];
   const unlit = new Color("#393c36"), tubeColor = new Color();
   function setHallwayPower(power: number[]) {
@@ -261,6 +262,16 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       }
     });
     mesh.castShadow = mesh.receiveShadow = batch !== lights;
+    if (plan.ceilingHeight && (batch === rounded || batch === rounds)) {
+      // Same instance transforms, surface finishes and collision extents.
+      const simple = batch === rounded ? new RoundedBoxGeometry(1,1,1,1,.09)
+        : new CylinderGeometry(.5,.5,1,8);
+      for (const key of ["instanceRoughness", "instanceMetalness", "instanceSurface"]) {
+        simple.setAttribute(key, shape.getAttribute(key));
+      }
+      equipmentDetail.push(reduced => { mesh.geometry = reduced ? simple : shape; });
+      cleanup.push(() => simple.dispose());
+    }
     if (plan.ceilingHeight && mesh.castShadow) mesh.layers.enable(buildingLayer);
     group.add(mesh);
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
@@ -333,7 +344,9 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       alphaMap?.dispose();
     });
   }
-  return { group, doors, rooms, obstacles, addPoster, setHallwayPower, dispose() { cleanup.forEach(release => release()); group.clear(); } };
+  return { group, doors, rooms, obstacles, addPoster, setHallwayPower,
+    reduceEquipmentDetail(reduced: boolean) { for (const set of equipmentDetail) set(reduced); },
+    dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
 export type HospitalModel = ReturnType<typeof structure>;
