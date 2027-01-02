@@ -1,9 +1,10 @@
 import { Vector3, type Texture } from "three";
 import { createRoamingGhost } from "../characters/roaming-ghost";
+import { addTraitFill } from "../characters/trait-fill";
 import { hospitalRoom, type HospitalRoom } from "./layout";
 
 export function createHospitalGhost(texture: Texture, random = Math.random) {
-  return createRoamingGhost<HospitalRoom>(texture, {
+  const ghost = createRoamingGhost<HospitalRoom>(texture, {
     destinations: ["hall", "ward", "records"],
     initial: "hall", start: new Vector3(0, 0, -4),
     locate: hospitalRoom,
@@ -17,4 +18,6 @@ export function createHospitalGhost(texture: Texture, random = Math.random) {
       return [new Vector3(side*.7, 0, 0), new Vector3(side*3, 0, 0)];
     },
   }, random);
+  addTraitFill(ghost.group);
+  return ghost;
 }

@@ -1148,6 +1148,13 @@ test("the roaming ghost visits all three areas without crossing closed walls", t
   const ghost = createHospitalGhost(texture, () => (seed = seed*16807 % 2147483647) / 2147483647);
   t.after(() => { ghost.dispose(); texture.dispose(); floor.dispose(); });
   assert.equal(ghost.group.getObjectByName("Tattered robe").castShadow, true);
+  const robe = ghost.group.getObjectByName("Tattered robe");
+  assert.ok(robe.receiveShadow && robe.material.isMeshPhongMaterial);
+  assert.equal(robe.material.emissiveMap, null);
+  const shader = {fragmentShader: require("three").ShaderLib.phong.fragmentShader};
+  robe.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/traitShade/);
+  assert.match(shader.fragmentShader,/spotShadowMap\[0\]/);
   assert.equal(ghost.group.getObjectByName("Ghost contact shadow").castShadow, false);
   const eye = new Vector3(0,1.51,8);
   const seen = new Set();

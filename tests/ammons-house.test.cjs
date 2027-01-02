@@ -1045,6 +1045,10 @@ test("the textured ghost has depth, bounded geometry and releases its GPU resour
   for (const name of ["Tattered robe", "Pleated collar", "Recessed hood"]) {
     const part = ghost.group.getObjectByName(name);
     assert.equal(part.material.map, art);
+    assert.ok(part.material.isMeshPhongMaterial);
+    assert.equal(part.material.emissiveMap, null);
+    assert.equal(part.material.emissive.getHex(), 0);
+    assert.equal(part.receiveShadow, true);
     assert.equal(part.castShadow, true);
     const bounds = new THREE.Box3().setFromObject(part, true);
     assert.ok(bounds.max.z - bounds.min.z > 0.12, name);

@@ -162,7 +162,7 @@ function falloffTexture() {
   return texture;
 }
 
-export function ghostHood(fabric: THREE.MeshLambertMaterial, neckPivot = false) {
+export function ghostHood<T extends THREE.MeshLambertMaterial | THREE.MeshPhongMaterial>(fabric: T, neckPivot = false) {
   const collar = new THREE.Mesh(surface(120, 16, 1072, 1360, collarPoint, neckPivot ? neck : hem), fabric);
   collar.name = "Pleated collar";
 
@@ -184,14 +184,20 @@ export function createGhostModel(art: THREE.Texture) {
   body.add(head);
   group.add(body);
   const radial = falloffTexture();
-  const fabric = new THREE.MeshLambertMaterial({
-    map: art, emissiveMap: art, emissive: "#ffffff", emissiveIntensity: 1.05,
-    side: THREE.DoubleSide, color: "#b8b6c2", toneMapped: false,
+  const fabric = new THREE.MeshPhongMaterial({
+    map: art, side: THREE.DoubleSide, shininess: 10, specular: "#191713",
   });
+  // Match the sheet's illustrated shadow floor without a second artwork sample.
+  fabric.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      outgoingLight = outgoingLight * 0.88 + diffuseColor.rgb * 0.18;
+      #include <opaque_fragment>
+    `);
+  };
   const cloth = new THREE.Mesh(robe(), fabric);
   cloth.name = "Tattered robe";
   const { face, tip, collar } = ghostHood(fabric);
-  for (const mesh of [cloth, face, tip, collar]) mesh.castShadow = true;
+  for (const mesh of [cloth, face, tip, collar]) mesh.castShadow = mesh.receiveShadow = true;
   body.add(cloth, collar);
   head.add(face, tip);
   const glow = new THREE.MeshBasicMaterial({
