@@ -222,8 +222,12 @@ test("hospital street trees have exposed branching and layered canopy foliage", 
 test("hospital meshes are batched, finite and released when switching locations", () => {
   for (const model of [createHospitalExterior(false),createHospitalExterior(true),createHospitalInterior()]) {
     const batches = model.group.children.filter(m => m.isInstancedMesh && m.name !== "Hospital furniture contact shadows");
-    // Rounded furniture shares one additional geometry batch.
-    assert.ok(batches.length >= 3 && batches.length <= 5);
+    const regional = batches.filter(m=>["RoundedBoxGeometry","CylinderGeometry"].includes(m.geometry.type));
+    const types = new Set(regional.map(m=>m.geometry.type));
+    assert.ok(batches.length >= 3 && batches.length - regional.length + types.size <= 5);
+    for (const type of ["RoundedBoxGeometry","CylinderGeometry"]) {
+      assert.ok(regional.filter(m=>m.geometry.type===type).length <= 4);
+    }
     for (const mesh of batches) {
       assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
       assert.ok(mesh.instanceColor.array.every(Number.isFinite));
@@ -232,6 +236,27 @@ test("hospital meshes are batched, finite and released when switching locations"
     assert.equal(model.group.children.length,0);
   }
   assert.ok(hospitalStreetView(.75).length() > hospitalStreetView(2).length());
+});
+
+test("opposite views cull different waiting room batches without losing seats", t => {
+  const { Frustum, Matrix4 } = require("three");
+  const plan = floorPlan(interiorPlans,1);
+  const model = structure(plan);
+  t.after(()=>model.dispose());
+  model.group.updateMatrixWorld(true);
+  const seats = model.group.children.filter(m=>m.geometry?.type==="RoundedBoxGeometry" && m.isInstancedMesh);
+  assert.equal(seats.reduce((n,m)=>n+m.count,0),plan.boxes.filter(b=>b[7]?.startsWith("rounded")).length);
+  const camera = new PerspectiveCamera(48,1.6,.05,320);
+  camera.position.set(0,1.5,0);
+  function visible(x) {
+    camera.lookAt(x,1.5,0);
+    camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    return seats.filter(m=>!m.frustumCulled || m.intersectsFrustum(frustum));
+  }
+  const a = visible(-10), b = visible(10);
+  assert.ok(a.every(m=>m.boundingSphere.center.x<0));
+  assert.equal(b.reduce((n,m)=>n+m.count,0),plan.boxes.filter(row=>row[0]>0 && row[7]?.startsWith("rounded")).length);
 });
 
 test("soft furniture contact shadows are batched for hospital interiors only", t => {
@@ -1133,35 +1158,4 @@ test("the roaming ghost visits all three areas without crossing closed walls", t
     assert.ok(!floor.obstacles.some(o => blocks(o,p.x,p.z,.14)));
   }
   assert.deepEqual(seen,new Set(["hall","ward","records"]));
-});
-
-test("hospital adapts equipment only after sustained frame pressure and restores the original meshes", () => {
-  const model = buildHospital(interiorPlans);
-  try {
-    const meshes = model.floors.flatMap(f => f.group.children.filter(m => m.isInstancedMesh));
-    const originals = meshes.map(m=>m.geometry);
-    const sample = (frames,dt) => { for(let i=0;i<frames;i++) model.sampleFrame(dt); };
-    sample(20,.05);
-    sample(1,1);
-    sample(20,.05);
-    assert.ok(meshes.every((m,i)=>m.geometry===originals[i]));
-    sample(20,.05);
-    let saved=0;
-    meshes.forEach((m,i)=>{
-      const geo=originals[i];
-      if (geo===m.geometry) return;
-      assert.ok(["RoundedBoxGeometry","CylinderGeometry"].includes(geo.type));
-      for (const key of ["instanceRoughness","instanceMetalness","instanceSurface"]) {
-        assert.ok(geo.attributes[key]);
-        assert.equal(m.geometry.attributes[key],geo.attributes[key]);
-      }
-      const triangles=g=>(g.index?.count ?? g.attributes.position.count)/3;
-      saved+=(triangles(geo)-triangles(m.geometry))*m.count;
-    });
-    assert.ok(saved>0);
-    sample(300,1/60);
-    assert.ok(meshes.some((m,i)=>m.geometry!==originals[i]));
-    sample(320,1/60);
-    assert.ok(meshes.every((m,i)=>m.geometry===originals[i]));
-  } finally { model.dispose(); }
 });

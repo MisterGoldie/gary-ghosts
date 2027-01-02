@@ -315,7 +315,6 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
 
   useFrame((_, delta) => {
     if (!model || !visible) return;
-    model.sampleFrame(delta);
     const dt = Math.min(delta, .07);
     const ride = riding.current;
     const pad = ride || model.entry || model.activeNote || model.handling ? undefined : readController(true);

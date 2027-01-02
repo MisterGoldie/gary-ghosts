@@ -130,7 +130,6 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   type Piece = { matrix: Matrix4; color: Color; roughness: number; metalness: number; relief: number };
   const solids: Piece[] = [], lights: Piece[] = [], rounds: Piece[] = [], foliage: Piece[] = [], metals: Piece[] = [];
   const rounded: Piece[] = [];
-  const equipmentDetail: ((reduced: boolean) => void)[] = [];
   const tubes: {mesh: InstancedMesh; slot: number; fixture: number; tint: Color}[] = [];
   const unlit = new Color("#393c36"), tubeColor = new Color();
   function setHallwayPower(power: number[]) {
@@ -204,13 +203,24 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
   }
   for (const args of plan.signs) sign(...args);
 
-  for (const batch of [solids, lights, rounds, foliage, metals, rounded]) {
+  // Three culls one bounding sphere per InstancedMesh. Only split dense
+  // indoor equipment, keeping small sets and the architecture batched.
+  function regions(kind: Piece[]) {
+    if (!plan.ceilingHeight || (kind !== rounded && kind !== rounds) || kind.length < 30) return [kind];
+    const zones: Piece[][] = [[], [], [], []];
+    for (const piece of kind) {
+      const m = piece.matrix.elements;
+      zones[(m[12] > 0 ? 2 : 0) + (m[14] > 0 ? 1 : 0)].push(piece);
+    }
+    return zones;
+  }
+  for (const kind of [solids, lights, rounds, foliage, metals, rounded]) for (const batch of regions(kind)) {
     if (!batch.length) continue;
-    const shape = batch === rounded ? new RoundedBoxGeometry(1,1,1,2,.09) : batch === foliage ? new DodecahedronGeometry(.5,1)
-      : batch === rounds ? new CylinderGeometry(0.5, 0.5, 1, 12) : new BoxGeometry();
-    const material = batch === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9 });
-    if (material instanceof MeshStandardMaterial && batch !== foliage) {
-      const metal = batch === metals || (batch === rounds && !!plan.ceilingHeight);
+    const shape = kind === rounded ? new RoundedBoxGeometry(1,1,1,2,.09) : kind === foliage ? new DodecahedronGeometry(.5,1)
+      : kind === rounds ? new CylinderGeometry(0.5, 0.5, 1, 12) : new BoxGeometry();
+    const material = kind === lights ? new MeshBasicMaterial() : new MeshStandardMaterial({ roughness: 0.9 });
+    if (material instanceof MeshStandardMaterial && kind !== foliage) {
+      const metal = kind === metals || (kind === rounds && !!plan.ceilingHeight);
       weather([material], metal ? .8 : 1, metal ? .68 : 0, "instance");
     }
     if (material instanceof MeshStandardMaterial) {
@@ -221,7 +231,7 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
       shape.setAttribute("instanceSurface", new InstancedBufferAttribute(
         new Float32Array(batch.map(piece => piece.relief)), 1));
       const compile = material.onBeforeCompile.bind(material);
-      const indoor = !!plan.ceilingHeight && batch !== foliage;
+      const indoor = !!plan.ceilingHeight && kind !== foliage;
       material.onBeforeCompile = (shader, renderer) => {
         compile(shader, renderer);
         shader.vertexShader = `attribute float instanceRoughness;
@@ -249,30 +259,21 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
         if (indoor) shader.fragmentShader = hospitalShadowShader(shader.fragmentShader, true);
       };
       material.customProgramCacheKey = () => indoor ? "hospital-interior-tile-lighting"
-        : batch === foliage ? "hospital-foliage" : "hospital-exterior-relief";
+        : kind === foliage ? "hospital-foliage" : "hospital-exterior-relief";
     }
     const mesh = new InstancedMesh(shape, material, batch.length);
     batch.forEach(({ matrix, color }, i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, color);
-      if (batch===lights && plan.ceilingHeight) {
+      if (kind===lights && plan.ceilingHeight) {
         const m=matrix.elements;
         const fixture=corridorFixtures.findIndex(f=>f.y===m[13] && f.z===m[14] && Math.abs(m[12])===.16);
         if (fixture>=0) tubes.push({mesh,slot:i,fixture,tint:color});
       }
     });
-    mesh.castShadow = mesh.receiveShadow = batch !== lights;
-    if (plan.ceilingHeight && (batch === rounded || batch === rounds)) {
-      // Same instance transforms, surface finishes and collision extents.
-      const simple = batch === rounded ? new RoundedBoxGeometry(1,1,1,1,.09)
-        : new CylinderGeometry(.5,.5,1,8);
-      for (const key of ["instanceRoughness", "instanceMetalness", "instanceSurface"]) {
-        simple.setAttribute(key, shape.getAttribute(key));
-      }
-      equipmentDetail.push(reduced => { mesh.geometry = reduced ? simple : shape; });
-      cleanup.push(() => simple.dispose());
-    }
+    mesh.castShadow = mesh.receiveShadow = kind !== lights;
     if (plan.ceilingHeight && mesh.castShadow) mesh.layers.enable(buildingLayer);
+    if (batch !== kind) mesh.computeBoundingSphere();
     group.add(mesh);
     cleanup.push(() => { mesh.dispose(); material.dispose(); shape.dispose(); });
   }
@@ -345,7 +346,6 @@ function assemble(plan: Plan, night: boolean, weather: ReturnType<typeof weather
     });
   }
   return { group, doors, rooms, obstacles, addPoster, setHallwayPower,
-    reduceEquipmentDetail(reduced: boolean) { for (const set of equipmentDetail) set(reduced); },
     dispose() { cleanup.forEach(release => release()); group.clear(); } };
 }
 
