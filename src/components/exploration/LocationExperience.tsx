@@ -708,23 +708,21 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           </header>
           <p>{hospital ? "St. Mary’s Mercy Hospital" : "The Ammons house"}</p>
           <dl>
-            <dt>Left stick</dt><dd>Walk in any direction</dd>
-            <dt>Hold LS</dt><dd>Sprint while moving forward</dd>
+            <dt>Left stick</dt><dd>Walk · Hold stick in while moving forward to sprint</dd>
             <dt>Right stick</dt><dd>Look around</dd>
-            <dt>Double-tap A</dt><dd>Jump</dd>
-            {hospital ? <>
-              <dt>X</dt><dd>Enter hospital, open doors or drawer, pick up notes, call elevator</dd>
-              <dt>A</dt><dd>Take key or confirm elevator floor</dd>
-            </> : <>
-              <dt>X</dt><dd>Enter or leave the house</dd>
-              <dt>A</dt><dd>Use nearby items, sit down or drink coffee</dd>
-              <dt>A / X</dt><dd>Next / previous book page</dd>
-            </>}
-            <dt>D-pad</dt><dd>Walk, choose menu options or scroll this guide</dd>
-            <dt>LB / RB</dt><dd>Cycle through tour controls</dd>
-            <dt>A</dt><dd>Confirm selection</dd>
-            <dt>B</dt><dd>Back or close{!hospital && ", stand up from couch"}</dd>
-            <dt>Y</dt><dd>Open controls</dd>
+            <dt>D-pad</dt><dd>Walk · Navigate menus · Scroll guide</dd>
+            <dt>A</dt>
+            <dd>
+              {hospital ? "Confirm choice or floor · Take key" : "Confirm · Use items · Sit · Drink coffee · Next page"}
+              <br /><strong>Double-tap</strong> to jump
+            </dd>
+            <dt>B</dt><dd>Back · Close{!hospital && " · Stand up"}</dd>
+            <dt>X</dt>
+            <dd>{hospital
+              ? "Enter · Open doors or drawers · Pick up notes · Call elevator"
+              : "Enter or leave house · Previous page"}</dd>
+            <dt>Y</dt><dd>Open guide</dd>
+            <dt>LB / RB</dt><dd>Cycle tour controls</dd>
           </dl>
         </dialog>
       )}

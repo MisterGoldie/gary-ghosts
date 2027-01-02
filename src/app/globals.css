@@ -1007,7 +1007,7 @@ html[data-wallet-transition]::view-transition-new(root) {
   .tour-guide header button { width: 44px; height: 44px; font: 1.65rem sans-serif; cursor: pointer; }
   .tour-guide p { color: #e5c790; margin-bottom: .8rem; font-size: .9rem; }
   .tour-guide dl { display: grid; grid-template-columns: auto 1fr; font: .94rem/1.4 system-ui, sans-serif; }
-  .tour-guide :is(dt,dd) { border-top: 1px solid #dac9a929; padding: .55rem 0; }
+  .tour-guide :is(dt,dd) { border-top: 1px solid #dac9a929; padding: .4rem 0; }
   .tour-guide dt { color: #ffd469; font-weight: 650; padding-right: 1rem; }
 
   .tour-tools {
