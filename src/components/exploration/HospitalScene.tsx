@@ -14,7 +14,7 @@ import { chapel, type HospitalPlans } from "@/lib/st-marys/plan";
 import { createHospitalEntry, streetTarget } from "@/lib/st-marys/entry";
 import { createHospitalGhost } from "@/lib/st-marys/roaming";
 import { tornPaperMask } from "@/lib/ammons-interior-textures";
-import { drawerAction, interactDrawer, advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
+import { drawerAction, interactDrawer, advanceHospital, beginRoomEntry, buildHospital, cancelRoomEntry, createRide, hospitalAction, nearbyBible, nearbyDoor, nearElevator, roomAt, updateRoomDoors, type Building } from "@/lib/st-marys/building";
 import { elevation, elevatorZ, hospitalArrivals, hospitalInteriorLighting, hospitalRoom, hospitalStreetView, levelAt, type Level, type HospitalRoom, type HospitalView } from "@/lib/st-marys/layout";
 import { softRadialTexture, structure, type HospitalModel } from "@/lib/st-marys/structure";
 import { createStreetTraffic } from "@/lib/st-marys/traffic";
@@ -46,6 +46,7 @@ type Props = {
   onCabin: (inside: boolean) => void;
   onRecordsNoise: () => void;
   onPrompt: (prompt: string) => void;
+  onReadBible: () => void;
   noteOpen: boolean;
   onReadNote: (text: string | null) => void;
   onRoomLabel: (label: string) => void;
@@ -123,7 +124,7 @@ function Street({ night, visible, controlsRef, onReady, plans, entering, entrySh
 }
 
 function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatarOptions, visible, onRoomChange, onStep, plans, openedRooms,
-  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote }: LoadedProps & {openedRooms: Set<number>}) {
+  level, onLevel, onElevator, onPrompt, onRoomLabel, onRiding, onRoomDoorOpen, onCabin, onRecordsNoise, noteOpen, onReadNote, onReadBible }: LoadedProps & {openedRooms: Set<number>}) {
   const { camera, gl, scene } = useThree();
   const shadowLight = useRef<DirectionalLight | null>(null);
   const fixtures = useRef<Group>(null);
@@ -213,6 +214,11 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       const rect = canvas.getBoundingClientRect();
       pointer.set(2*(x-rect.left)/rect.width-1, 1-2*(y-rect.top)/rect.height);
       ray.setFromCamera(pointer,camera);
+      const bible = nearbyBible(model,p);
+      if (bible) {
+        const box = new Box3().setFromCenterAndSize(bible,new Vector3(.07,.28,.18));
+        return ray.ray.intersectsBox(box.expandByScalar(touch ? .1 : .035)) ? "bible" : null;
+      }
       const note = model.nearbyNote(p);
       if (note) {
         const box = new Box3().setFromObject(note.mesh).expandByScalar(touch ? .12 : .045);
@@ -249,6 +255,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       if (riding.current || model.entry || model.handling || model.activeNote) return;
       const p = pose.current;
       if (model.nearbyNote(p)?.take(p)) { stop(); return; }
+      if (nearbyBible(model,p)) { stop(); onReadBible(); return; }
       const handForDrawer=model.key.status==="carried" ? player.current?.otherHand : player.current?.carryHand;
       if (interactDrawer(model,p,handForDrawer?.side)) {
         if (model.handling) stop();
@@ -260,7 +267,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
     };
     selectDoor.current = pressed => {
       const p = pose.current;
-      const target = model.nearbyNote(p) ? "note" :
+      const target = nearbyBible(model,p) ? "bible" : model.nearbyNote(p) ? "note" :
         drawerAction(model,p)==="Open drawer" ? "drawer" :
         nearbyDoor(model,p) ?? (nearElevator(p) ? "elevator" : null);
       gesture.select(target, pressed);
@@ -311,7 +318,7 @@ function Interior({ night, view, walkRef, onReady, thirdPerson, avatarId, avatar
       canvas.removeEventListener("lostpointercapture", gesture.cancel);
       window.removeEventListener("blur", stop);
     };
-  }, [gl, camera, model, walkRef, follow, player, walking, onReady, visible, onElevator, onRiding, onReadNote]);
+  }, [gl, camera, model, walkRef, follow, player, walking, onReady, visible, onElevator, onRiding, onReadNote, onReadBible]);
 
   useFrame((_, delta) => {
     if (!model || !visible) return;

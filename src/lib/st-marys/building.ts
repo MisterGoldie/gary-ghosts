@@ -99,9 +99,20 @@ export function interactDrawer(model: Building,p: WalkPose,side?: number) {
   return true;
 }
 
+// Third pew on the right. Its green book is reachable from the center aisle.
+export function nearbyBible(model: Building, p: WalkPose) {
+  if (p.x >= -2 || p.onSteps || model.entry || model.handling) return;
+  const room = roomAt(model,p);
+  if (room?.number !== chapel) return;
+  const x = -6.4, z = room.z - 1.48;
+  if (p.x > x && p.x < x + .9 && Math.hypot(p.x-x,p.z-z) <= 1.35)
+    return new Vector3(x, elevation(5)+.886, z);
+}
+
 export function hospitalAction(model: Building, p: WalkPose) {
   if (model.entry || model.handling || p.onSteps) return "";
   if (model.nearbyNote(p)) return "Pick up note";
+  if (nearbyBible(model,p)) return "Open Bible";
   const door = nearbyDoor(model,p);
   if (door?.number === chapel && model.key.status === "drawer") return "Locked";
   if (door) return "Open";

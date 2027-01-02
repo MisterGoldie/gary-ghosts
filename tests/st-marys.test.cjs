@@ -1159,3 +1159,17 @@ test("the roaming ghost visits all three areas without crossing closed walls", t
   }
   assert.deepEqual(seen,new Set(["hall","ward","records"]));
 });
+
+test("the third right-hand chapel Bible opens from the aisle, not at the entrance", t => {
+  const {nearbyBible} = require("../src/lib/st-marys/building.ts");
+  const model = buildHospital(interiorPlans,new Set([509]));
+  t.after(()=>model.dispose());
+  const p = {x:-6.12,z:8-.25,floor:elevation(5),yaw:-Math.PI/2,pitch:0};
+  assert.equal(hospitalAction(model,p),"Open Bible");
+  const center = nearbyBible(model,p);
+  assert.ok(floorPlan(interiorPlans,5).boxes.some(([x,y,z,w,h,d,color]) =>
+    color==="#29443c" && Math.hypot(x-center.x,y+elevation(5)-center.y,z-center.z)<.001));
+  for (const change of [{floor:elevation(4)},{z:8+1.48},{x:-3.1,z:8-1.48},{x:-6.9}]) {
+    assert.notEqual(hospitalAction(model,{...p,...change}),"Open Bible");
+  }
+});

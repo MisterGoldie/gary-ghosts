@@ -170,7 +170,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const controlsRef = useRef<ViewControls | null>(null);
   const walkRef = useRef<WalkControls | null>(null);
   const movement = hospital ? hospitalWalk : walkRef;
-  const [volume, setVolume] = useState<GaryStory | null>(null);
+  const [volume, setVolume] = useState<GaryStory | "chapel" | null>(null);
   const [shoe, setShoe] = useState<import("three").Object3D | null>(null);
 
   useEffect(() => {
@@ -221,6 +221,10 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
   const readShelfBook = useCallback((volume: GaryStory) => {
     walkRef.current?.stop();
     setVolume(volume);
+  }, []);
+  const readBible = useCallback(() => {
+    doorEffectsRef.current?.turnPage();
+    setVolume("chapel");
   }, []);
   const caseFile = useRef<HTMLDialogElement>(null);
   const controlsGuide = useRef<HTMLDialogElement>(null);
@@ -536,7 +540,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
           <SceneBoundary key={attempt} onUnavailable={onUnavailable}>
             {hospital && connectedWallet ? (
               <HospitalScene wallet={connectedWallet} onDenied={onHospitalDenied} night={night} visible={sceneVisible} controlsRef={controlsRef} onReady={onReady}
-                noteOpen={!!noteText} onReadNote={setNoteText}
+                onReadBible={readBible} noteOpen={!!noteText} onReadNote={setNoteText}
                 entering={passage === "enter"} entryShade={entryShade} onDoorOpen={onDoorOpen} onRoomDoorOpen={onRoomDoorOpen} onEnter={() => visitHospital("hall")}
                 onUnavailable={onUnavailable} thirdPerson={thirdPerson} avatarId={avatarId} avatarOptions={avatarOptions} onStep={onStep}
                 view={hospitalView} walkRef={hospitalWalk} onRoomChange={setHospitalView}
@@ -638,7 +642,7 @@ export function LocationExperience({ story, title, onReadStory }: { story: GaryS
             {hospital && inside && hospitalPrompt && !riding && (hospitalHint ? (
               <span className="tour-door controller-action" role="status">{hospitalPrompt}</span>
             ) : (
-              <button type="button" className="tour-door" aria-haspopup={hospitalPrompt==="Elevator" ? "dialog" : undefined}
+              <button type="button" className="tour-door" aria-haspopup={(hospitalPrompt==="Elevator" || hospitalPrompt==="Open Bible") ? "dialog" : undefined}
                 disabled={!ready} onClick={activateHospitalAction}>
                 {hospitalPrompt === "Take key"
                   ? <span className="hospital-open-key hospital-take-key" aria-hidden="true">A</span>
