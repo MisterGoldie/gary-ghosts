@@ -17,6 +17,22 @@ const openings: Record<string, Eye[]> = {
     [143,244,49,39],[286,235,16,13],[242,267,30,21],[195,312,20,17]],
 };
 
+// Center, horizontal/vertical reach and travel in artwork pixels. Keep
+// pupils inside their sockets and leave the surrounding ink stationary.
+type Gaze = [...Eye, number];
+const pupils: Record<string, Gaze[]> = {
+  "Burglar Eyes": [[109,167,33,21,8],[252,158,31,18,6]],
+  Cyclops: [[193,153,51,43,12]],
+  Googly: [[138,151,19,16,4],[219,198,21,18,4]],
+  Gross: [[137,154,34,33,7],[222,197,34,32,7]],
+  "Hot Glow": [[119,165,48,50,9],[269,161,48,50,9]],
+  "Shell Shocked": [[123,180,37,34,7],[246,170,43,42,8]],
+  Multiple: openings.Multiple.map(([x,y,w,h]) => [x,y,w,h,w*.18]),
+};
+const travel: Record<string, number> = {
+  Basic: 13, Dots: 17, Weird: 14, Triangle: 12, Wavy: 11, Button: 8, Spiral: 10,
+};
+
 export function createEyeMotion(style = "") {
   const eyes = openings[style] ?? [];
   const blink = { value: new Float32Array(7) };
@@ -26,8 +42,13 @@ export function createEyeMotion(style = "") {
   const timers = Array.from({ length: style === "Multiple" ? eyes.length : Number(eyes.length > 0) },
     () => ({ start: delay(), twice: Math.random() < 0.15 }));
   let elapsed = 0;
-  let glanceAt = delay();
-  let direction = 1;
+  const tracks = pupils[style] ?? [];
+  const shift = travel[style] ?? 0;
+  const falloff = style === "Basic" ? " * (1.0-smoothstep(173.0,199.0,eyePixel.y))"
+    : style === "Triangle" || style === "Wavy" ? " * (1.0-smoothstep(216.0,239.0,eyePixel.y))" : "";
+  let glanceAt = 1 + Math.random()*2;
+  let hold = .55 + Math.random()*.8;
+  let direction = Math.random() < .5 ? -1 : 1;
   let spinSpeed = 0.65, targetSpeed = 0.65, changeSpeedAt = 0;
   function update(dt: number, reduced: boolean) {
     if (reduced) {
@@ -45,11 +66,13 @@ export function createEyeMotion(style = "") {
       spinSpeed += (targetSpeed - spinSpeed) * (1 - Math.exp(-3 * step));
       rotation.value = (rotation.value + spinSpeed * step) % (2 * Math.PI);
     }
-    if (style === "Googly") {
+    if (tracks.length || shift) {
       const t = elapsed - glanceAt;
-      glance.value = direction * Math.max(0, Math.min(1, t / 0.09, (0.55 - t) / 0.14));
-      if (t > 0.55) {
-        glanceAt = elapsed + delay();
+      const amount = Math.max(0, Math.min(1, t / .14, (hold - t) / .22));
+      glance.value = direction * amount * amount * (3 - 2 * amount);
+      if (t > hold) {
+        glanceAt = elapsed + 1.6 + Math.random()*3;
+        hold = .65 + Math.random()*.85;
         direction *= -1;
       }
     }
@@ -90,7 +113,12 @@ export function createEyeMotion(style = "") {
   }`).join("\n");
   const shader = `
     vec2 eyePixel = vec2(eyeUV.x,1.0-eyeUV.y)*vec2(384.0,416.0);
+    ${shift ? `eyePixel.x -= eyeGlance * ${shift}.0${falloff};` : ""}
     vec2 samplePixel = eyePixel;
+    ${tracks.map(([x,y,w,h,amount]) => `{
+      vec2 offset = (eyePixel - vec2(${x}.0,${y}.0)) / vec2(${w}.0,${h}.0);
+      samplePixel.x -= eyeGlance * ${amount.toFixed(2)} * (1.0-smoothstep(0.20,1.0,dot(offset,offset)));
+    }`).join("\n")}
     ${style === "Spiral" ? `
       bool leftEye = eyePixel.x < 190.0;
       vec2 center = leftEye ? vec2(111.0,156.0) : vec2(265.0,151.0);
@@ -100,12 +128,9 @@ export function createEyeMotion(style = "") {
       float a = -eyeRotation;
       vec2 spun = mat2(cos(a),sin(a),-sin(a),cos(a))*q;
       samplePixel = center + radius*spun;
-    ` : style === "Googly" ? `
-      float d = min(distance(eyePixel,vec2(138.0,151.0)),distance(eyePixel,vec2(219.0,198.0)));
-      samplePixel.x -= eyeGlance*3.5*(1.0-smoothstep(7.0,15.0,d));
     ` : ""}
     vec4 eyes = faceLayer(eyeArt,vec2(samplePixel.x/384.0,1.0-samplePixel.y/416.0));
-    ${style === "Spiral" ? "eyes = mix(eyes,faceLayer(eyeArt,eyeUV),smoothstep(0.82,1.0,length(q)));" : ""}
+    ${style === "Spiral" ? "eyes = mix(eyes,faceLayer(eyeArt,vec2(eyePixel.x/384.0,1.0-eyePixel.y/416.0)),smoothstep(0.82,1.0,length(q)));" : ""}
     ${glow ? "eyes.a *= 1.0-eyeBlink[0]*0.88;" : ""}
     ${lids}
   `;
